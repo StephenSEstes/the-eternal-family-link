@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
 import { listConversationCirclesForPerson } from "@/lib/conversations/store";
-import { CATEGORY_LABELS, CATEGORY_ORDER, listPeopleLite, listRelatedFamilyPeople } from "@/lib/family/store";
+import { CATEGORY_LABELS, CATEGORY_ORDER, listRelatedFamilyPeople } from "@/lib/family/store";
 import { ConversationsClient } from "@/components/ConversationsClient";
 
 type ConversationsPageProps = {
@@ -26,11 +26,11 @@ export default async function ConversationsPage({ searchParams }: ConversationsP
   if (!session) redirect("/login");
 
   const params = await searchParams;
-  const [circles, people, relatedPeople] = await Promise.all([
+  const [circles, relatedPeople] = await Promise.all([
     listConversationCirclesForPerson(session.personId),
-    listPeopleLite(),
     listRelatedFamilyPeople(session.personId),
   ]);
+  const people = relatedPeople;
   const allByRelationship = new Map<string, Set<string>>();
   const maternalByRelationship = new Map<string, Set<string>>();
   const paternalByRelationship = new Map<string, Set<string>>();

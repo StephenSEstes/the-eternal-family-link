@@ -34,8 +34,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     const response = NextResponse.json({ ok: true, ...accepted });
     setSessionCookie(
       response,
-      buildSession({
-        userEmail: `${accepted.username}@local`,
+      await buildSession({
+        userEmail: accepted.userEmail,
         username: accepted.username,
         personId: accepted.invite.personId,
       }),

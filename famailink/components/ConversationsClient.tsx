@@ -3,6 +3,7 @@
 import { type CSSProperties, type ChangeEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import { PushNotificationsControl } from "@/components/PushNotificationsControl";
+import { GroupAccessControls } from "@/components/GroupAccessControls";
 
 type SessionInfo = { username: string; personId: string };
 type PersonOption = { personId: string; displayName: string };
@@ -15,6 +16,7 @@ type ConversationCircle = {
   lastActivityAt: string;
   unreadCount: number;
   canDelete: boolean;
+  mutedUntil?: string;
   members: ConversationMember[];
 };
 type CircleConversation = {
@@ -959,6 +961,18 @@ export function ConversationsClient({
     }
   }
 
+  async function refreshGroupAccess() {
+    const next = await loadCircles();
+    setCircles(next);
+    if (!next.some((circle) => circle.circleId === selectedCircleId)) {
+      applySelection("", "");
+      writeShareUrl("", "", "replace");
+      setPosts([]);
+    } else {
+      setThreadRefresh((value) => value + 1);
+    }
+  }
+
   return (
     <main className="shell">
       <FamailinkChrome active="conversations" username={session.username} personId={session.personId} />
@@ -1009,6 +1023,7 @@ export function ConversationsClient({
               </div>
             </div>
 
+            {selectedCircle ? <GroupAccessControls key={selectedCircle.circleId} circle={selectedCircle} personId={session.personId} onChanged={refreshGroupAccess} /> : null}
             <div className="conversation-head-actions">
               {currentView === "groups" ? (
                 <button className="primary-button" type="button" onClick={() => setComposerOpen(true)}>
@@ -1574,7 +1589,7 @@ export function ConversationsClient({
             <div className="conversation-modal-head">
               <div>
                 <h2>Tag People</h2>
-                <p className="conversation-meta">Link this photo to people in the family database.</p>
+                <p className="conversation-meta">Identify people in this photo. Only current group and conversation members can see it; tags do not grant access.</p>
               </div>
               <button type="button" className="account-close" aria-label="Close tag modal" onClick={() => setTagDialog(null)}>
                 x

@@ -9,7 +9,7 @@ type RouteContext = {
 };
 
 export async function GET(request: NextRequest, context: RouteContext) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   const { circleId, conversationId } = await context.params;
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   const { circleId, conversationId } = await context.params;

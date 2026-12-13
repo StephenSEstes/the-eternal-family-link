@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runViewerRecompute } from "@/lib/access/recompute";
+import { getCurrentViewerAccess } from "@/lib/access/current";
 import {
-  getProfileSubscriptionMapForTarget,
-  getProfileVisibilityMapForTarget,
   getSharePersonException,
   getSubscriptionPersonException,
   saveSharePersonExceptionForTarget,
@@ -30,24 +29,23 @@ function readNullableBoolean(value: unknown) {
 }
 
 async function readTargetState(viewerPersonId: string, targetPersonId: string) {
-  const [subscriptionException, shareException, subscriptionRow, visibilityRow] = await Promise.all([
+  const [subscriptionException, shareException, current] = await Promise.all([
     getSubscriptionPersonException(viewerPersonId, targetPersonId),
     getSharePersonException(viewerPersonId, targetPersonId),
-    getProfileSubscriptionMapForTarget(viewerPersonId, targetPersonId),
-    getProfileVisibilityMapForTarget(viewerPersonId, targetPersonId),
+    getCurrentViewerAccess(viewerPersonId),
   ]);
 
   return {
     targetPersonId,
     subscriptionException,
     shareException,
-    subscriptionRow,
-    visibilityRow,
+    subscriptionRow: current.subscriptionRows.find((row) => row.targetPersonId === targetPersonId) ?? null,
+    visibilityRow: current.visibilityRows.find((row) => row.targetPersonId === targetPersonId) ?? null,
   };
 }
 
 export async function GET(request: NextRequest) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   const targetPersonId = normalize(request.nextUrl.searchParams.get("targetPersonId"));
@@ -66,7 +64,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   const payload = await request.json().catch(() => null);

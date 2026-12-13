@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getRecomputeStatus } from "@/lib/access/recompute";
-import { listProfileSubscriptionMap, listProfileVisibilityMap } from "@/lib/access/store";
+import { getCurrentViewerAccess } from "@/lib/access/current";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
 import { buildPersonContentForAccess, buildTreeLabSnapshot } from "@/lib/family/store";
 import { TreeClient } from "@/components/TreeClient";
@@ -9,11 +9,10 @@ export default async function TreePage() {
   const session = await getSessionFromCookieStore();
   if (!session) redirect("/login");
 
-  const [snapshot, recomputeStatus, visibilityRows, subscriptionRows] = await Promise.all([
+  const [snapshot, recomputeStatus, { visibilityRows, subscriptionRows }] = await Promise.all([
     buildTreeLabSnapshot(session.personId),
     getRecomputeStatus(session.personId),
-    listProfileVisibilityMap(session.personId),
-    listProfileSubscriptionMap(session.personId),
+    getCurrentViewerAccess(session.personId),
   ]);
   const personIds = Array.from(
     new Set([
@@ -24,7 +23,6 @@ export default async function TreePage() {
   const personContentById = await buildPersonContentForAccess({
     viewerPersonId: session.personId,
     personIds,
-    visibilityRows,
   });
 
   return (

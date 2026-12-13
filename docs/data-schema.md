@@ -10,6 +10,21 @@ Canonical data structure reference for The Eternal Family Link.
   - OCI is the runtime source of truth and naming baseline for this document.
   - "Indexes" below are logical lookup keys and uniqueness rules enforced by app logic.
 
+## Famailink access additions (2026-12-12; applied during authorized release)
+
+Migration: `famailink/migrations/2026-12-12-access.sql`. These tables must be provisioned before deploying the dependent app; runtime code does not create or grandfather grants automatically.
+
+| Table | Columns and constraints | Purpose |
+| --- | --- | --- |
+| `famailink_app_access` | `person_id VARCHAR2(128)` primary key; `app_role VARCHAR2(16)` required, `ADMIN` or `USER`, default `USER`; `is_enabled VARCHAR2(8)` required, `TRUE` or `FALSE`, default `TRUE`; `granted_at VARCHAR2(64)` required; `granted_by_person_id VARCHAR2(128)` nullable | App-specific approval and role, keyed to the existing person. Shared `user_access` remains the credential source; both gates must allow login. |
+| `famailink_person_blocks` | `blocker_person_id VARCHAR2(128)` and `blocked_person_id VARCHAR2(128)` composite primary key; `created_at VARCHAR2(64)` required; check forbids self-block; index on `blocked_person_id` | The blocker owns the directed record. Either direction hides profile content, prevents new groups containing the pair, and suppresses notifications between them. Existing shared-group history remains available to members. |
+
+No new family, person, or media rows are required by the migration. Candidate accounts require explicit review; membership or photo tagging alone does not establish app approval. Invite acceptance grants app access transactionally with consuming the invitation and any new credential creation, preserving existing shared credentials and app admin status.
+
+Existing `share_threads.owner_person_id`, `share_thread_members.is_active` / `muted_until` / `member_role`, and `share_conversation_members.is_active` support ownership transfer, self leave, owner removal, and mute. Parent/topic revocation commits together. Removal assigns `share_threads.audience_key = managed:<thread_id>` so converged groups retain distinct histories without a uniqueness collision. No membership schema extension is required.
+
+Conversation media remain canonical `media_assets` plus `media_links`. Person tags do not grant access: active source-group and source-topic membership are required for Famailink conversation assets. The upload prefix denies access to unposted private uploads. EFL metadata and byte readers exclude these private assets regardless of tags or deleted/archived sources. Storage grants issued before this release need separate expiry/revocation review.
+
 ## Focused Model: Person + Attributes + Media + Face Suggestions
 
 This section is a quick reference for the three data areas that drive profile/media behavior.

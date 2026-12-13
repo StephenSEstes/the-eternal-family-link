@@ -8,7 +8,7 @@ type RouteContext = {
 };
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   const payload: unknown = await request.json().catch(() => null);

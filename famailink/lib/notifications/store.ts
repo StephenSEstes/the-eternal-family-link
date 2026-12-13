@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 import oracledb from "oracledb";
-import { getConversationCircleForPerson, listCircleConversations } from "@/lib/conversations/store";
+import { getConversationCircleForPerson, listCircleConversations, listConversationNotificationRecipients } from "@/lib/conversations/store";
 import { withConnection } from "@/lib/oci/client";
 import {
   getWebPushPublicKey,
@@ -665,9 +665,10 @@ export async function queueConversationActivityNotifications(input: {
   if (!conversation) return 0;
 
   const createdAt = nowIso();
-  const entries = circle.members
-    .filter((member) => normalize(member.personId) && normalize(member.personId) !== normalize(input.actor.personId))
-    .map((member) => {
+  const recipients = await listConversationNotificationRecipients({ circleId: input.circleId, conversationId: input.conversationId, actorPersonId: input.actor.personId });
+  const entries = recipients
+    .filter((personId) => personId !== normalize(input.actor.personId))
+    .map((personId) => {
       const notificationId = newId("notif");
       const payload = buildConversationNotificationPayload({
         actor: input.actor,
@@ -681,7 +682,7 @@ export async function queueConversationActivityNotifications(input: {
       });
       return {
         notificationId,
-        personId: member.personId,
+        personId,
         eventType: input.eventType,
         entityType: input.entityType,
         entityId: input.entityId,
@@ -691,6 +692,20 @@ export async function queueConversationActivityNotifications(input: {
     });
 
   return createNotificationOutboxEntries(entries);
+}
+
+async function getNotificationActor(entry: NotificationOutboxRow, circleId: string, conversationId: string): Promise<string> {
+  const source = entry.entityType === "share_post"
+    ? "SELECT p.author_person_id AS actor_person_id FROM share_posts p WHERE p.post_id = :entityId AND p.thread_id = :circleId AND p.conversation_id = :conversationId AND NVL(p.post_status, 'active') <> 'deleted'"
+    : entry.entityType === "share_comment"
+      ? "SELECT sc.author_person_id AS actor_person_id FROM share_post_comments sc INNER JOIN share_posts p ON p.post_id = sc.post_id WHERE sc.comment_id = :entityId AND p.thread_id = :circleId AND p.conversation_id = :conversationId AND NVL(p.post_status, 'active') <> 'deleted' AND NVL(sc.comment_status, 'active') <> 'deleted'"
+      : entry.entityType === "share_conversation"
+        ? "SELECT created_by_person_id AS actor_person_id FROM share_conversations WHERE conversation_id = :entityId AND thread_id = :circleId AND conversation_id = :conversationId AND NVL(conversation_status, 'active') <> 'archived'" : "";
+  if (!source) return "";
+  return withConnection(async (connection) => {
+    const result = await connection.execute(source, { entityId: entry.entityId, circleId, conversationId }, OUT_FORMAT);
+    return getCell(result.rows?.[0] ?? {}, "ACTOR_PERSON_ID");
+  });
 }
 
 export async function dispatchPendingPushNotifications(limit = 50) {
@@ -704,17 +719,29 @@ export async function dispatchPendingPushNotifications(limit = 50) {
 
   for (const entry of pending) {
     let payload: PushPayload;
+    let destination: URL;
     try {
       payload = JSON.parse(entry.payloadJson || "{}") as PushPayload;
       if (!normalize(payload.title) || !normalize(payload.body) || !normalize(payload.url)) {
         throw new Error("invalid_push_payload");
       }
+      destination = new URL(payload.url, "https://famailink.invalid");
     } catch (error) {
       await markNotificationOutboxFailed(entry.notificationId, summarizePushError(error));
       failed += 1;
       continue;
     }
 
+    // Recheck at delivery, including queued notifications created before removal, mute or account disablement.
+    const circleId = destination.searchParams.get("circleId") ?? "";
+    const conversationId = destination.searchParams.get("conversationId") ?? "";
+    const actorPersonId = await getNotificationActor(entry, circleId, conversationId);
+    const recipients = actorPersonId && circleId && conversationId && destination.origin === "https://famailink.invalid" && destination.pathname === "/conversations"
+      ? await listConversationNotificationRecipients({ circleId, conversationId, actorPersonId }) : [];
+    if (!recipients.includes(entry.personId)) {
+      await markNotificationOutboxSent(entry.notificationId);
+      continue;
+    }
     const subscriptions = await listActivePushSubscriptionsForPerson(entry.personId);
     if (!subscriptions.length) {
       await markNotificationOutboxSent(entry.notificationId);

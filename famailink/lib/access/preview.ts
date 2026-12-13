@@ -1,5 +1,6 @@
 import "server-only";
 
+import { listBlockedPersonIds } from "@/lib/access/blocks";
 import { randomUUID } from "node:crypto";
 import { mergeWithSystemShareDefaults } from "@/lib/access/defaults";
 import {
@@ -33,6 +34,7 @@ import type { LineageSide, RelationshipCategory } from "@/lib/model/relationship
 type HitMap = Map<RelationshipCategory, Set<LineageSide>>;
 
 type ComputationState = {
+  blockedPersonIds: Set<string>;
   people: Awaited<ReturnType<typeof listPeopleLite>>;
   graph: ReturnType<typeof buildFamilyGraph>;
   viewerHits: Map<string, HitMap>;
@@ -184,6 +186,7 @@ function evaluateSharingScopes(input: {
 }
 
 function buildState(input: {
+  blockedPersonIds: string[];
   people: Awaited<ReturnType<typeof listPeopleLite>>;
   relationships: Awaited<ReturnType<typeof listRelationshipsLite>>;
   subscriptionDefaults: SubscriptionDefaultRule[];
@@ -210,6 +213,7 @@ function buildState(input: {
   }
 
   return {
+    blockedPersonIds: new Set(input.blockedPersonIds),
     people: input.people,
     graph,
     viewerHits: computeRelativeHitsForViewer(input.viewerPersonId, graph),
@@ -268,6 +272,12 @@ function computeTargetAccess(input: {
           viewerHitsFromOwner: targetHits.get(viewerId),
         });
 
+  if (targetId !== viewerId && input.state.blockedPersonIds.has(targetId)) {
+    for (const scope of ["vitals", "stories", "media", "conversations"] as const) {
+      sharingScopes[scope] = { allowed: false, source: "person_block" };
+    }
+    subscription = { allowed: false, source: "person_block" };
+  }
   const anyShared = Object.values(sharingScopes).some((scope) => scope.allowed);
   const placeholderOnly = visibleByNameAndRelationship && !anyShared;
   const sharingReason = Object.entries(sharingScopes)
@@ -348,7 +358,7 @@ export async function buildAccessCatalog(viewerPersonId: string): Promise<Access
 }
 
 async function loadComputationState(viewerPersonId: string) {
-  const [people, relationships, subscriptionDefaults, subscriptionPersonExceptions, shareDefaults, sharePersonExceptions] =
+  const [people, relationships, subscriptionDefaults, subscriptionPersonExceptions, shareDefaults, sharePersonExceptions, blockedPersonIds] =
     await Promise.all([
       listPeopleLite(),
       listRelationshipsLite(),
@@ -356,9 +366,11 @@ async function loadComputationState(viewerPersonId: string) {
       listSubscriptionPersonExceptions(viewerPersonId),
       listAllShareDefaults(),
       listAllSharePersonExceptions(),
+      listBlockedPersonIds(viewerPersonId),
     ]);
 
   return buildState({
+    blockedPersonIds,
     people,
     relationships,
     subscriptionDefaults,

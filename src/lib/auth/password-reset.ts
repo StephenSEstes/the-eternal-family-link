@@ -111,7 +111,8 @@ async function getPasswordResetRecordByToken(token: string) {
   }
   const targetHash = hashResetToken(normalized);
   const rows = await getTableRecords("PasswordResets").catch(() => []);
-  const row = rows.find((item) => (item.data.token_hash ?? "").trim() === targetHash);
+  const row = rows.find((item) => (item.data.token_hash ?? "").trim() === targetHash
+    && (item.data.family_group_key ?? "").trim().toLowerCase() !== "famailink");
   return row ? toPasswordResetRecord(row.data) : null;
 }
 

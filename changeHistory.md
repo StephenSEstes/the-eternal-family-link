@@ -7,8 +7,10 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-12 (release in progress): Added member-only tagged media, leave/remove/transfer/mute/block controls, separate Famailink app approval, atomic scoped onboarding/reset, current-request authorization, and legacy EFL media isolation. Applied the approved access migration for three distinct people (four legacy rows), preserving shared data; bucket private and all 290 historical grants expired. See `docs/change-summary.md` and `famailink/migrations/README.md`.
 - 2026-11-22: Fixed Famailink Share idle thread reloads, destructive incomplete photo-detail saves, and invalid thumbnail references. See `docs/change-summary.md`.
 - 2026-07-30: Fixed tenant-aware login redirects so Meldrum-Clark users like Ezra land on the `meldrumclark` sign-in context instead of the default `snowestes` context. See `docs/change-summary.md`.
+- 2026-07-30: Fixed the Famailink `/tree` self person-details modal so your own profile opens from local always-available settings instead of blocking on a person-settings API request. See `docs/change-summary.md`.
 - 2026-07-29: Updated Famailink Share image posts to show tagged people's names below the photo, with an `Add media details` prompt for untagged media. See `docs/change-summary.md`.
 - 2026-06-17: Made the Famailink Share `+` composer control mobile-aware with Camera, Photo Library, and Files choices while preserving the existing media upload path. See `docs/change-summary.md`.
 - 2026-06-16: Extended Famailink Share image tagging to save title, date, and description on canonical `MediaAssets` so tagged images render with metadata in person media views. See `docs/change-summary.md`.

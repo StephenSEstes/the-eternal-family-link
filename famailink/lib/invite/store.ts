@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import oracledb from "oracledb";
-import { hashPassword, validatePasswordComplexity } from "@/lib/auth/password";
+import { hashPassword, validatePasswordComplexity, verifyPassword } from "@/lib/auth/password";
 import { listRelatedFamilyPeople, type RelatedFamilyPerson } from "@/lib/family/store";
 import { RELATIONSHIP_LABELS } from "@/lib/model/relationships";
 import { withConnection } from "@/lib/oci/client";
@@ -109,7 +109,7 @@ function buildInviteId() {
 
 function isExpired(expiresAt: string) {
   const ms = Date.parse(normalize(expiresAt));
-  return Number.isFinite(ms) && ms < Date.now();
+  return !Number.isFinite(ms) || ms <= Date.now();
 }
 
 function effectiveStatus(record: InviteRecord): InviteStatus {
@@ -145,7 +145,7 @@ function buildInviteMessage(invite: InvitePresentation, inviteUrl: string) {
     "To get started:",
     "1. Open the link below.",
     `2. Confirm your username (${invite.localUsername}) or adjust it if needed.`,
-    "3. Choose a password and enter it twice.",
+    "3. If you already have a local login, enter its current password. Otherwise choose a password and enter it twice.",
     "4. After activation, sign in to Famailink with that username and your chosen password.",
     "5. Famailink will show your family using the relationships already linked to your profile.",
     "",
@@ -414,26 +414,6 @@ async function insertInviteRecord(record: InviteRecord) {
   });
 }
 
-async function updateInviteRecord(inviteId: string, payload: Record<string, unknown>) {
-  const sets: string[] = [];
-  const binds: Record<string, unknown> = { inviteId: normalize(inviteId) };
-  for (const [key, value] of Object.entries(payload)) {
-    sets.push(`${key} = :${key}`);
-    binds[key] = value;
-  }
-  if (!sets.length) return;
-
-  return withConnection(async (connection) => {
-    await connection.execute(
-      `UPDATE invites
-          SET ${sets.join(", ")}
-        WHERE TRIM(invite_id) = :inviteId`,
-      binds,
-      { autoCommit: true },
-    );
-  });
-}
-
 async function findInviteByToken(token: string): Promise<InviteRecord | null> {
   const normalizedToken = normalize(token);
   if (!normalizedToken) return null;
@@ -444,7 +424,7 @@ async function findInviteByToken(token: string): Promise<InviteRecord | null> {
               status, token_hash, expires_at, accepted_at, accepted_by_email, accepted_auth_mode, created_at,
               created_by_email, created_by_person_id
          FROM invites
-        WHERE token_hash = :tokenHash`,
+        WHERE token_hash = :tokenHash AND family_group_key = 'famailink'`,
       { tokenHash: hashInviteToken(normalizedToken) },
       OUT_FORMAT,
     );
@@ -472,12 +452,13 @@ async function listInviteDirectoryMetadata(personIds: string[]) {
               MAX(CASE
                     WHEN LOWER(TRIM(NVL(u.local_access, 'TRUE'))) IN ('y','yes','true','1')
                      AND LOWER(TRIM(NVL(u.is_enabled, 'TRUE'))) IN ('y','yes','true','1')
-                    THEN UPPER(TRIM(NVL(u.role, 'USER')))
+                    THEN UPPER(TRIM(NVL(fa.app_role, 'USER')))
                     ELSE ''
                   END) AS local_role
          FROM people p
          LEFT JOIN user_access u
            ON TRIM(u.person_id) = TRIM(p.person_id)
+         LEFT JOIN famailink_app_access fa ON fa.person_id = p.person_id
         WHERE TRIM(p.person_id) IN (${inClause})
         GROUP BY p.person_id, p.email`,
       binds,
@@ -500,61 +481,6 @@ async function listInviteDirectoryMetadata(personIds: string[]) {
   });
 }
 
-async function upsertLocalUser(input: {
-  personId: string;
-  username: string;
-  userEmail: string;
-  password: string;
-  role: AppRole;
-}) {
-  const passwordHash = hashPassword(input.password);
-  return withConnection(async (connection) => {
-    const updated = await connection.execute(
-      `UPDATE user_access
-          SET role = :role,
-              user_email = :userEmail,
-              username = :username,
-              local_access = 'TRUE',
-              is_enabled = 'TRUE',
-              password_hash = :passwordHash,
-              failed_attempts = '0',
-              locked_until = '',
-              must_change_password = 'FALSE'
-        WHERE TRIM(person_id) = :personId`,
-      {
-        role: input.role,
-        userEmail: input.userEmail,
-        username: input.username,
-        passwordHash,
-        personId: input.personId,
-      },
-      { autoCommit: false },
-    );
-
-    if (!(updated.rowsAffected ?? 0)) {
-      await connection.execute(
-        `INSERT INTO user_access (
-           person_id, role, user_email, username, google_access, local_access, is_enabled, password_hash,
-           failed_attempts, locked_until, must_change_password, last_login_at
-         ) VALUES (
-           :personId, :role, :userEmail, :username, '', 'TRUE', 'TRUE', :passwordHash,
-           '0', '', 'FALSE', ''
-         )`,
-        {
-          personId: input.personId,
-          role: input.role,
-          userEmail: input.userEmail,
-          username: input.username,
-          passwordHash,
-        },
-        { autoCommit: false },
-      );
-    }
-
-    await connection.commit();
-  });
-}
-
 export async function canAdministerInvites(personId: string) {
   const normalized = normalize(personId);
   if (!normalized) return false;
@@ -562,10 +488,10 @@ export async function canAdministerInvites(personId: string) {
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT COUNT(*) AS admin_count
-         FROM user_access
-        WHERE TRIM(person_id) = :personId
-          AND UPPER(TRIM(NVL(role, 'USER'))) = 'ADMIN'
-          AND (LOWER(TRIM(NVL(is_enabled, 'TRUE'))) IN ('y','yes','true','1'))`,
+         FROM user_access u
+         INNER JOIN famailink_app_access fa ON fa.person_id = u.person_id
+        WHERE TRIM(u.person_id) = :personId AND fa.app_role = 'ADMIN' AND fa.is_enabled = 'TRUE'
+          AND (LOWER(TRIM(NVL(u.is_enabled, 'TRUE'))) IN ('y','yes','true','1'))`,
       { personId: normalized },
       OUT_FORMAT,
     );
@@ -598,8 +524,10 @@ export async function getInvitePresentationByToken(token: string): Promise<Invit
 
   const person = await getPerson(record.personId);
   const presentation = toPresentation(record);
+  const existingLogin = await getLocalUserByPersonId(record.personId);
   return {
     ...presentation,
+    requiresExistingLogin: Boolean(existingLogin),
     personDisplayName: person?.displayName || record.personId,
   };
 }
@@ -661,59 +589,62 @@ export async function createInvite(input: CreateInviteInput): Promise<CreatedInv
 }
 
 export async function acceptInviteWithLocal(token: string, username: string, password: string) {
-  const invite = await findInviteByToken(token);
-  if (!invite) {
-    throw new Error("Invite not found.");
-  }
-  if (invite.status === "accepted") {
-    throw new Error("This invite has already been accepted.");
-  }
-  if (effectiveStatus(invite) === "expired") {
-    throw new Error("This invite has expired.");
-  }
-  if (invite.status === "revoked") {
-    throw new Error("This invite is no longer active.");
-  }
-
   const normalizedUsername = normalizeUsername(username);
-  if (normalizedUsername.length < 3) {
-    throw new Error("Username must be at least 3 characters.");
-  }
-
-  const complexityError = validatePasswordComplexity(password);
-  if (complexityError) {
-    throw new Error(complexityError);
-  }
-
-  const conflictingUser = (await listLocalUsersByUsername(normalizedUsername)).find((user) => user.personId !== invite.personId);
-  if (conflictingUser) {
-    throw new Error(`Username "${normalizedUsername}" is already used by another person.`);
-  }
-
-  await upsertLocalUser({
-    personId: invite.personId,
-    username: normalizedUsername,
-    userEmail: `${normalizedUsername}@local`,
-    password,
-    role: invite.role,
+  if (normalizedUsername.length < 3) throw new Error("Username must be at least 3 characters.");
+  const account = await withConnection(async (connection) => {
+    try {
+      const found = await connection.execute(`SELECT * FROM invites WHERE token_hash = :tokenHash
+        AND family_group_key = 'famailink' FOR UPDATE`, { tokenHash: hashInviteToken(normalize(token)) }, OUT_FORMAT);
+      const row = found.rows?.[0];
+      if (!row) throw new Error("Invite not found.");
+      const invite = mapInviteRecord(row);
+      if (invite.status !== "pending" || isExpired(invite.expiresAt)) throw new Error("This invite is no longer active.");
+      const admin = await connection.execute(`SELECT 1 FROM famailink_app_access fa INNER JOIN user_access u ON u.person_id = fa.person_id
+        WHERE fa.person_id = :personId AND fa.app_role = 'ADMIN' AND fa.is_enabled = 'TRUE'
+          AND LOWER(TRIM(NVL(u.is_enabled, 'TRUE'))) IN ('y','yes','true','1')`, { personId: invite.createdByPersonId }, OUT_FORMAT);
+      if (!admin.rows?.length) throw new Error("The inviting administrator no longer has access.");
+      // The legacy table has no unique username constraint. Serialize rare onboarding writes
+      // with all writers rather than adding a constraint over unreviewed historical data.
+      await connection.execute("LOCK TABLE user_access IN SHARE ROW EXCLUSIVE MODE");
+      const existing = await connection.execute("SELECT * FROM user_access WHERE TRIM(person_id) = :personId", { personId: invite.personId }, OUT_FORMAT);
+      const users = existing.rows ?? [];
+      let userEmail = `${normalizedUsername}@local`;
+      if (users.length) {
+        const user = users[0];
+        const truthy = (value: string) => ['y','yes','true','1'].includes(value.toLowerCase());
+        if (users.length !== 1 || !truthy(getCell(user, "IS_ENABLED") || "TRUE")
+          || !truthy(getCell(user, "LOCAL_ACCESS") || "TRUE")
+          || normalizeUsername(getCell(user, "USERNAME")) !== normalizedUsername
+          || !verifyPassword(password, getCell(user, "PASSWORD_HASH"))) {
+          throw new Error("Use your existing active local username and password. This invite cannot reset or enable an existing account.");
+        }
+        userEmail = getCell(user, "USER_EMAIL");
+      } else {
+        const error = validatePasswordComplexity(password);
+        if (error) throw new Error(error);
+        const duplicate = await connection.execute("SELECT 1 FROM user_access WHERE LOWER(TRIM(username)) = :username", { username: normalizedUsername });
+        if (duplicate.rows?.length) throw new Error("Username is already in use.");
+        await connection.execute(`INSERT INTO user_access (person_id, role, user_email, username, google_access, local_access, is_enabled, password_hash,
+          failed_attempts, locked_until, must_change_password, last_login_at)
+          VALUES (:personId, 'USER', :userEmail, :username, '', 'TRUE', 'TRUE', :passwordHash, '0', '', 'FALSE', '')`,
+        { personId: invite.personId, userEmail, username: normalizedUsername, passwordHash: hashPassword(password) }, { autoCommit: false });
+      }
+      const timestamp = new Date().toISOString();
+      await connection.execute(`MERGE INTO famailink_app_access a USING (SELECT :personId AS person_id FROM dual) s
+        ON (a.person_id = s.person_id)
+        WHEN MATCHED THEN UPDATE SET a.is_enabled = 'TRUE', a.app_role = CASE WHEN a.app_role = 'ADMIN' THEN 'ADMIN' ELSE :appRole END, a.granted_at = :grantedAt, a.granted_by_person_id = :grantedBy
+        WHEN NOT MATCHED THEN INSERT (person_id, app_role, is_enabled, granted_at, granted_by_person_id)
+          VALUES (:personId, :appRole, 'TRUE', :grantedAt, :grantedBy)`,
+      { personId: invite.personId, appRole: invite.role, grantedAt: timestamp, grantedBy: invite.createdByPersonId }, { autoCommit: false });
+      await connection.execute(`UPDATE invites SET status = 'accepted', local_username = :username,
+        accepted_at = :acceptedAt, accepted_by_email = :email, accepted_auth_mode = 'local'
+        WHERE invite_id = :inviteId AND family_group_key = 'famailink'`,
+      { username: normalizedUsername, acceptedAt: timestamp, email: invite.inviteEmail, inviteId: invite.inviteId }, { autoCommit: false });
+      await connection.commit();
+      return { userEmail, personId: invite.personId };
+    } catch (error) { await connection.rollback(); throw error; }
   });
-
-  await updateInviteRecord(invite.inviteId, {
-    status: "accepted",
-    local_username: normalizedUsername,
-    accepted_at: new Date().toISOString(),
-    accepted_by_email: invite.inviteEmail,
-    accepted_auth_mode: "local",
-  });
-
-  const acceptedInvite = await getInvitePresentationByToken(token);
-  if (!acceptedInvite) {
-    throw new Error("Invite acceptance succeeded but could not be reloaded.");
-  }
-
-  return {
-    invite: acceptedInvite,
-    username: normalizedUsername,
-    redirectPath: "/tree",
-  };
+  const invite = await getInvitePresentationByToken(token);
+  if (!invite) throw new Error("Invite was accepted. Please sign in to continue.");
+  return { invite, username: normalizedUsername, userEmail: account.userEmail, redirectPath: "/tree" };
 }

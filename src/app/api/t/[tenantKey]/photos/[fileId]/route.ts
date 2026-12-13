@@ -7,6 +7,7 @@ import { requireTenantAccess } from "@/lib/family-group/guard";
 import { buildMediaKindMetadata } from "@/lib/media/upload";
 import { resolvePersonDisplayName } from "@/lib/person/display-name";
 import {
+  assertOciLegacyMediaReadable,
   getOciMediaAssetByFileId,
   getOciHouseholdsForTenant,
   getOciMediaLinksForFile,
@@ -202,6 +203,11 @@ export async function GET(_: Request, { params }: RouteProps) {
     return resolved.error;
   }
 
+  try {
+    await assertOciLegacyMediaReadable({ fileId });
+  } catch {
+    return NextResponse.json({ error: "media_unavailable" }, { status: 404 });
+  }
   const detail = await buildMediaDetail(resolved.tenant.tenantKey, fileId.trim());
   return NextResponse.json({
     tenantKey: resolved.tenant.tenantKey,
@@ -219,6 +225,12 @@ export async function PATCH(request: Request, { params }: RouteProps) {
   const normalizedFileId = fileId.trim();
   if (!normalizedFileId) {
     return NextResponse.json({ error: "invalid_file_id" }, { status: 400 });
+  }
+
+  try {
+    await assertOciLegacyMediaReadable({ fileId: normalizedFileId });
+  } catch {
+    return NextResponse.json({ error: "media_unavailable" }, { status: 404 });
   }
 
   const parsed = metadataSchema.safeParse(await request.json().catch(() => null));

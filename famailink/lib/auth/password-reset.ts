@@ -148,7 +148,7 @@ function toRecord(row: Record<string, unknown>): PasswordResetRecord {
 function effectiveStatus(record: PasswordResetRecord): PasswordResetStatus {
   if (record.status === "pending") {
     const expiresAt = Date.parse(record.expiresAt);
-    if (Number.isFinite(expiresAt) && expiresAt < Date.now()) {
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
       return "expired";
     }
   }
@@ -180,6 +180,7 @@ async function listResetTargetsByEmail(email: string): Promise<ResetTarget[]> {
          FROM user_access u
          LEFT JOIN people p ON p.person_id = u.person_id
         WHERE LOWER(COALESCE(TRIM(u.user_email), TRIM(p.email))) = :email
+          AND EXISTS (SELECT 1 FROM famailink_app_access fa WHERE fa.person_id = u.person_id AND fa.is_enabled = 'TRUE')
           AND (LOWER(TRIM(NVL(u.local_access, 'TRUE'))) IN ('y','yes','true','1'))
           AND (LOWER(TRIM(NVL(u.is_enabled, 'TRUE'))) IN ('y','yes','true','1'))
           AND TRIM(u.password_hash) IS NOT NULL
@@ -205,7 +206,7 @@ async function findResetRecordByToken(token: string): Promise<PasswordResetRecor
     const result = await connection.execute(
       `SELECT reset_id, person_id, family_group_key, reset_email, username, token_hash, status, expires_at, completed_at, created_at
          FROM password_resets
-        WHERE token_hash = :tokenHash`,
+        WHERE token_hash = :tokenHash AND family_group_key = 'famailink'`,
       { tokenHash: hashResetToken(normalizedToken) },
       OUT_FORMAT,
     );
@@ -349,36 +350,43 @@ export async function completePasswordReset(token: string, password: string) {
   const completedAt = new Date().toISOString();
 
   await withConnection(async (connection) => {
-    const updateResult = await connection.execute(
-      `UPDATE user_access
-          SET password_hash = :passwordHash
-        WHERE person_id = :personId
-          AND (LOWER(TRIM(NVL(local_access, 'TRUE'))) IN ('y','yes','true','1'))
-          AND (LOWER(TRIM(NVL(is_enabled, 'TRUE'))) IN ('y','yes','true','1'))`,
-      {
-        passwordHash,
-        personId: record.personId,
-      },
-      { autoCommit: false },
-    );
+    try {
+      const locked = await connection.execute(`SELECT * FROM password_resets WHERE reset_id = :resetId
+        AND token_hash = :tokenHash AND family_group_key = 'famailink' FOR UPDATE`,
+        { resetId: record.resetId, tokenHash: hashResetToken(normalize(token)) }, OUT_FORMAT);
+      if (!locked.rows?.length || effectiveStatus(toRecord(locked.rows[0])) !== "pending") throw new Error("This password reset link is no longer active.");
+      const updateResult = await connection.execute(
+        `UPDATE user_access
+            SET password_hash = :passwordHash
+          WHERE person_id = :personId
+            AND EXISTS (SELECT 1 FROM famailink_app_access fa WHERE fa.person_id = user_access.person_id AND fa.is_enabled = 'TRUE')
+            AND (LOWER(TRIM(NVL(local_access, 'TRUE'))) IN ('y','yes','true','1'))
+            AND (LOWER(TRIM(NVL(is_enabled, 'TRUE'))) IN ('y','yes','true','1'))`,
+        {
+          passwordHash,
+          personId: record.personId,
+        },
+        { autoCommit: false },
+      );
 
-    if (!updateResult.rowsAffected) {
-      throw new Error("Active local user not found for this password reset.");
-    }
+      if (!updateResult.rowsAffected) {
+        throw new Error("Active local user not found for this password reset.");
+      }
 
-    await connection.execute(
-      `UPDATE password_resets
-          SET status = 'used',
-              completed_at = :completedAt
-        WHERE reset_id = :resetId`,
-      {
-        completedAt,
-        resetId: record.resetId,
-      },
-      { autoCommit: false },
-    );
+      await connection.execute(
+        `UPDATE password_resets
+            SET status = 'used',
+                completed_at = :completedAt
+          WHERE reset_id = :resetId`,
+        {
+          completedAt,
+          resetId: record.resetId,
+        },
+        { autoCommit: false },
+      );
 
-    await connection.commit();
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; }
   });
 
   return {

@@ -58,7 +58,7 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
           Share
         </Link>
         <Link className={`app-tab${active === "administration" ? " is-active" : ""}`} href="/administration">
-          Administration
+          Privacy & Notifications
         </Link>
       </nav>
 
@@ -91,7 +91,7 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
             </p>
             <div className="account-actions">
               <Link className="secondary-button" href="/administration" onClick={() => setMenuOpen(false)}>
-                Administration
+                Privacy & Notifications
               </Link>
               <form action="/api/auth/logout" method="post">
                 <button className="secondary-button" type="submit">

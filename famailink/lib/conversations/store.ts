@@ -1,5 +1,6 @@
 import "server-only";
 
+import { listRelatedFamilyPeople } from "@/lib/family/store";
 import { createHash, randomUUID } from "node:crypto";
 import oracledb from "oracledb";
 import { buildMediaLinkId } from "@/lib/media/ids";
@@ -44,6 +45,7 @@ export type ConversationCircle = {
   memberLastReadAt: string;
   viewerRole: string;
   canDelete: boolean;
+  mutedUntil: string;
   members: ConversationMember[];
 };
 
@@ -382,6 +384,7 @@ function mapCircle(row: Record<string, unknown>): ConversationCircle {
     memberLastReadAt: getCell(row, "MEMBER_LAST_READ_AT"),
     viewerRole,
     canDelete: viewerRole === "owner",
+    mutedUntil: getCell(row, "MUTED_UNTIL"),
     members: [],
   };
 }
@@ -559,6 +562,7 @@ export async function listConversationCirclesForPerson(personId: string): Promis
          t.updated_at,
          t.last_post_at,
          LOWER(TRIM(NVL(m.member_role, 'member'))) AS viewer_role,
+         m.muted_until,
          m.last_read_at AS member_last_read_at,
          (
            SELECT COUNT(*)
@@ -633,6 +637,7 @@ export async function getConversationCircleForPerson(circleId: string, personId:
          t.updated_at,
          t.last_post_at,
          LOWER(TRIM(NVL(m.member_role, 'member'))) AS viewer_role,
+         m.muted_until,
          m.last_read_at AS member_last_read_at,
          0 AS unread_count
        FROM share_thread_members m
@@ -713,12 +718,19 @@ export async function createConversationCircle(input: {
   if (!actorPersonId || members.length < 2) {
     throw new Error("group_requires_at_least_two_people");
   }
+  const related = new Set((await listRelatedFamilyPeople(actorPersonId)).map((person) => person.personId));
+  if (members.some((id) => id !== actorPersonId && !related.has(id))) throw new Error("group_member_not_in_directory");
   const signature = memberSignature(members);
   const memberGroupNames = input.memberGroupNames ?? {};
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
     await ensureShareTables(connection);
 
+    const blockBinds: Record<string, unknown> = {};
+    const memberList = bindList("candidate", members, blockBinds);
+    const blocked = await connection.execute(`SELECT 1 FROM famailink_person_blocks
+      WHERE blocker_person_id IN (${memberList}) AND blocked_person_id IN (${memberList}) FETCH FIRST 1 ROWS ONLY`, blockBinds, OUT_FORMAT);
+    if (blocked.rows?.length) throw new Error("group_audience_not_allowed");
     const existing = await findCircleBySignature(connection, signature, members.length, actorPersonId);
     if (existing) {
       const membersByCircle = await listMembersForCircles(connection, [existing.circleId]);
@@ -839,32 +851,32 @@ export async function deleteConversationCircle(input: {
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
     await ensureShareTables(connection);
-    const check = await connection.execute(
-      `SELECT
-         t.thread_id,
-         t.owner_person_id,
-         LOWER(TRIM(NVL(m.member_role, 'member'))) AS viewer_role
-       FROM share_threads t
-       INNER JOIN share_thread_members m
-         ON TRIM(m.thread_id) = TRIM(t.thread_id)
-       WHERE TRIM(t.thread_id) = :circleId
-         AND TRIM(t.family_group_key) = :familyGroupKey
-         AND LOWER(TRIM(NVL(t.audience_type, 'person_group'))) IN ('person_group', 'person_circle')
-         AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'
-         AND TRIM(m.person_id) = :personId
-         AND LOWER(TRIM(NVL(m.is_active, 'TRUE'))) <> 'false'
-       FETCH FIRST 1 ROWS ONLY`,
-      { circleId, familyGroupKey: FAMAILINK_SHARE_KEY, personId: actorPersonId },
-      OUT_FORMAT,
-    );
-    const row = check.rows?.[0] ?? null;
-    if (!row) throw new Error("group_not_found_or_not_member");
-    const isOwner = getCell(row, "OWNER_PERSON_ID") === actorPersonId || normalizeLower(getCell(row, "VIEWER_ROLE")) === "owner";
-    if (!isOwner) throw new Error("group_delete_requires_owner");
-
-    const archivedAt = nowIso();
-    const archivedAudienceKey = `archived:${circleId}:${Date.now()}`;
     try {
+      const check = await connection.execute(
+        `SELECT
+           t.thread_id,
+           t.owner_person_id,
+           LOWER(TRIM(NVL(m.member_role, 'member'))) AS viewer_role
+         FROM share_threads t
+         INNER JOIN share_thread_members m
+           ON TRIM(m.thread_id) = TRIM(t.thread_id)
+         WHERE TRIM(t.thread_id) = :circleId
+           AND TRIM(t.family_group_key) = :familyGroupKey
+           AND LOWER(TRIM(NVL(t.audience_type, 'person_group'))) IN ('person_group', 'person_circle')
+           AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'
+           AND TRIM(m.person_id) = :personId
+           AND LOWER(TRIM(NVL(m.is_active, 'TRUE'))) <> 'false'
+         FOR UPDATE OF t.owner_person_id`,
+        { circleId, familyGroupKey: FAMAILINK_SHARE_KEY, personId: actorPersonId },
+        OUT_FORMAT,
+      );
+      const row = check.rows?.[0] ?? null;
+      if (!row) throw new Error("group_not_found_or_not_member");
+      const isOwner = getCell(row, "OWNER_PERSON_ID") === actorPersonId;
+      if (!isOwner) throw new Error("group_delete_requires_owner");
+
+      const archivedAt = nowIso();
+      const archivedAudienceKey = `archived:${circleId}:${Date.now()}`;
       await connection.execute(
         `UPDATE share_threads
          SET thread_status = 'archived',
@@ -1658,6 +1670,12 @@ async function getConversationForPerson(connection: DbConnection, input: { circl
        AND TRIM(t.family_group_key) = :familyGroupKey
        AND LOWER(TRIM(NVL(t.audience_type, 'person_group'))) IN ('person_group', 'person_circle')
        AND TRIM(cm.person_id) = :personId
+       AND EXISTS (
+         SELECT 1 FROM share_thread_members tm
+         WHERE TRIM(tm.thread_id) = TRIM(c.thread_id)
+           AND TRIM(tm.person_id) = :personId
+           AND LOWER(TRIM(NVL(tm.is_active, 'TRUE'))) <> 'false'
+       )
        AND LOWER(TRIM(NVL(cm.is_active, 'TRUE'))) <> 'false'
        AND LOWER(TRIM(NVL(c.conversation_status, 'active'))) <> 'archived'
        AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'
@@ -1677,6 +1695,41 @@ async function getConversationForPerson(connection: DbConnection, input: { circl
         familyGroupKey: getCell(row, "FAMILY_GROUP_KEY"),
       }
     : null;
+}
+
+export async function canAccessConversation(input: { circleId: string; conversationId: string; personId: string }) {
+  return withConnection(async (connection) => Boolean(await getConversationForPerson(connection as DbConnection, input)));
+}
+
+export async function listConversationNotificationRecipients(input: { circleId: string; conversationId: string; actorPersonId?: string }): Promise<string[]> {
+  return withConnection(async (connection) => {
+    const result = await connection.execute(
+      `SELECT DISTINCT tm.person_id, tm.muted_until
+       FROM share_threads t
+       INNER JOIN share_conversations c ON TRIM(c.thread_id) = TRIM(t.thread_id)
+       INNER JOIN share_thread_members tm ON TRIM(tm.thread_id) = TRIM(t.thread_id)
+       INNER JOIN share_conversation_members cm ON TRIM(cm.conversation_id) = TRIM(c.conversation_id)
+         AND TRIM(cm.person_id) = TRIM(tm.person_id)
+       WHERE TRIM(t.thread_id) = :circleId AND TRIM(c.conversation_id) = :conversationId
+         AND TRIM(t.family_group_key) = :familyGroupKey
+         AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'
+         AND LOWER(TRIM(NVL(c.conversation_status, 'active'))) <> 'archived'
+         AND LOWER(TRIM(NVL(tm.is_active, 'TRUE'))) <> 'false'
+         AND LOWER(TRIM(NVL(cm.is_active, 'TRUE'))) <> 'false'
+         AND NOT EXISTS (SELECT 1 FROM famailink_person_blocks b
+           WHERE (b.blocker_person_id = :actorPersonId AND b.blocked_person_id = tm.person_id)
+              OR (b.blocker_person_id = tm.person_id AND b.blocked_person_id = :actorPersonId))
+         AND EXISTS (SELECT 1 FROM user_access u
+           INNER JOIN famailink_app_access fa ON fa.person_id = u.person_id AND fa.is_enabled = 'TRUE'
+           WHERE TRIM(u.person_id) = TRIM(tm.person_id)
+           AND LOWER(TRIM(NVL(u.is_enabled, 'TRUE'))) IN ('y','yes','true','1')
+           AND LOWER(TRIM(NVL(u.local_access, 'TRUE'))) IN ('y','yes','true','1'))`,
+      { circleId: input.circleId, conversationId: input.conversationId, familyGroupKey: FAMAILINK_SHARE_KEY, actorPersonId: input.actorPersonId ?? null }, OUT_FORMAT,
+    );
+    return ((result.rows ?? []) as Record<string, unknown>[])
+      .filter((row) => !getCell(row, "MUTED_UNTIL") || Date.parse(getCell(row, "MUTED_UNTIL")) <= Date.now())
+      .map((row) => getCell(row, "PERSON_ID"));
+  });
 }
 
 export async function listConversationPosts(input: {
@@ -2324,6 +2377,14 @@ export async function listPersonConversationSummaries(input: {
          INNER JOIN share_threads t
            ON TRIM(t.thread_id) = TRIM(c.thread_id)
          WHERE TRIM(target_cm.person_id) IN (${targetList})
+           AND EXISTS (SELECT 1 FROM share_thread_members tm
+             WHERE TRIM(tm.thread_id) = TRIM(c.thread_id)
+               AND TRIM(tm.person_id) = :viewerPersonId
+               AND LOWER(TRIM(NVL(tm.is_active, 'TRUE'))) <> 'false')
+           AND EXISTS (SELECT 1 FROM share_thread_members tm
+             WHERE TRIM(tm.thread_id) = TRIM(c.thread_id)
+               AND TRIM(tm.person_id) = TRIM(target_cm.person_id)
+               AND LOWER(TRIM(NVL(tm.is_active, 'TRUE'))) <> 'false')
            AND LOWER(TRIM(NVL(target_cm.is_active, 'TRUE'))) <> 'false'
            AND LOWER(TRIM(NVL(c.conversation_status, 'active'))) <> 'archived'
            AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'

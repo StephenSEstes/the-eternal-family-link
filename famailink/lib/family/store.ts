@@ -1,7 +1,9 @@
 import "server-only";
 
 import oracledb from "oracledb";
-import type { ProfileVisibilityMapRow } from "@/lib/access/types";
+import { mediaObjectUrl } from "@/lib/oci/object-storage";
+import { conversationMediaAudienceSql } from "@/lib/media/audience";
+import { getCurrentViewerAccess } from "@/lib/access/current";
 import { listPersonConversationSummaries, type PersonConversationSummary } from "@/lib/conversations/store";
 import { withConnection } from "@/lib/oci/client";
 import {
@@ -177,22 +179,6 @@ function calculateAge(birthDate: string, deathDate = "") {
   return String(age);
 }
 
-function encodeObjectKeyPath(objectKey: string) {
-  return objectKey
-    .split("/")
-    .filter(Boolean)
-    .map((part) => encodeURIComponent(part))
-    .join("/");
-}
-
-function buildPublicMediaUrl(objectKey: string) {
-  const key = normalize(objectKey);
-  if (!key) return "";
-  const baseUrl = normalize(process.env.FAMAILINK_MEDIA_PUBLIC_BASE_URL) || normalize(process.env.OCI_OBJECT_PUBLIC_BASE_URL);
-  if (!baseUrl) return "";
-  return `${baseUrl.replace(/\/+$/, "")}/${encodeObjectKeyPath(key)}`;
-}
-
 function buildDriveThumbnailUrl(sourceProvider: string, fileId: string) {
   const provider = normalizeLower(sourceProvider);
   const normalizedFileId = normalize(fileId);
@@ -207,8 +193,8 @@ function buildMediaPreviewUrl(input: {
   originalObjectKey: string;
 }) {
   return (
-    buildPublicMediaUrl(input.thumbnailObjectKey) ||
-    buildPublicMediaUrl(input.originalObjectKey) ||
+    mediaObjectUrl(input.thumbnailObjectKey) ||
+    mediaObjectUrl(input.originalObjectKey) ||
     buildDriveThumbnailUrl(input.sourceProvider, input.fileId)
   );
 }
@@ -516,6 +502,8 @@ export async function listLocalUsersByUsername(username: string): Promise<UserLo
       `SELECT person_id, username, user_email, password_hash
          FROM user_access
         WHERE LOWER(TRIM(username)) = :username
+          AND EXISTS (SELECT 1 FROM famailink_app_access fa WHERE fa.person_id = user_access.person_id
+            AND LOWER(TRIM(fa.is_enabled)) IN ('y','yes','true','1'))
           AND (LOWER(TRIM(NVL(local_access, 'TRUE'))) IN ('y','yes','true','1'))
           AND (LOWER(TRIM(NVL(is_enabled, 'TRUE'))) IN ('y','yes','true','1'))
           AND TRIM(password_hash) IS NOT NULL
@@ -713,13 +701,13 @@ async function listPersonVitalsForIds(personIds: string[]): Promise<Map<string, 
   });
 }
 
-async function listPersonMediaForIds(personIds: string[]): Promise<Map<string, PersonMediaItem[]>> {
+async function listPersonMediaForIds(personIds: string[], viewerPersonId: string): Promise<Map<string, PersonMediaItem[]>> {
   const ids = uniqueNormalized(personIds);
   const byPerson = new Map<string, PersonMediaItem[]>();
   if (!ids.length) return byPerson;
 
   return withConnection(async (connection) => {
-    const binds: Record<string, string> = {};
+    const binds: Record<string, string> = { viewerPersonId };
     const inList = bindList("person", ids, binds);
     const result = await connection.execute(
       `SELECT l.family_group_key,
@@ -745,6 +733,7 @@ async function listPersonMediaForIds(personIds: string[]): Promise<Map<string, P
         WHERE LOWER(TRIM(l.entity_type)) = 'person'
           AND TRIM(l.entity_id) IN (${inList})
           AND LOWER(TRIM(NVL(l.usage_type, 'media'))) <> 'share'
+          AND ${conversationMediaAudienceSql()}
         ORDER BY l.entity_id,
                  CASE WHEN LOWER(TRIM(NVL(l.is_primary, 'FALSE'))) = 'true' THEN 0 ELSE 1 END,
                  CASE
@@ -810,11 +799,11 @@ async function listPersonMediaForIds(personIds: string[]): Promise<Map<string, P
 export async function buildPersonContentForAccess(input: {
   viewerPersonId: string;
   personIds: string[];
-  visibilityRows: ProfileVisibilityMapRow[];
 }): Promise<Record<string, PersonContent>> {
   const viewerPersonId = normalize(input.viewerPersonId);
   const personIds = uniqueNormalized(input.personIds);
-  const visibilityByTarget = new Map(input.visibilityRows.map((row) => [normalize(row.targetPersonId), row]));
+  const { visibilityRows } = await getCurrentViewerAccess(viewerPersonId);
+  const visibilityByTarget = new Map(visibilityRows.map((row) => [normalize(row.targetPersonId), row]));
   const vitalsPersonIds = personIds.filter((personId) => personId === viewerPersonId || visibilityByTarget.get(personId)?.canVitals);
   const mediaPersonIds = personIds.filter((personId) => personId === viewerPersonId || visibilityByTarget.get(personId)?.canMedia);
   const conversationPersonIds = personIds.filter(
@@ -822,7 +811,7 @@ export async function buildPersonContentForAccess(input: {
   );
   const [vitalsByPerson, mediaByPerson, conversationsByPerson] = await Promise.all([
     listPersonVitalsForIds(vitalsPersonIds),
-    listPersonMediaForIds(mediaPersonIds),
+    listPersonMediaForIds(mediaPersonIds, viewerPersonId),
     listPersonConversationSummaries({
       viewerPersonId,
       targetPersonIds: conversationPersonIds,
@@ -872,13 +861,28 @@ export async function listRelatedFamilyPeople(viewerPersonId: string): Promise<R
 }
 
 export async function buildTreeLabSnapshot(viewerPersonId: string): Promise<TreeLabSnapshot> {
-  const [people, relationships, households] = await Promise.all([
+  const [allPeople, allRelationships, allHouseholds, { visibilityRows }] = await Promise.all([
     listPeopleLite(),
     listRelationshipsLite(),
     listHouseholdsLite(),
+    getCurrentViewerAccess(viewerPersonId),
   ]);
+  const fullGraph = buildFamilyGraph(allPeople, allRelationships);
+  const supportedIds = new Set([normalize(viewerPersonId), ...computeRelativeHitsForViewer(viewerPersonId, fullGraph).keys()]);
+  const canVitals = new Set(visibilityRows.filter((row) => row.canVitals).map((row) => row.targetPersonId));
+  canVitals.add(normalize(viewerPersonId));
+  const people = allPeople.filter((person) => supportedIds.has(person.personId)).map((person) => ({
+    ...person,
+    birthDate: canVitals.has(person.personId) ? person.birthDate : "",
+    gender: canVitals.has(person.personId) ? person.gender : "",
+  }));
+  const relationships = allRelationships.filter((row) => supportedIds.has(row.fromPersonId) && supportedIds.has(row.toPersonId));
+  const households = allHouseholds.filter((row) =>
+    (row.husbandPersonId || row.wifePersonId)
+    && (!row.husbandPersonId || supportedIds.has(row.husbandPersonId))
+    && (!row.wifePersonId || supportedIds.has(row.wifePersonId)));
   const graph = buildFamilyGraph(people, relationships);
-  const hits = computeRelativeHitsForViewer(viewerPersonId, graph);
+  const hits = computeRelativeHitsForViewer(viewerPersonId, fullGraph);
   const buckets = emptyBuckets();
   const viewer =
     graph.peopleById.get(normalize(viewerPersonId)) ??

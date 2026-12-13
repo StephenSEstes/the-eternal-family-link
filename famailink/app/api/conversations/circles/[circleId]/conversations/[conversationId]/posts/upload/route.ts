@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
-import { createConversationPost, upsertConversationMediaAsset } from "@/lib/conversations/store";
+import { canAccessConversation, createConversationPost, upsertConversationMediaAsset } from "@/lib/conversations/store";
 import { actorFromSession, jsonError, normalize } from "@/lib/conversations/route-helpers";
 import { buildMediaFileId, buildMediaId } from "@/lib/media/ids";
 import { createImageThumbnailVariant } from "@/lib/media/thumbnail.server";
@@ -22,10 +22,13 @@ function sanitizeObjectNameSegment(value: string) {
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   const { circleId, conversationId } = await context.params;
+  if (!await canAccessConversation({ circleId, conversationId, personId: session.personId })) {
+    return NextResponse.json({ error: "conversation_not_found" }, { status: 404 });
+  }
   const formData = await request.formData().catch(() => null);
   const fileField = formData?.get("file");
   if (!fileField || typeof fileField === "string" || typeof (fileField as Blob).arrayBuffer !== "function") {

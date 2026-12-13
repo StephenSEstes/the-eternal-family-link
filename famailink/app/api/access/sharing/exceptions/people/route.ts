@@ -5,7 +5,7 @@ import { parseSharePersonExceptionRows } from "@/lib/access/validation";
 import { requireRouteSession } from "@/lib/auth/guards";
 
 export async function GET(request: NextRequest) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   const rows = await listSharePersonExceptions(session.personId);
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   const payload = await request.json().catch(() => null);

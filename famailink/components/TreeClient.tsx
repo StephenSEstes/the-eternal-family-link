@@ -1996,6 +1996,25 @@ export function TreeClient({
     setSelected(selectedPerson);
     setSettings(null);
     setModalError("");
+
+    if (targetPersonId === session.personId) {
+      setSettings({
+        subscriptionException: null,
+        shareException: null,
+        subscriptionUseDefault: true,
+        receiveUpdates: true,
+        sharingUseDefault: true,
+        sharingScopes: {
+          shareVitals: true,
+          shareStories: true,
+          shareMedia: true,
+          shareConversations: true,
+        },
+      });
+      setSettingsLoading(false);
+      return;
+    }
+
     setSettingsLoading(true);
 
     try {

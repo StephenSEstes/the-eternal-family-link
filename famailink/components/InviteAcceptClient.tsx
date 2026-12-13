@@ -39,7 +39,7 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (password !== confirmPassword) {
+    if (!invite.requiresExistingLogin && password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
@@ -91,8 +91,7 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
       {invite.status === "pending" ? (
         <>
           <p className="lead">
-            This invite is for <strong>{invite.personDisplayName}</strong>. Choose a username and password to activate
-            Famailink access.
+            This invite is for <strong>{invite.personDisplayName}</strong>. {invite.requiresExistingLogin ? "Enter your existing local username and password to approve Famailink access. Your password and other app access will not change." : "Choose a username and password to activate Famailink access."}
           </p>
 
           <div className="invite-summary-list">
@@ -117,16 +116,16 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
               />
             </label>
             <label className="field">
-              <span className="field-label">Choose Password</span>
+              <span className="field-label">{invite.requiresExistingLogin ? "Existing Password" : "Choose Password"}</span>
               <input
                 className="input"
                 type="password"
-                autoComplete="new-password"
+                autoComplete={invite.requiresExistingLogin ? "current-password" : "new-password"}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
             </label>
-            <label className="field">
+            {!invite.requiresExistingLogin ? <label className="field">
               <span className="field-label">Confirm Password</span>
               <input
                 className="input"
@@ -135,7 +134,7 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
               />
-            </label>
+            </label> : null}
             <button className="primary-button" type="submit" disabled={busy}>
               {busy ? "Activating..." : "Activate And Open Famailink"}
             </button>

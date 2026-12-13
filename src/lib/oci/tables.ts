@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import oracledb from "oracledb";
 import type { TableRecord } from "@/lib/data/types";
+import { legacyMediaAudienceSql } from "@/lib/media/legacy-access";
 import { buildMediaKindMetadata } from "@/lib/media/upload";
 
 // Ensure CLOB columns are returned as text instead of Lob objects.
@@ -3674,6 +3675,7 @@ async function queryOciMediaLinks(
          ON TRIM(a.media_id) = TRIM(l.media_id)
        ${whereClause}
          AND LOWER(TRIM(NVL(l.usage_type, 'media'))) <> 'share'
+         AND ${legacyMediaAudienceSql()}
          ORDER BY
           a.file_id,
           CASE WHEN LOWER(TRIM(NVL(l.is_primary, 'FALSE'))) = 'true' THEN 0 ELSE 1 END,
@@ -6879,6 +6881,7 @@ export async function getOciSharePostsForThread(input: {
          FROM share_posts p
          LEFT JOIN media_assets a
            ON TRIM(a.file_id) = TRIM(p.file_id)
+           AND ${legacyMediaAudienceSql()}
          WHERE LOWER(TRIM(p.family_group_key)) = :familyGroupKey
            AND TRIM(p.thread_id) = :threadId
            AND (
@@ -6938,6 +6941,7 @@ export async function getOciSharePostById(input: {
        FROM share_posts p
        LEFT JOIN media_assets a
          ON TRIM(a.file_id) = TRIM(p.file_id)
+           AND ${legacyMediaAudienceSql()}
        WHERE LOWER(TRIM(p.family_group_key)) = :familyGroupKey
          AND TRIM(p.post_id) = :postId
        FETCH FIRST 1 ROWS ONLY`,
@@ -7672,6 +7676,33 @@ export async function markOciNotificationOutboxFailed(input: {
   });
 }
 
+// Check before cached object lookup and before any legacy Drive fallback. Do not
+// turn database failures into permission: a failed query must stop the read.
+export async function assertOciLegacyMediaReadable(input: { fileId?: string; objectKey?: string }): Promise<void> {
+  const fileId = String(input.fileId ?? "").trim();
+  const objectKey = String(input.objectKey ?? "").trim();
+  if (`/${objectKey}`.includes("/famailink/share/")) {
+    throw new Error("Media not available in EFL.");
+  }
+  if (!fileId && !objectKey) throw new Error("Media identifier is required.");
+  await withConnection(async (connection) => {
+    const result = await connection.execute(
+      `SELECT a.file_id FROM media_assets a
+       WHERE (TRIM(a.file_id) = :fileId OR TRIM(a.original_object_key) = :objectKey
+         OR TRIM(a.thumbnail_object_key) = :objectKey)
+         AND NOT (${legacyMediaAudienceSql()})
+       UNION ALL
+       SELECT private_post.file_id FROM share_posts private_post
+       WHERE TRIM(private_post.file_id) = :fileId
+         AND LOWER(TRIM(private_post.family_group_key)) = 'famailink-person'
+       FETCH FIRST 1 ROWS ONLY`,
+      { fileId, objectKey },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT },
+    );
+    if (result.rows?.length) throw new Error("Media not available in EFL.");
+  });
+}
+
 export async function getOciMediaAssetByFileId(fileId: string): Promise<OciMediaAssetLookup | null> {
   const normalizedFileId = fileId.trim();
   if (!normalizedFileId) {
@@ -7712,6 +7743,7 @@ export async function getOciMediaAssetByFileId(fileId: string): Promise<OciMedia
          a.exif_fingerprint
         FROM media_assets a
         WHERE TRIM(a.file_id) = :fileId
+          AND ${legacyMediaAudienceSql()}
         ORDER BY CASE
           WHEN NULLIF(TRIM(a.original_object_key), '') IS NOT NULL THEN 0
           ELSE 1

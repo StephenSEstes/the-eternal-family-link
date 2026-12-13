@@ -29,10 +29,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_credentials" }, { status: 401 });
   }
 
-  const session = buildSession({
+  const session = await buildSession({
     userEmail: user.userEmail,
     username: user.username,
     personId: user.personId,
+    passwordHash: user.passwordHash,
   });
   const response = NextResponse.json({
     ok: true,

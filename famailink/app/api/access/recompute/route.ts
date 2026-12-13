@@ -3,7 +3,7 @@ import { runViewerRecompute } from "@/lib/access/recompute";
 import { requireRouteSession } from "@/lib/auth/guards";
 
 export async function POST(request: NextRequest) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   let reason = "manual";

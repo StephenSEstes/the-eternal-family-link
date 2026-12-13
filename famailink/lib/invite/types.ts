@@ -3,6 +3,7 @@ export type InviteAuthMode = "google" | "local" | "either";
 export type InviteStatus = "pending" | "accepted" | "revoked" | "expired";
 
 export type InvitePresentation = {
+  requiresExistingLogin?: boolean;
   inviteId: string;
   personId: string;
   personDisplayName: string;

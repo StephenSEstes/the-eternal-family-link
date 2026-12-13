@@ -8,7 +8,7 @@ import {
   isOciObjectStorageConfigured,
   putOciObjectByKey,
 } from "@/lib/oci/object-storage";
-import { updateOciMediaAssetThumbnailObjectKey, getOciMediaAssetByFileId } from "@/lib/oci/tables";
+import { assertOciLegacyMediaReadable, updateOciMediaAssetThumbnailObjectKey, getOciMediaAssetByFileId } from "@/lib/oci/tables";
 import { createImageThumbnailVariant } from "@/lib/media/thumbnail.server";
 
 type FolderCache = {
@@ -175,6 +175,7 @@ export async function resolvePhotoContentAcrossFamilies(
   options?: { variant?: "original" | "preview" },
 ) {
   const normalizedFileId = String(fileId ?? "").trim();
+  await assertOciLegacyMediaReadable({ fileId: normalizedFileId });
   const variant = options?.variant === "preview" ? "preview" : "original";
   const objectTarget = await getObjectKeyByFileId(normalizedFileId);
   if (objectTarget) {
@@ -210,6 +211,7 @@ export async function resolvePhotoContentAcrossFamilies(
     }
   }
 
+  await assertOciLegacyMediaReadable({ fileId: normalizedFileId });
   const folderIds = await getKnownPhotoFolderIds(preferredTenantKey);
 
   let lastError: unknown;

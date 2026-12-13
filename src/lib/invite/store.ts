@@ -347,7 +347,8 @@ async function getInviteRecordByToken(token: string) {
   }
   const rows = await getTableRecords("Invites").catch(() => []);
   const targetHash = hashInviteToken(normalized);
-  const row = rows.find((item) => (item.data.token_hash ?? "").trim() === targetHash);
+  const row = rows.find((item) => (item.data.token_hash ?? "").trim() === targetHash
+    && (item.data.family_group_key ?? "").trim().toLowerCase() !== "famailink");
   return row ? toInviteRecord(row) : null;
 }
 

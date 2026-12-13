@@ -4,7 +4,7 @@ import { parsePreviewTarget } from "@/lib/access/validation";
 import { requireRouteSession } from "@/lib/auth/guards";
 
 export async function POST(request: NextRequest) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
   try {

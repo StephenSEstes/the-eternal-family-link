@@ -689,6 +689,12 @@ export async function replaceShareDefaults(
       );
     }
 
+    // Outgoing owner rules affect recipients viewing this owner, not the owner's incoming map.
+    await connection.execute(
+      "DELETE FROM profile_visibility_map WHERE target_person_id = :ownerPersonId",
+      { ownerPersonId: normalizedOwner },
+      { autoCommit: false },
+    );
     await connection.commit();
   });
 }
@@ -815,6 +821,12 @@ export async function saveSharePersonExceptionForTarget(
       );
     }
 
+    // Outgoing owner rules affect recipients viewing this owner, not the owner's incoming map.
+    await connection.execute(
+      "DELETE FROM profile_visibility_map WHERE target_person_id = :ownerPersonId",
+      { ownerPersonId: normalizedOwner },
+      { autoCommit: false },
+    );
     await connection.commit();
   });
 }
@@ -896,6 +908,12 @@ export async function replaceSharePersonExceptions(
       );
     }
 
+    // Outgoing owner rules affect recipients viewing this owner, not the owner's incoming map.
+    await connection.execute(
+      "DELETE FROM profile_visibility_map WHERE target_person_id = :ownerPersonId",
+      { ownerPersonId: normalizedOwner },
+      { autoCommit: false },
+    );
     await connection.commit();
   });
 }

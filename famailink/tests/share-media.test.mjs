@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { PATCH } from "@/app/api/conversations/circles/[circleId]/conversations/[conversationId]/posts/[postId]/tags/route";
 import { POST } from "@/app/api/conversations/circles/[circleId]/conversations/[conversationId]/posts/upload/route";
-import { replaceConversationPostTags, upsertConversationMediaAsset } from "@/lib/conversations/store";
+import { canAccessConversation, replaceConversationPostTags, upsertConversationMediaAsset } from "@/lib/conversations/store";
 import { putOciObjectByKey } from "@/lib/oci/object-storage";
 import { createImageThumbnailVariant } from "@/lib/media/thumbnail.server";
 
 vi.mock("next/server", () => ({ NextResponse: Response, after: vi.fn() }));
 vi.mock("@/lib/auth/guards", () => ({ requireRouteSession: () => ({ session: { personId: "me" } }) }));
 vi.mock("@/lib/conversations/store", () => ({
+  canAccessConversation: vi.fn(async () => true),
   replaceConversationPostTags: vi.fn(async () => ({})),
   upsertConversationMediaAsset: vi.fn(),
   createConversationPost: vi.fn(async () => ({ postId: "post" })),
@@ -47,6 +48,14 @@ describe("photo details replacement", () => {
 });
 
 describe("thumbnail persistence", () => {
+  it("rejects a nonmember before reading the upload or writing any objects/assets", async () => {
+    canAccessConversation.mockResolvedValueOnce(false);
+    const request = { formData: vi.fn() };
+    expect((await POST(request, context)).status).toBe(404);
+    expect(request.formData).not.toHaveBeenCalled();
+    expect(putOciObjectByKey).not.toHaveBeenCalled();
+    expect(upsertConversationMediaAsset).not.toHaveBeenCalled();
+  });
   const source = Buffer.from("fixture-original");
   const preview = Buffer.from("fixture-preview");
   let objects;

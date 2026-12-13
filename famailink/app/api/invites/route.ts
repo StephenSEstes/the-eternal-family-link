@@ -24,7 +24,7 @@ function parseExpiryDays(value?: unknown) {
 }
 
 export async function POST(request: NextRequest) {
-  const { session, unauthorized } = requireRouteSession(request);
+  const { session, unauthorized } = await requireRouteSession(request);
   if (!session || unauthorized) {
     return unauthorized;
   }
