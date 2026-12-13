@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-12 (release in progress): Added member-only tagged media, leave/remove/transfer/mute/block controls, separate Famailink app approval, atomic scoped onboarding/reset, current-request authorization, and legacy EFL media isolation. Applied the approved access migration for three distinct people (four legacy rows), preserving shared data; bucket private and all 290 historical grants expired. See `docs/change-summary.md` and `famailink/migrations/README.md`.
+- 2026-12-12 (deployed): Released Famailink access controls and EFL private-media isolation from `84af1cb`. Applied the approved migration for three distinct people (two admins), preserving shared data. All 47 deployed checks passed and fixtures were removed; the bucket is private, historical broad grants are expired, and image expiry was verified. Both production URLs serve the tested builds. See `docs/change-summary.md` and `famailink/migrations/README.md` for deployment IDs, checks, and remaining device/performance follow-ups.
 - 2026-11-22: Fixed Famailink Share idle thread reloads, destructive incomplete photo-detail saves, and invalid thumbnail references. See `docs/change-summary.md`.
 - 2026-07-30: Fixed tenant-aware login redirects so Meldrum-Clark users like Ezra land on the `meldrumclark` sign-in context instead of the default `snowestes` context. See `docs/change-summary.md`.
 - 2026-07-30: Fixed the Famailink `/tree` self person-details modal so your own profile opens from local always-available settings instead of blocking on a person-settings API request. See `docs/change-summary.md`.

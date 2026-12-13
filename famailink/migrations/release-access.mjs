@@ -17,8 +17,8 @@ const { getOciAuthenticationProvider } = await import('../lib/oci/auth.ts');
 
 const mode = process.argv[2];
 const evidenceDir = process.argv[3];
-if (!['inspect', 'migrate', 'storage', 'retire-grants'].includes(mode) || !evidenceDir || !path.isAbsolute(evidenceDir)) {
-  throw new Error('Use inspect|migrate|storage|retire-grants and an absolute evidence directory.');
+if (!['inspect', 'migrate', 'verify', 'storage', 'retire-grants'].includes(mode) || !evidenceDir || !path.isAbsolute(evidenceDir)) {
+  throw new Error('Use inspect|migrate|verify|storage|retire-grants and an absolute evidence directory.');
 }
 const envFile = ['storage','retire-grants'].includes(mode) ? '.vercel/access-release.production.env' : 'famailink/.vercel/access-release.production.env';
 require('@next/env').processEnv([{path:'release.production.env',contents:fs.readFileSync(envFile, 'utf8'),env:{}}], process.cwd(), {info(){},error(){}}, true);
@@ -100,6 +100,22 @@ try {
     });
     write('migration-result.json', state);
     console.log(JSON.stringify({ status: 'migration-applied', grants: state.grants.length, admins: state.grants.filter(x=>x.APP_ROLE==='ADMIN').length, sharedDataUnchanged: state.sharedDataUnchanged }));
+  } else if (mode === 'verify') {
+    const before = read('database-before.json');
+    const state = await withConnection(async connection => {
+      await connection.execute('SET TRANSACTION READ ONLY');
+      try {
+        const fingerprints = await sharedFingerprint(connection);
+        const {rows:grants} = await connection.execute('SELECT person_id, app_role, is_enabled FROM famailink_app_access ORDER BY person_id', {}, options);
+        const {rows:constraints} = await connection.execute("SELECT table_name, constraint_type, status FROM user_constraints WHERE table_name IN ('FAMAILINK_APP_ACCESS','FAMAILINK_PERSON_BLOCKS') ORDER BY table_name,constraint_name", {}, options);
+        const sharedDataUnchanged = JSON.stringify(fingerprints) === JSON.stringify(before.fingerprints);
+        const reviewedGrantsPresent = before.uniqueGrants.every(g => grants.some(row=>row.PERSON_ID===g.personId&&row.APP_ROLE===g.appRole&&row.IS_ENABLED==='TRUE'));
+        if(!sharedDataUnchanged||!reviewedGrantsPresent||constraints.some(c=>c.STATUS!=='ENABLED'))throw new Error('Post-release data verification failed.');
+        return {verifiedAt:new Date().toISOString(),sharedDataUnchanged,reviewedGrantsPresent,grants,constraints};
+      } finally {await connection.rollback();}
+    });
+    write('database-after.json',state);
+    console.log(JSON.stringify({status:'database-verified',sharedDataUnchanged:state.sharedDataUnchanged,grants:state.grants.length,constraintsEnabled:state.constraints.length}));
   } else {
     const {client, location, state} = await inventory();
     if (mode === 'storage') {
