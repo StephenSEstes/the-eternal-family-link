@@ -15,6 +15,8 @@ Concise release notes for what changed, why it changed, and what to verify.
 
 ## 2026-12-12 (Famailink access controls and legacy isolation — deployed)
 
+- Task closeout: Steve approved marking the access-control enforcement repair item complete in `TODO.md` on 2026-12-12 after the verified release. Documentation-only update; device/video/performance follow-ups remain open. No design decision change.
+
 - Type: authorization code fixes plus two approved schema additions. Steve authorized migration and deployment on 2026-12-12. Migration applied: two tables, one index, three distinct app grants (two admins, one user). Shared account, family, and media fingerprints are unchanged. Design decisions are updated in `designchoices.md`; inclusive sharing defaults and member topic rename/archive permissions remain unchanged by Steve's choice.
 - Privacy denial reproduction: Alice denies Bob while Bob's persisted `profile_visibility_map` still allows Alice's media/vitals. The save recomputed Alice's incoming permissions and Bob's read trusted the old grant. Fix: evaluate current rules at profile/tree/person-settings reads, deduplicate only within a server render, and invalidate rows with `target_person_id = Alice` in the sharing-rule transaction. Recomputed maps are diagnostic, not an authorization boundary.
 - Tree reproduction: unsupported people and denied birth dates/gender appeared in the serialized snapshot despite detail-panel gating. Fix: filter supported people, internal edges/households, and protected vitals before serialization. Names and structural discovery retain the existing policy.
