@@ -25,3 +25,10 @@ it('bounds the stream and requests the exact inspected object version',async()=>
  await expect(readOciUploadObject('stage',3)).rejects.toThrow('upload_size_mismatch');
  expect(mocks.get).toHaveBeenCalledWith(expect.objectContaining({ifMatch:'version'}));expect(stream.destroyed).toBe(true);
 });
+it("joins multiple chunks exactly and discards truncated reads", async () => {
+  mocks.head.mockResolvedValue({ contentLength: bytes.length, eTag: "version" });
+  mocks.get.mockResolvedValueOnce({ value: Readable.from([bytes.subarray(0, 3), bytes.subarray(3)]) });
+  expect(await readOciUploadObject("stage", bytes.length)).toEqual(bytes);
+  mocks.get.mockResolvedValueOnce({ value: Readable.from([bytes.subarray(0, 3)]) });
+  await expect(readOciUploadObject("stage", bytes.length)).rejects.toThrow("upload_size_mismatch");
+});

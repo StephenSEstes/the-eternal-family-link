@@ -1,5 +1,12 @@
 # Design Choices
 
+## 2026-12-20
+
+- `Area`: Famailink multi-photo and video sharing
+- `Decision`: Steve approved sending multiple photos and videos together, replacing the May single-attachment compose limit. One send accepts up to 20 items with a shared caption. Keep photo capture image-only and provide a separate video capture action. Set the direct video upload default to 100 MiB, preserving 40 MiB for other media and explicit server limits.
+- `Reason`: A single-file picker and a single retry ticket dropped additional selections. Family members need to review a set before sending and retry only interrupted items.
+- `Impact`: Process one file at a time using the existing private direct upload and publication checks. Keep a post and asset per item for independent permissions, replies, tags and deletion. A validated album UUID and ordinal in the signed storage path preserve grouping and selection order without database changes. Only group posts in the same author and conversation scope. Display the caption once and notify on the first published item. Other items may arrive later. A page reload discards the unsent queue. Prototype review was deferred.
+
 ## 2026-12-13
 
 - `Area`: Famailink camera and large originals

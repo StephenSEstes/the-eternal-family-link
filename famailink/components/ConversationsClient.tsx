@@ -3,7 +3,10 @@
 import { type CSSProperties, type ChangeEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import { PushNotificationsControl } from "@/components/PushNotificationsControl";
-import { sendDirectUpload, type DirectUploadJob } from "@/lib/media/direct-upload.client";
+import { sendDirectUpload } from "@/lib/media/direct-upload.client";
+import { AttachmentTray } from "@/components/AttachmentTray";
+import { attachmentError, type Attachment } from "@/lib/media/attachment";
+import { groupMediaPosts, MAX_ATTACHMENTS } from "@/lib/media/album";
 import { ActionFeedback } from "@/components/ActionFeedback";
 import { GroupAccessControls } from "@/components/GroupAccessControls";
 
@@ -75,11 +78,7 @@ type ConversationsClientProps = {
 type FamilySideFilter = "both" | "maternal" | "paternal";
 type StatusState = { tone: "error" | "info"; message: string } | null;
 type ThreadDisplayMember = { personId: string; displayName: string };
-type PendingAttachment = {
-  file: File;
-  origin: "camera" | "library" | "files";
-  previewUrl: string;
-};
+type MediaSource = "library" | "files" | "camera" | "record";
 type ManagementDialog =
   | { kind: "group-name"; circle: ConversationCircle; value: string }
   | { kind: "conversation-name"; conversation: CircleConversation; value: string }
@@ -113,12 +112,6 @@ function detectMobileDevice() {
   const coarsePointer = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
   const narrowViewport = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 820px)").matches;
   return mobileUserAgent || (coarsePointer && narrowViewport);
-}
-
-function pendingAttachmentSourceLabel(origin: PendingAttachment["origin"]) {
-  if (origin === "camera") return "Captured from camera";
-  if (origin === "library") return "Selected from photo library";
-  return "Selected from files";
 }
 
 function normalize(value?: string) {
@@ -214,14 +207,6 @@ function formatFileSize(value?: string) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function isImageMimeType(value?: string) {
-  return normalize(value).toLowerCase().startsWith("image/");
-}
-
-function isVideoMimeType(value?: string) {
-  return normalize(value).toLowerCase().startsWith("video/");
-}
-
 function attachmentSummary(media: ConversationPostMedia) {
   const kind = normalize(media.mediaKind) || "file";
   const size = formatFileSize(media.fileSizeBytes);
@@ -274,7 +259,9 @@ export function ConversationsClient({
   const [newConversationTitle, setNewConversationTitle] = useState("");
   const [initialMessage, setInitialMessage] = useState("");
   const [postDraft, setPostDraft] = useState("");
-  const [pendingAttachment, setPendingAttachment] = useState<PendingAttachment | null>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [selectedTiles, setSelectedTiles] = useState<Record<string, string>>({});
+  const groupedPosts = useMemo(() => groupMediaPosts(posts), [posts]);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerRecipientIds, setComposerRecipientIds] = useState<string[]>([]);
@@ -292,7 +279,8 @@ export function ConversationsClient({
   const filePickerRef = useRef<HTMLInputElement | null>(null);
   const libraryPickerRef = useRef<HTMLInputElement | null>(null);
   const cameraPickerRef = useRef<HTMLInputElement | null>(null);
-  const uploadJobRef = useRef<{ file: File; caption: string; job: DirectUploadJob } | null>(null);
+  const recorderRef = useRef<HTMLInputElement | null>(null);
+  const uploadGeneration = useRef(0);
 
   const peopleById = useMemo(() => new Map(people.map((person) => [person.personId, person])), [people]);
   const selectedCircle = useMemo(() => circles.find((circle) => circle.circleId === selectedCircleId) ?? null, [circles, selectedCircleId]);
@@ -348,7 +336,8 @@ export function ConversationsClient({
     applicablePersonIds: uniqueIds(optionPersonIds(option, composerSideFilter).filter((personId) => personId !== session.personId)),
   })), [composerSideFilter, relationshipOptions, session.personId]);
   const canCreateGroup = composerRecipientIds.length > 0;
-  const canSendPost = Boolean(normalize(postDraft) || pendingAttachment);
+  const canSendPost = Boolean(normalize(postDraft) || attachments.length);
+  const hasFailures = attachments.some(item => item.error);
   const activeTagPost = useMemo(() => posts.find((post) => post.postId === tagDialog?.postId) ?? null, [posts, tagDialog?.postId]);
   const selectedTagPeople = useMemo(
     () => (tagDialog?.selectedPersonIds ?? []).map((personId) => peopleById.get(personId)).filter((person): person is PersonOption => Boolean(person)),
@@ -586,17 +575,13 @@ export function ConversationsClient({
   }, [activeGroupUnread, selectedCircleId]);
 
   useEffect(() => {
+    const generation = uploadGeneration.current;
     setPostDraft("");
-    replacePendingAttachment(null);
+    setAttachments([]);
+    setSelectedTiles({});
     setMediaSourceMenuOpen(false);
-  }, [selectedConversationId]);
-  useEffect(() => {
-    return () => {
-      if (pendingAttachment?.previewUrl) {
-        URL.revokeObjectURL(pendingAttachment.previewUrl);
-      }
-    };
-  }, [pendingAttachment]);
+    return () => { uploadGeneration.current = generation + 1; };
+  }, [selectedCircleId, selectedConversationId]);
   useEffect(() => { setNewTopicOpen(false); setNewConversationTitle(""); setInitialMessage(""); }, [selectedCircleId]);
   useEffect(() => {
     const update = () => setIsMobileDevice(detectMobileDevice());
@@ -634,43 +619,27 @@ export function ConversationsClient({
     pendingUnreadJumpConversationIdRef.current = "";
   }, [posts, selectedConversationId, unreadAnchorKey]);
 
-  function replacePendingAttachment(nextAttachment: PendingAttachment | null) {
-    uploadJobRef.current = null;
-    setPendingAttachment((current) => {
-      if (current?.previewUrl) {
-        URL.revokeObjectURL(current.previewUrl);
-      }
-      return nextAttachment;
-    });
-  }
-
-  function setPendingFile(file: File | null, origin: PendingAttachment["origin"]) {
-    if (!file) return;
-    const normalizedType = normalize(file.type).toLowerCase();
-    const previewUrl = normalizedType.startsWith("image/") || normalizedType.startsWith("video/") ? URL.createObjectURL(file) : "";
-    replacePendingAttachment({ file, origin, previewUrl });
-  }
-
-  function onFilePickerChange(event: ChangeEvent<HTMLInputElement>, origin: PendingAttachment["origin"]) {
-    const file = event.target.files?.[0] ?? null;
-    if (file) {
-      setPendingFile(file, origin);
-    }
-    event.target.value = "";
+  function onFilePickerChange(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
     setMediaSourceMenuOpen(false);
+    if (actionLock.current || hasFailures || !files.length) return;
+    const accepted: Attachment[] = [];
+    const skipped: string[] = [];
+    for (const file of files) {
+      const error = attachmentError(file);
+      if (error) skipped.push(`${file.name}: ${error}`);
+      else if (attachments.length + accepted.length >= MAX_ATTACHMENTS) skipped.push(`${file.name}: maximum ${MAX_ATTACHMENTS} per send`);
+      else accepted.push({ file, id: crypto.randomUUID() });
+    }
+    setAttachments(current => [...current, ...accepted]);
+    setStatus(skipped.length ? { tone: "error", message: `Skipped ${skipped.length}. ${skipped.slice(0, 2).join(" · ")}` } : null);
   }
 
-  function openMediaPicker(source: PendingAttachment["origin"]) {
+  function openMediaPicker(source: MediaSource) {
     setMediaSourceMenuOpen(false);
-    if (source === "camera") {
-      cameraPickerRef.current?.click();
-      return;
-    }
-    if (source === "library") {
-      libraryPickerRef.current?.click();
-      return;
-    }
-    filePickerRef.current?.click();
+    const pickers = { camera: cameraPickerRef, record: recorderRef, library: libraryPickerRef, files: filePickerRef };
+    pickers[source].current?.click();
   }
 
   function handleAddMediaClick() {
@@ -681,17 +650,10 @@ export function ConversationsClient({
     openMediaPicker("files");
   }
 
-  async function uploadMediaPost(circleId: string, conversationId: string, file: File, caption: string) {
-    const previous = uploadJobRef.current;
-    if (previous && (previous.file !== file || previous.caption !== caption)) {
-      throw new Error("Retry the pending attachment with its original caption, or remove it before starting a different upload.");
-    }
-    return sendDirectUpload<{ post?: ConversationPost; warning?: string }>({
-      file, caption, job: previous?.job ?? null,
-      url: `/api/conversations/circles/${encodeURIComponent(circleId)}/conversations/${encodeURIComponent(conversationId)}/posts/upload/direct`,
-      onPrepared: (job) => { uploadJobRef.current = { file, caption, job }; },
-      onProgress: setPendingAction,
-    });
+  function removeAttachment(id: string) {
+    if (actionLock.current) return;
+    setAttachments(current => current.filter(item => item.id !== id));
+    setStatus(null);
   }
 
   function clearComposer() {
@@ -787,36 +749,74 @@ export function ConversationsClient({
     }
   }
 
-  async function createPost() {
+  function showSavedPost(saved: ConversationPost) {
+    setPosts(current => current.some(item => item.postId === saved.postId) ? current : [...current, saved]);
+    updateActivity(saved.createdAt, saved.caption, saved.media);
+  }
+
+  async function createPost(retryId?: string) {
     if (!selectedCircle || !selectedConversation) return;
     const caption = normalize(postDraft);
-    if (!caption && !pendingAttachment) return;
-    if (!beginAction(pendingAttachment ? "Uploading attachment…" : "Sending message…")) return;
+    if (!caption && !attachments.length) return;
+    if (attachments.length && caption.length > 4000) {
+      setStatus({ tone: "error", message: "Shorten the attachment caption to 4,000 characters or fewer." });
+      return;
+    }
+    const url = `/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts`;
+    if (!beginAction(attachments.length ? "Preparing attachments…" : "Sending message…")) return;
+    const generation = uploadGeneration.current;
     try {
-      let post: ConversationPost | undefined;
-      let message = pendingAttachment ? "Attachment sent." : "Message sent.";
-      if (pendingAttachment) {
-        const result = await uploadMediaPost(selectedCircle.circleId, selectedConversation.conversationId, pendingAttachment.file, caption);
-        post = result.post;
-        if (result.warning === "thumbnail_unavailable") {
-          message = "Photo sent. The original was saved, but its thumbnail is unavailable.";
-        }
-      } else {
-        const result = await fetchJson<{ post?: ConversationPost }>(`/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts`, {
-          method: "POST",
-          body: JSON.stringify({ caption }),
+      if (!attachments.length) {
+        const result = await fetchJson<{ post?: ConversationPost }>(url, {
+          method: "POST", body: JSON.stringify({ caption }),
         });
-        post = result.post;
+        setPostDraft("");
+        if (result.post) showSavedPost(result.post);
+        setStatus({ tone: "info", message: result.post ? "Message sent." : "Message sent. Refresh the conversation to see it." });
+        return;
       }
-      setPostDraft("");
-      replacePendingAttachment(null);
-      // Render the authorized, committed post without three redundant follow-up reads.
-      if (post) {
-        const saved = post;
-        setPosts((current) => [...current.filter((item) => item.postId !== saved.postId), saved]);
-        updateActivity(saved.createdAt, saved.caption, saved.media);
+      const albumId = attachments.length > 1 && !hasFailures ? crypto.randomUUID() : null;
+      const queue = attachments.map((item, index) => ({
+        ...item, album: albumId ? { id: albumId, index } : item.album,
+      }));
+      const targets = queue.filter(item => !retryId || item.id === retryId);
+      const sent = new Set<string>();
+      let warnings = 0;
+      setAttachments(queue.map(item => targets.includes(item) ? { ...item, error: "", progress: "Waiting" } : item));
+      for (const [index, item] of targets.entries()) {
+        if (generation !== uploadGeneration.current) return;
+        const update = (patch: Partial<Attachment>) => {
+          if (generation !== uploadGeneration.current) return;
+          setAttachments(current => current.map(entry => entry.id === item.id ? { ...entry, ...patch } : entry));
+        };
+        try {
+          const result = await sendDirectUpload<{ post?: ConversationPost; warning?: string }>({
+            file: item.file, caption, album: item.album, job: item.job ?? null,
+            url: url + "/upload/direct",
+            onPrepared: job => update({ job }),
+            onProgress: progress => {
+              if (generation !== uploadGeneration.current) return;
+              setPendingAction(targets.length === 1 ? progress : `${index + 1} of ${targets.length} · ${progress}`);
+              update({ progress });
+            },
+          });
+          if (generation !== uploadGeneration.current) return;
+          if (!result?.post?.postId) throw new Error("Send not confirmed. Retry to check this file.");
+          showSavedPost(result.post);
+          if (result.warning === "thumbnail_unavailable") warnings++;
+          sent.add(item.id);
+          update({ progress: "Sent" });
+        } catch (error) {
+          update({ progress: "", error: error instanceof Error ? error.message : "Upload failed. Retry this file." });
+        }
       }
-      setStatus({ tone: "info", message: post ? message : `${message} Refresh the conversation to see it.` });
+      if (generation !== uploadGeneration.current) return;
+      setAttachments(current => current.filter(item => !sent.has(item.id)));
+      const remaining = queue.length - sent.size;
+      if (!remaining) setPostDraft("");
+      const outcome = remaining ? `${sent.size} sent · ${remaining} unsent. Retry or remove the remaining files.`
+        : sent.size === 1 ? "Attachment sent." : `${sent.size} attachments sent.`;
+      setStatus({ tone: remaining ? "error" : "info", message: outcome + (warnings ? ` ${warnings} saved without a thumbnail.` : "") });
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to send message." });
     } finally {
@@ -853,7 +853,7 @@ export function ConversationsClient({
     setCircles((current) => current.map((circle) => circle.circleId === selectedCircleId ? { ...circle, lastActivityAt: createdAt } : circle));
     setConversations((current) => current.map((conversation) => conversation.conversationId === selectedConversationId
       ? { ...conversation, lastActivityAt: createdAt, previewCreatedAt: createdAt, previewText: text,
-        previewMediaKind: media?.mediaKind ?? "", previewImageUrl: media?.previewUrl || media?.originalUrl || "",
+        previewMediaKind: media?.mediaKind ?? "", previewImageUrl: media?.mediaKind === "image" ? media.previewUrl || media.originalUrl : "",
         previewOriginalUrl: media?.originalUrl ?? "" } : conversation));
   }
 
@@ -1292,14 +1292,16 @@ export function ConversationsClient({
                 type="file"
                 className="conversation-hidden-input"
                 accept={SUPPORTED_MEDIA_ACCEPT}
-                onChange={(event) => onFilePickerChange(event, "files")}
+                multiple
+                onChange={onFilePickerChange}
               />
               <input
                 ref={libraryPickerRef}
                 type="file"
                 className="conversation-hidden-input"
                 accept="image/*,video/*"
-                onChange={(event) => onFilePickerChange(event, "library")}
+                multiple
+                onChange={onFilePickerChange}
               />
               <input
                 ref={cameraPickerRef}
@@ -1307,51 +1309,20 @@ export function ConversationsClient({
                 className="conversation-hidden-input"
                 accept="image/*"
                 capture="environment"
-                onChange={(event) => onFilePickerChange(event, "camera")}
+                onChange={onFilePickerChange}
               />
+              <input ref={recorderRef} type="file" className="conversation-hidden-input"
+                accept="video/*" capture="environment" onChange={onFilePickerChange} />
               <div className="conversation-compose">
-                {pendingAttachment ? (
-                  <div className={`conversation-pending-attachment${isImageMimeType(pendingAttachment.file.type) ? " is-image-only" : ""}`}>
-                    {pendingAttachment.previewUrl && isImageMimeType(pendingAttachment.file.type) ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={pendingAttachment.previewUrl}
-                        alt={pendingAttachment.file.name || "Selected image"}
-                        className="conversation-pending-image"
-                      />
-                    ) : pendingAttachment.previewUrl && isVideoMimeType(pendingAttachment.file.type) ? (
-                      <video
-                        src={pendingAttachment.previewUrl}
-                        className="conversation-pending-video"
-                        muted
-                        playsInline
-                        preload="metadata"
-                      />
-                    ) : (
-                      <div className="conversation-attachment-icon" aria-hidden="true">
-                        {pendingAttachment.file.type.startsWith("video/") ? "VID" : "DOC"}
-                      </div>
-                    )}
-                    {!isImageMimeType(pendingAttachment.file.type) ? (
-                      <div className="conversation-pending-copy">
-                        <strong>{pendingAttachment.file.type.startsWith("video/") ? "Video" : "File"}</strong>
-                        <small>
-                          {pendingAttachmentSourceLabel(pendingAttachment.origin)}
-                          {pendingAttachment.file.size ? ` • ${formatFileSize(String(pendingAttachment.file.size))}` : ""}
-                        </small>
-                      </div>
-                    ) : null}
-                    <button className="secondary-button" type="button" disabled={busy} onClick={() => replacePendingAttachment(null)}>
-                      Remove
-                    </button>
-                  </div>
+                {attachments.length ? (
+                  <AttachmentTray items={attachments} busy={busy} onRemove={removeAttachment} onRetry={id => void createPost(id)} />
                 ) : null}
                 <textarea
                   className="input conversation-textarea"
-                  disabled={busy}
+                  disabled={busy || hasFailures}
                   value={postDraft}
                   onChange={(event) => setPostDraft(event.target.value)}
-                  placeholder={pendingAttachment ? "Add an optional comment" : "Send a message"}
+                  placeholder={attachments.length ? "Add an optional comment" : "Send a message"}
                 />
                 <div className="conversation-toolbar">
                   <div className="conversation-media-picker">
@@ -1360,7 +1331,7 @@ export function ConversationsClient({
                       type="button"
                       aria-label={isMobileDevice ? "Choose media source" : "Add media"}
                       aria-expanded={isMobileDevice ? mediaSourceMenuOpen : undefined}
-                      disabled={busy}
+                      disabled={busy || hasFailures || attachments.length >= MAX_ATTACHMENTS}
                       onClick={handleAddMediaClick}
                     >
                       +
@@ -1369,6 +1340,9 @@ export function ConversationsClient({
                       <div className="conversation-media-source-menu" role="menu" aria-label="Media source">
                         <button type="button" role="menuitem" onClick={() => openMediaPicker("camera")}>
                           Camera
+                        </button>
+                        <button type="button" role="menuitem" onClick={() => openMediaPicker("record")}>
+                          Record video
                         </button>
                         <button type="button" role="menuitem" onClick={() => openMediaPicker("library")}>
                           Photo Library
@@ -1380,29 +1354,61 @@ export function ConversationsClient({
                     ) : null}
                   </div>
                   <button className="primary-button" type="button" disabled={busy || loadingPosts || !selectedConversation || !canSendPost} onClick={() => void createPost()}>
-                    {busy ? "Working…" : "Send"}
+                    {busy ? "Working…" : hasFailures ? "Retry unsent" : attachments.length > 1 ? `Send ${attachments.length}` : "Send"}
                   </button>
                 </div>
               </div>
 
               <div className="conversation-posts" aria-label="Conversation posts">
                 {selectedConversation && loadedThreadId === activeThreadId && !loadingPosts && posts.length === 0 ? <p className="empty-state">No messages yet.</p> : null}
-                {posts.map((post) => {
+                {groupedPosts.map((group) => {
+                  const first = group[0];
+                  const isAlbum = group.length > 1;
+                  const albumKey = first.postId;
+                  const selected = selectedTiles[albumKey];
+                  const post = group.find(item => item.postId === selected) ?? group.find(item =>
+                    unreadAnchorKey === `post:${item.postId}` || item.comments.some(comment => unreadAnchorKey === `comment:${comment.commentId}`)
+                  ) ?? first;
                   const ownPost = post.authorPersonId === session.personId;
                   const postColor = getMemberColor(post.authorPersonId);
                   const postTaggedPeople = post.media?.taggedPeople ?? [];
                   const postTaggedNames = taggedPeopleNames(postTaggedPeople);
                   return (
                     <article
-                      key={post.postId}
-                      ref={(node) => setItemRef(`post:${post.postId}`, node)}
+                      key={albumKey}
+                      ref={(node) => { for (const item of group) setItemRef(`post:${item.postId}`, node); }}
                       className={`conversation-post${ownPost ? " is-mine" : ""}${unreadAnchorKey === `post:${post.postId}` ? " is-unread-anchor" : ""}`}
                     >
                       <div className="conversation-post-bubble" style={memberBubbleStyle(postColor)}>
                         <div className="conversation-post-head">
                           <strong>{post.authorDisplayName || post.authorPersonId}</strong>
-                          <span>{formatDate(post.createdAt)}</span>
+                          <span>{formatDate(first.createdAt)}</span>
                         </div>
+                        {isAlbum ? (
+                          <div className="conversation-album">
+                            <div className="album-grid" role="group" aria-label={`Album of ${group.length} attachments`}>
+                              {group.map((tile, index) => {
+                                const media = tile.media!;
+                                const isSelected = tile.postId === post.postId;
+                                return (
+                                  <button type="button" key={tile.postId} className="album-tile" aria-pressed={isSelected}
+                                    aria-label={`View ${index + 1} of ${group.length}: ${media.fileName}`}
+                                    onClick={() => setSelectedTiles(current => ({ ...current, [albumKey]: tile.postId }))}>
+                                    {media.mediaKind === "image" && media.previewUrl ? (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img src={media.previewUrl} loading="lazy" alt="" />
+                                    ) : (
+                                      <span className="album-file">{media.mediaKind === "video" ? `▶ Video ${index + 1}` : media.fileName}</span>
+                                    )}
+                                    {tile.comments.length ? <span className="album-count">{tile.comments.length} {tile.comments.length === 1 ? "reply" : "replies"}</span> : null}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {first.caption ? <p>{first.caption}</p> : null}
+                            <strong aria-live="polite">Item {group.indexOf(post) + 1} of {group.length} · {post.media?.fileName}</strong>
+                          </div>
+                        ) : null}
                         {ownPost ? (
                           <button
                             className="danger-button conversation-delete-post"
@@ -1410,7 +1416,7 @@ export function ConversationsClient({
                             disabled={busy}
                             onClick={() => void deletePost(post.postId)}
                           >
-                            Delete
+                            {isAlbum ? "Delete selected item" : "Delete"}
                           </button>
                         ) : null}
                         {post.media ? (
@@ -1452,6 +1458,7 @@ export function ConversationsClient({
                               </div>
                             ) : post.media.mediaKind === "video" && post.media.originalUrl ? (
                               <video
+                                key={post.postId}
                                 className="conversation-media-video"
                                 controls
                                 playsInline
@@ -1495,7 +1502,7 @@ export function ConversationsClient({
                             ) : null}
                           </div>
                         ) : null}
-                        {post.caption ? <p>{post.caption}</p> : null}
+                        {!isAlbum && post.caption ? <p>{post.caption}</p> : null}
                       </div>
                       <div className="conversation-comments">
                         {post.comments.map((comment) => (
@@ -1526,7 +1533,7 @@ export function ConversationsClient({
                             disabled={busy}
                             value={commentDrafts[post.postId] ?? ""}
                             onChange={(event) => setCommentDrafts((current) => ({ ...current, [post.postId]: event.target.value }))}
-                            placeholder="Reply"
+                            placeholder={isAlbum ? "Reply to selected item" : "Reply"}
                           />
                           <button className="secondary-button" type="button" disabled={busy || !normalize(commentDrafts[post.postId])} onClick={() => void createComment(post.postId)}>
                             Add

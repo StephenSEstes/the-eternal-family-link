@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
     "googleapis": "^171.4.0",
     "next": "^15.5.12",
     "oci-common": "^2.126.2",

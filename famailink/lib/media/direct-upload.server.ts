@@ -4,6 +4,7 @@ import type { FamailinkSession } from "@/lib/auth/session";
 import { actorFromSession } from "@/lib/conversations/route-helpers";
 import { createConversationPost, findConversationUploadPost, upsertConversationMediaAsset } from "@/lib/conversations/store";
 import { buildMediaFileId, buildMediaId } from "./ids";
+import { albumPath } from "./album";
 import { createImageThumbnailVariant } from "./thumbnail.server";
 import { sanitizeUploadFileName, validateUploadInput } from "./upload";
 import { signUploadTicket, verifyUploadTicket } from "./upload-ticket";
@@ -14,13 +15,13 @@ const segment = (value: string) => encodeURIComponent(value);
 
 export async function prepareDirectUpload(scope: Scope, input: Record<string, unknown>) {
   if (!Number.isSafeInteger(input.size) || typeof input.fileName !== "string" || input.fileName.length > 256 || typeof input.mimeType !== "string" || input.mimeType.length > 128 || typeof input.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.sha256) || typeof input.caption !== "string" || input.caption.length > 4000) throw new Error("invalid_upload_metadata");
-  const validated = validateUploadInput({ byteLength: input.size as number, mimeType: input.mimeType, fileName: input.fileName });
+  const validated = validateUploadInput({ direct: true, byteLength: input.size as number, mimeType: input.mimeType, fileName: input.fileName });
   if (!validated.ok) throw new Error("invalid_upload_metadata");
   const location = getOciObjectStorageLocation();
   if (!location) throw new Error("storage_not_configured");
   const fileId = buildMediaFileId();
   const fileName = sanitizeUploadFileName(input.fileName, `${fileId}.bin`);
-  const suffix = `${segment(scope.circleId)}/${segment(scope.conversationId)}/${fileId}/${fileName}`;
+  const suffix = `${segment(scope.circleId)}/${segment(scope.conversationId)}/${albumPath(input.album)}${fileId}/${fileName}`;
   const base = `${location.objectPrefix}/famailink/share`;
   const stagingKey = `${base}/staging/${suffix}`;
   const createdAt = new Date().toISOString();
@@ -37,7 +38,7 @@ export async function prepareDirectUpload(scope: Scope, input: Record<string, un
 
 export async function finalizeDirectUpload(scope: Scope, token: unknown) {
   const ticket = verifyUploadTicket(token, { personId: scope.session.personId, credentialVersion: scope.session.credentialVersion, circleId: scope.circleId, conversationId: scope.conversationId });
-  const validated = validateUploadInput({ byteLength: ticket.size, mimeType: ticket.mimeType, fileName: ticket.fileName });
+  const validated = validateUploadInput({ direct: true, byteLength: ticket.size, mimeType: ticket.mimeType, fileName: ticket.fileName });
   if (!validated.ok) throw new Error("invalid_upload_metadata");
   const existing = await findConversationUploadPost({ fileId: ticket.fileId, circleId: scope.circleId, conversationId: scope.conversationId, personId: scope.session.personId });
   if (existing) return { post: { ...existing, replayed: true }, ...(ticket.mediaKind === "image" && !existing.media?.thumbnailObjectKey ? { warning: "thumbnail_unavailable" } : {}) };
@@ -61,8 +62,9 @@ export async function finalizeDirectUpload(scope: Scope, token: unknown) {
       throw new Error("upload_checksum_mismatch");
     }
     await putOciImmutableObject({ objectKey: ticket.originalKey, data: bytes, mimeType: ticket.mimeType });
+  } else if (createHash("sha256").update(bytes).digest("hex") !== ticket.sha256) {
+    throw new Error("upload_checksum_mismatch");
   }
-  if (createHash("sha256").update(bytes).digest("hex") !== ticket.sha256) throw new Error("upload_checksum_mismatch");
   let thumbnailObjectKey = "";
   if (ticket.mediaKind === "image") {
     try {

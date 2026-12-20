@@ -13,6 +13,15 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-20 (Famailink photo and video albums, release authorized)
+
+- **Code issue.** Open Share and try to select a photo and a video together. Both library and file inputs lacked multiple selection, the change handler used only the first file, and one draft slot and retry ticket replaced each previous pick. The old picker test found zero multi-select inputs. Video capture lacked its own action and all files shared a 40 MiB default.
+- **Changes.** The composer accepts up to 20 items across picks. Review and remove files, add a shared caption, then send once. Camera still takes photos and Record video requests video capture. The queue sends one original at a time, reports per-file progress and keeps failed items for individual or collective retry. Retry checks the existing publication before re-upload. A missing transfer with an expired write link can obtain a new link while its ticket remains valid.
+- **Design and data.** See [design choices](../designchoices.md). Direct videos allow up to 100 MiB and other files 40 MiB subject to stricter server limits. Larger videos use incremental SHA-256 via `@noble/hashes`. The server bounds the read buffer to the verified size. Each file retains its own private original, post, replies, deletion and applicable tagging controls. Server-validated album positions in signed object paths group matching posts by sender, conversation and caption in selection order. No migration or access changes.
+- **Verification.** All 122 tests in 28 files passed. The composer tests now find two multi-select inputs, append a capture, display the shared caption once and retry a failed item in order. Tests cover bounded video hashing, a 100 MiB synthetic upload with simulated storage, truncated streams, scoped album grouping, duplicate taps, retry tickets and notification suppression. Lint, TypeScript and the production build passed.
+- **Release checks pending.** Steve authorized deployment. Stage the committed Famailink app before promotion. Verify the configured size limit, mixed Android picks and recording, a video above 40 MiB, playback and seeking, partial retry, recipient access and order after reload, item deletion and one alert for the first successful item. An early recipient may need to reopen the thread to see later items. Refreshing or leaving the page clears unsent files and in-memory retry tickets.
+- **Rollback.** Restore the previous deployment. Published items remain readable as separate posts. Finish pending large transfers before rollback because the previous server has a lower video limit.
+
 ## 2026-12-13 (Camera and large-photo repairs — authorized release)
 
 - **Live** on [Famailink](https://famailink-mvp.vercel.app). Pushed runtime commit `b61a370cfc5ca87bb74c5f2ad04075c8cb3da3ac` on famailink-mvp. Promoted the unchanged staged production build `dpl_AptK6rwjt3wbKgSq9NPo1kkYZKho` and verified the public alias. Previous deployment `dpl_5jrdHRysPEeJUkCsfUfxMCgSnih2` remains the rollback target. No EFL deployment or database migration.

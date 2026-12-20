@@ -1,7 +1,8 @@
 export type MediaKind = "image" | "video" | "audio" | "document" | "unknown";
 export type SupportedMediaKind = Exclude<MediaKind, "unknown">;
 
-const DEFAULT_MAX_MEDIA_BYTES = 40 * 1024 * 1024;
+export const DEFAULT_MAX_MEDIA_BYTES = 40 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const FALLBACK_MIME_TYPE = "application/octet-stream";
 const DOCUMENT_MIME_TYPES = new Set([
   "application/pdf",
@@ -79,15 +80,16 @@ export function sanitizeUploadFileName(input: string, fallback: string) {
   return cleaned || fallback;
 }
 
-export function readMaxMediaBytes() {
+export function readMaxMediaBytes(directVideo = false) {
   const configured = Number.parseInt(String(process.env.EFL_MEDIA_MAX_BYTES ?? "").trim(), 10);
-  return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_MAX_MEDIA_BYTES;
+  const limit = directVideo ? MAX_VIDEO_BYTES : DEFAULT_MAX_MEDIA_BYTES;
+  return Number.isFinite(configured) && configured > 0 ? Math.min(configured, limit) : limit;
 }
 
-export function validateUploadInput(input: { byteLength: number; mimeType?: string; fileName?: string }) {
+export function validateUploadInput(input: { byteLength: number; mimeType?: string; fileName?: string; direct?: boolean }) {
   const mimeType = String(input.mimeType ?? "").trim().toLowerCase() || FALLBACK_MIME_TYPE;
   const mediaKind = inferMediaKindFromMimeTypeOrFileName(mimeType, input.fileName);
-  const maxBytes = readMaxMediaBytes();
+  const maxBytes = readMaxMediaBytes(input.direct && mediaKind === "video");
   if (input.byteLength <= 0) {
     return { ok: false as const, error: "file is empty" };
   }

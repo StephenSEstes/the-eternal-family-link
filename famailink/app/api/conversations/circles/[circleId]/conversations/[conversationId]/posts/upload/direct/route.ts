@@ -19,7 +19,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (body.action === "prepare") return NextResponse.json(await prepareDirectUpload(scope, body), { headers: { "Cache-Control": "no-store" } });
     if (body.action !== "finalize") return NextResponse.json({ error: "invalid_upload_action" }, { status: 400 });
     const result = await finalizeDirectUpload(scope, body.ticket);
-    if (!result.post.replayed) after(async () => {
+    if (!result.post.replayed && !("albumContinuation" in result.post && result.post.albumContinuation)) after(async () => {
       try {
         await queueConversationActivityNotifications({ actor: actorFromSession(session), circleId, conversationId,
           eventType: "message_posted", entityType: "share_post", entityId: result.post.postId,

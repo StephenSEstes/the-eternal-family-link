@@ -1,5 +1,6 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 import {createHash} from 'node:crypto';
+import { albumOf } from '@/lib/media/album';
 import {after} from 'next/server';
 import {prepareDirectUpload,finalizeDirectUpload} from '@/lib/media/direct-upload.server';
 import * as storage from '@/lib/oci/object-storage';
@@ -80,4 +81,36 @@ it('schedules notification delivery only for the first successful publication',a
  findConversationUploadPost.mockResolvedValueOnce({postId:'post',media:{thumbnailObjectKey:'thumb'}});
  expect((await POST(request,context)).status).toBe(200);
  expect(after).toHaveBeenCalledOnce();
+});
+it("binds a large video to the selected album position in the signed keys", async () => {
+  const album = { id: crypto.randomUUID(), index: 19 };
+  const input = { ...metadata, fileName: "movie.mp4", mimeType: "video/mp4", size: 80 * 1024 * 1024 };
+  await expect(prepareDirectUpload(scope, { ...input, album: { ...album, index: 20 } })).rejects.toThrow("invalid_upload_metadata");
+  expect(storage.createOciStagingUpload).not.toHaveBeenCalled();
+  const { ticket } = await prepareDirectUpload(scope, { ...input, album });
+  const details = JSON.parse(Buffer.from(ticket.split(".")[0], "base64url").toString());
+  expect(details.stagingKey).toContain("/staging/g/t/album-" + album.id + "/19/");
+  expect(albumOf({ authorPersonId: "alice", caption: "Photo", media: { originalObjectKey: details.originalKey } })?.index).toBe(19);
+});
+it("publishes a 100 MiB video unchanged and without a photo thumbnail", async () => {
+  const movie = Buffer.alloc(100 * 1024 * 1024, 7);
+  const album = { id: crypto.randomUUID(), index: 0 };
+  const prepared = await prepareDirectUpload(scope, { ...metadata, album, fileName: "big.mp4", mimeType: "video/mp4",
+    size: movie.length, sha256: createHash("sha256").update(movie).digest("hex") });
+  const details = JSON.parse(Buffer.from(prepared.ticket.split(".")[0], "base64url").toString());
+  objects.set(details.stagingKey, movie);
+  await finalizeDirectUpload(scope, prepared.ticket);
+  expect(objects.get(details.originalKey)).toBe(movie);
+  expect(storage.putOciImmutableObject).toHaveBeenCalledOnce();
+  expect(upsertConversationMediaAsset).toHaveBeenCalledWith(expect.objectContaining({
+    mediaKind: "video", thumbnailObjectKey: "", fileSizeBytes: String(movie.length),
+  }));
+}, 15000);
+it("does not schedule another alert for later files in an album", async () => {
+  const job = await prepared();
+  objects.set(job.details.stagingKey, bytes);
+  createConversationPost.mockResolvedValueOnce({ postId: "second", albumContinuation: true, media: { thumbnailObjectKey: "thumb" } });
+  const request = { json: async () => ({ action: "finalize", ticket: job.ticket }) };
+  expect((await POST(request, { params: Promise.resolve({ circleId: "g", conversationId: "t" }) })).status).toBe(200);
+  expect(after).not.toHaveBeenCalled();
 });

@@ -161,23 +161,23 @@ export async function readOciUploadObject(objectKey: string, expectedSize: numbe
   if (head.contentLength !== expectedSize) throw new Error("upload_size_mismatch");
   const response = await client.getObject({ ...request, ifMatch: head.eTag });
   const stream = response.value instanceof Readable ? response.value : Readable.fromWeb(response.value as import("node:stream/web").ReadableStream);
-  const chunks: Buffer[] = [];
+  const data = Buffer.allocUnsafe(expectedSize);
   let size = 0;
   try {
     for await (const chunk of stream) {
-      const bytes = Buffer.from(chunk);
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (size + bytes.length > expectedSize) throw new Error("upload_size_mismatch");
+      bytes.copy(data, size);
       size += bytes.length;
-      if (size > expectedSize) throw new Error("upload_size_mismatch");
-      chunks.push(bytes);
     }
   } finally { stream.destroy(); }
   if (size !== expectedSize) throw new Error("upload_size_mismatch");
-  return Buffer.concat(chunks, size);
+  return data;
 }
 
 export async function putOciImmutableObject(input: PutObjectInput) {
   const { client, namespaceName, bucketName } = uploadStorage();
-  const bytes = Buffer.from(input.data);
+  const bytes = Buffer.isBuffer(input.data) ? input.data : Buffer.from(input.data);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   async function existingMatches() {
     let head;

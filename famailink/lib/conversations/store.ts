@@ -1,4 +1,5 @@
 import { findUploadPostId, lockUploadPublication } from "@/lib/conversations/upload-publication";
+import { albumOf } from "@/lib/media/album";
 import "server-only";
 
 import { listRelatedFamilyPeople } from "@/lib/family/store";
@@ -2032,7 +2033,7 @@ export async function createConversationPost(input: {
   caption?: string;
   fileId?: string;
   deduplicateFile?: boolean;
-}): Promise<ConversationPost & { replayed?: boolean }> {
+}): Promise<ConversationPost & { replayed?: boolean; albumContinuation?: boolean }> {
   const caption = normalize(input.caption);
   const fileId = normalize(input.fileId);
   if (!caption && !fileId) throw new Error("post_text_or_media_required");
@@ -2093,7 +2094,13 @@ export async function createConversationPost(input: {
   const posts = await listConversationPosts({ circleId: input.circleId, conversationId: input.conversationId, personId: input.actor.personId });
   const created = posts.find((post) => post.postId === published.postId);
   if (!created) throw new Error("created_post_not_found");
-  return published.replayed ? { ...created, replayed: true } : created;
+  if (published.replayed) return { ...created, replayed: true };
+  const album = albumOf(created);
+  // The authorized list is in publication order, even if an earlier selection was retried later.
+  if (album && posts.find((post) => albumOf(post)?.key === album.key)?.postId !== created.postId) {
+    return { ...created, albumContinuation: true };
+  }
+  return created;
 }
 
 export async function deleteConversationPost(input: {

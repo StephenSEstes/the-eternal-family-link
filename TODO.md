@@ -4,6 +4,14 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Famailink multi-photo and video sends (2026-12-20)
+  Priority: High
+  - Steve authorized deployment. Stage the committed Famailink app, validate an isolated mixed album, check storage and promote only after validation. All 122 automated tests, lint, TypeScript and the production build passed. Deployed checks and physical Android validation remain open.
+  - Steve requested the recommended multi-select, preview gallery, individual progress and retry, grouped conversation media, larger video uploads and direct video recording. He deferred prototype review. This supersedes the one-attachment compose decision. Leave the deployed release and separate prototype edits intact.
+  - Reproduction and scope: Library/Files omit multiple, the change handler takes files[0], and the composer/job ref track one file. The client and server cap all files at 40 MiB. Camera captures still photos only. Keep that path and add a separate video-only mobile recorder. Use a removable gallery, optional shared caption and a single send for up to 20 items, including repeated picks. Default to 100 MiB per video, 40 MiB for other files. Explain rejected items and retain valid picks.
+  - API and data: use the existing authorized, revocable staging flow per file. Validate an optional random album identifier and selection position, bind them via signed object keys, and preserve one immutable original, asset, post, reply stream and tagging/deletion controls per file. Group only matching author/topic album items in selection order after reload. Avoid repeat alerts for successive members of the same send. No schema migration, family data repairs, new grants or audience changes.
+  - Execution: send sequentially to bound phone memory. Show preparation, transfer percentage, saving, success and specific errors. Retain only unsent items and their tickets, retry one or all failures without re-sending successful files, and clean up preview URLs on removal, navigation and completion. Maintain existing single sends and text behavior.
+  - Verify selection/appending/removal, mixed types, picker dispatch, per-file retries/duplicate prevention, album scope/order, old posts, video size boundaries and storage integrity. Run Famailink tests, lint, type and production build. After release choice, test the deployed browser, cross-member grouped reads, playback, phone recording, large transfers, retry, deletion and alerts. Ask before marking complete.
 - [ ] Famailink camera and large-photo repairs (2026-12-13)
   Priority: High
   - Live 2026-12-13: runtime `b61a370` promoted after 45 candidate checks, with seven live checks passing. Retest steps posted to Camera and alerts. Await physical Android observations and scheduled staging-marker expiry. Do not mark complete without Steve’s confirmation.
