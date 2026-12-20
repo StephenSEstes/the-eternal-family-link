@@ -1,3 +1,4 @@
+import { findUploadPostId, lockUploadPublication } from "@/lib/conversations/upload-publication";
 import "server-only";
 
 import { listRelatedFamilyPeople } from "@/lib/family/store";
@@ -1293,6 +1294,7 @@ async function insertPost(
 }
 
 export async function upsertConversationMediaAsset(input: {
+  insertOnly?: boolean;
   mediaId: string;
   fileId: string;
   mediaKind: SupportedMediaKind;
@@ -1362,6 +1364,7 @@ export async function upsertConversationMediaAsset(input: {
          target.media_width = src.media_width,
          target.media_height = src.media_height,
          target.media_duration_sec = src.media_duration_sec
+       WHERE :insertOnly = 0
        WHEN NOT MATCHED THEN INSERT (
          media_id,
          file_id,
@@ -1404,6 +1407,7 @@ export async function upsertConversationMediaAsset(input: {
       {
         mediaId,
         fileId,
+        insertOnly: input.insertOnly ? 1 : 0,
         mediaKind: normalize(input.mediaKind),
         label: normalize(input.label),
         description: normalize(input.description),
@@ -2008,17 +2012,31 @@ export async function replaceConversationPostTags(input: {
   });
 }
 
+export async function findConversationUploadPost(input: { fileId: string; circleId: string; conversationId: string; personId: string }) {
+  const postId = await withConnection(async (rawConnection) => {
+    const connection = rawConnection as DbConnection;
+    await ensureShareTables(connection);
+    return findUploadPostId(connection, input, OUT_FORMAT);
+  });
+  if (!postId) return null;
+  const posts = await listConversationPosts(input);
+  const post = posts.find((item) => item.postId === postId);
+  if (!post) throw new Error("conversation_not_found_or_not_member");
+  return post;
+}
+
 export async function createConversationPost(input: {
   actor: SessionActor;
   circleId: string;
   conversationId: string;
   caption?: string;
   fileId?: string;
-}): Promise<ConversationPost> {
+  deduplicateFile?: boolean;
+}): Promise<ConversationPost & { replayed?: boolean }> {
   const caption = normalize(input.caption);
   const fileId = normalize(input.fileId);
   if (!caption && !fileId) throw new Error("post_text_or_media_required");
-  return withConnection(async (rawConnection) => {
+  const published = await withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
     await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
@@ -2029,46 +2047,53 @@ export async function createConversationPost(input: {
     if (!conversation) throw new Error("conversation_not_found_or_not_member");
     const createdAt = nowIso();
     let postId = "";
+    let replayed = false;
     try {
-      postId = await insertPost(connection, {
-        circleId: conversation.circleId,
-        conversationId: conversation.conversationId,
-        familyGroupKey: conversation.familyGroupKey || FAMAILINK_SHARE_KEY,
-        actor: input.actor,
-        caption,
-        fileId,
-        createdAt,
-      });
-      await connection.execute(
-        `UPDATE share_conversations
-         SET updated_at = :updatedAt,
-             last_activity_at = :lastActivityAt
-         WHERE TRIM(conversation_id) = :conversationId`,
-        { updatedAt: createdAt, lastActivityAt: createdAt, conversationId: conversation.conversationId },
-        { autoCommit: false },
-      );
-      await connection.execute(
-        `UPDATE share_threads
-         SET updated_at = :updatedAt,
-             last_post_at = :lastPostAt
-         WHERE TRIM(thread_id) = :circleId`,
-        { updatedAt: createdAt, lastPostAt: createdAt, circleId: conversation.circleId },
-        { autoCommit: false },
-      );
+      if (input.deduplicateFile && fileId) {
+        postId = await lockUploadPublication(connection, { fileId, circleId: input.circleId, conversationId: input.conversationId, personId: input.actor.personId }, OUT_FORMAT);
+        if (!await getConversationForPerson(connection, { circleId: input.circleId, conversationId: input.conversationId, personId: input.actor.personId })) {
+          throw new Error("conversation_not_found_or_not_member");
+        }
+        replayed = Boolean(postId);
+      }
+      if (!replayed) {
+        postId = await insertPost(connection, {
+          circleId: conversation.circleId,
+          conversationId: conversation.conversationId,
+          familyGroupKey: conversation.familyGroupKey || FAMAILINK_SHARE_KEY,
+          actor: input.actor,
+          caption,
+          fileId,
+          createdAt,
+        });
+        await connection.execute(
+          `UPDATE share_conversations
+           SET updated_at = :updatedAt,
+               last_activity_at = :lastActivityAt
+           WHERE TRIM(conversation_id) = :conversationId`,
+          { updatedAt: createdAt, lastActivityAt: createdAt, conversationId: conversation.conversationId },
+          { autoCommit: false },
+        );
+        await connection.execute(
+          `UPDATE share_threads
+           SET updated_at = :updatedAt,
+               last_post_at = :lastPostAt
+           WHERE TRIM(thread_id) = :circleId`,
+          { updatedAt: createdAt, lastPostAt: createdAt, circleId: conversation.circleId },
+          { autoCommit: false },
+        );
+      }
       await connection.commit();
     } catch (error) {
       await connection.rollback();
       throw error;
     }
-    const posts = await listConversationPosts({
-      circleId: conversation.circleId,
-      conversationId: conversation.conversationId,
-      personId: input.actor.personId,
-    });
-    const created = posts.find((post) => post.postId === postId);
-    if (!created) throw new Error("created_post_not_found");
-    return created;
+    return { postId, replayed };
   });
+  const posts = await listConversationPosts({ circleId: input.circleId, conversationId: input.conversationId, personId: input.actor.personId });
+  const created = posts.find((post) => post.postId === published.postId);
+  if (!created) throw new Error("created_post_not_found");
+  return published.replayed ? { ...created, replayed: true } : created;
 }
 
 export async function deleteConversationPost(input: {

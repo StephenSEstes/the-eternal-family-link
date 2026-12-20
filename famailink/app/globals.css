@@ -3331,3 +3331,40 @@ textarea {
     text-align: center;
   }
 }
+/* Progress remains visible on a scrolled phone screen and above modal backdrops. */
+.action-feedback {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .8rem 1rem;
+  margin: .75rem 0;
+  color: #15364b;
+  background: #edf7fc;
+  border: 1px solid #83b3ce;
+  border-radius: .75rem;
+  font-size: .95rem;
+}
+.action-feedback small { display: block; margin-top: .25rem; }
+.action-feedback button { pointer-events: auto; background: none; border: 0; color: inherit; font-size: 1.25rem; cursor: pointer; }
+.action-feedback.is-error { color: #831b1b; background: #fff1f1; border-color: #d89999; }
+.action-feedback.is-floating {
+  position: fixed;
+  top: max(.5rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(36rem, calc(100vw - 2rem));
+  z-index: 120;
+  pointer-events: none;
+  box-shadow: 0 3px 16px #0002;
+}
+.activity-indicator {
+  flex: 0 0 1rem;
+  height: 1rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: activity-spin .8s linear infinite;
+}
+@keyframes activity-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .activity-indicator { animation: none; } }

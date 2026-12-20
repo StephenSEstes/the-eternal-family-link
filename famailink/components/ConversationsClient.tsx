@@ -3,6 +3,8 @@
 import { type CSSProperties, type ChangeEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import { PushNotificationsControl } from "@/components/PushNotificationsControl";
+import { sendDirectUpload, type DirectUploadJob } from "@/lib/media/direct-upload.client";
+import { ActionFeedback } from "@/components/ActionFeedback";
 import { GroupAccessControls } from "@/components/GroupAccessControls";
 
 type SessionInfo = { username: string; personId: string };
@@ -258,9 +260,16 @@ export function ConversationsClient({
   const [conversations, setConversations] = useState<CircleConversation[]>([]);
   const [selectedConversationId, setSelectedConversationId] = useState(startConversationId);
   const [threadRefresh, setThreadRefresh] = useState(0);
+  const [listRefresh, setListRefresh] = useState(0);
   const [posts, setPosts] = useState<ConversationPost[]>([]);
   const [status, setStatus] = useState<StatusState>(null);
   const [busy, setBusy] = useState(false);
+  const actionLock = useRef(false);
+  const [pendingAction, setPendingAction] = useState("");
+  const [loadingConversations, setLoadingConversations] = useState(Boolean(startCircleId));
+  const [loadingPosts, setLoadingPosts] = useState(Boolean(startConversationId));
+  const [loadedCircleId, setLoadedCircleId] = useState("");
+  const [loadedThreadId, setLoadedThreadId] = useState("");
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [newConversationTitle, setNewConversationTitle] = useState("");
   const [initialMessage, setInitialMessage] = useState("");
@@ -283,6 +292,7 @@ export function ConversationsClient({
   const filePickerRef = useRef<HTMLInputElement | null>(null);
   const libraryPickerRef = useRef<HTMLInputElement | null>(null);
   const cameraPickerRef = useRef<HTMLInputElement | null>(null);
+  const uploadJobRef = useRef<{ file: File; caption: string; job: DirectUploadJob } | null>(null);
 
   const peopleById = useMemo(() => new Map(people.map((person) => [person.personId, person])), [people]);
   const selectedCircle = useMemo(() => circles.find((circle) => circle.circleId === selectedCircleId) ?? null, [circles, selectedCircleId]);
@@ -364,6 +374,21 @@ export function ConversationsClient({
     return memberColorByPersonId.get(normalize(personId)) ?? MEMBER_COLORS[MEMBER_COLORS.length - 1];
   }
 
+  function beginAction(message: string) {
+    if (actionLock.current) return false;
+    actionLock.current = true;
+    setBusy(true);
+    setPendingAction(message);
+    setStatus(null);
+    return true;
+  }
+
+  function finishAction() {
+    actionLock.current = false;
+    setBusy(false);
+    setPendingAction("");
+  }
+
   async function loadCircles() {
     const body = await fetchJson<{ circles?: ConversationCircle[] }>("/api/conversations/circles");
     return Array.isArray(body.circles) ? body.circles : [];
@@ -377,6 +402,11 @@ export function ConversationsClient({
   function applySelection(circleId: string, conversationId: string, options?: { preserveConversations?: boolean }) {
     const nextCircleId = normalize(circleId);
     const nextConversationId = nextCircleId ? normalize(conversationId) : "";
+    if (nextCircleId !== selectedCircleId) setLoadingConversations(Boolean(nextCircleId));
+    if (nextConversationId !== selectedConversationId) {
+      setLoadingPosts(Boolean(nextConversationId));
+      setPosts([]);
+    }
     setSelectedCircleId(nextCircleId);
     setSelectedConversationId(nextConversationId);
     if (!nextCircleId) {
@@ -406,16 +436,19 @@ export function ConversationsClient({
   }
 
   function openGroups(mode: "push" | "replace" = "push") {
+    if (actionLock.current) return;
     applySelection("", "");
     writeShareUrl("", "", mode);
   }
 
   function openCircle(circleId: string, mode: "push" | "replace" = "push") {
+    if (actionLock.current) return;
     applySelection(circleId, "");
     writeShareUrl(circleId, "", mode);
   }
 
   function openConversation(circleId: string, conversationId: string, mode: "push" | "replace" = "push") {
+    if (actionLock.current) return;
     applySelection(circleId, conversationId);
     writeShareUrl(circleId, conversationId, mode);
   }
@@ -438,16 +471,34 @@ export function ConversationsClient({
     }
   }
 
+  async function refreshAfterSaved(circleId: string, conversationId: string, message: string) {
+    setPendingAction("Saved. Updating the conversation…");
+    try {
+      await syncCircleSelection(circleId, conversationId);
+      setStatus({ tone: "info", message });
+    } catch {
+      setStatus({ tone: "info", message: `${message} The latest list could not be loaded. Use Refresh to try again.` });
+    }
+  }
+
   useEffect(() => {
     writeShareUrl(startCircleId, startConversationId, "replace");
   }, [startCircleId, startConversationId]);
 
   useEffect(() => {
     function handlePopState() {
+      if (actionLock.current) {
+        writeShareUrl(selectedCircleId, selectedConversationId, "replace");
+        return;
+      }
       const params = new URLSearchParams(window.location.search);
       const nextCircleId = normalize(params.get("circleId") ?? "");
       const nextConversationId = nextCircleId ? normalize(params.get("conversationId") ?? "") : "";
       const validCircleId = circles.some((circle) => circle.circleId === nextCircleId) ? nextCircleId : "";
+      if (nextConversationId !== selectedConversationId) {
+        setPosts([]);
+        setLoadingPosts(Boolean(nextConversationId));
+      }
       setSelectedCircleId(validCircleId);
       setSelectedConversationId(validCircleId ? nextConversationId : "");
       if (!validCircleId) {
@@ -467,43 +518,52 @@ export function ConversationsClient({
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [circles, selectedCircleId]);
+  }, [circles, selectedCircleId, selectedConversationId]);
 
   useEffect(() => {
     let cancelled = false;
     if (!selectedCircleId) {
+      setLoadingConversations(false);
       setConversations([]);
       setSelectedConversationId("");
       setPosts([]);
       return;
     }
+    setLoadingConversations(true);
     void (async () => {
       try {
         const nextConversations = await loadCircleConversations(selectedCircleId);
         if (cancelled) return;
         setConversations(nextConversations);
+        setLoadedCircleId(selectedCircleId);
         setSelectedConversationId((current) => {
           return current && nextConversations.some((conversation) => conversation.conversationId === current) ? current : "";
         });
       } catch (error) {
         if (!cancelled) setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to load conversations." });
+      } finally {
+        if (!cancelled) setLoadingConversations(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [selectedCircleId]);
+  }, [selectedCircleId, listRefresh]);
 
   useEffect(() => {
     let cancelled = false;
     if (!activeThreadId) {
       setPosts([]);
+      setLoadingPosts(false);
       return;
     }
+    setLoadingPosts(true);
     void (async () => {
       try {
         const threadUrl = `/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(activeThreadId)}`;
         const body = await fetchJson<{ posts?: ConversationPost[] }>(`${threadUrl}/posts`);
         if (cancelled) return;
         setPosts(Array.isArray(body.posts) ? body.posts : []);
+        setLoadedThreadId(activeThreadId);
+        setLoadingPosts(false);
         const receipt = await fetchJson<{ ok?: boolean }>(`${threadUrl}/read`, { method: "POST", body: "{}" });
         if (cancelled || !receipt.ok) return;
         setConversations((current) => current.some((thread) => thread.conversationId === activeThreadId && thread.unreadCount > 0)
@@ -511,6 +571,8 @@ export function ConversationsClient({
           : current);
       } catch (error) {
         if (!cancelled) setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to load messages." });
+      } finally {
+        if (!cancelled) setLoadingPosts(false);
       }
     })();
     return () => { cancelled = true; };
@@ -573,6 +635,7 @@ export function ConversationsClient({
   }, [posts, selectedConversationId, unreadAnchorKey]);
 
   function replacePendingAttachment(nextAttachment: PendingAttachment | null) {
+    uploadJobRef.current = null;
     setPendingAttachment((current) => {
       if (current?.previewUrl) {
         URL.revokeObjectURL(current.previewUrl);
@@ -619,25 +682,16 @@ export function ConversationsClient({
   }
 
   async function uploadMediaPost(circleId: string, conversationId: string, file: File, caption: string) {
-    const formData = new FormData();
-    formData.set("file", file);
-    if (caption) {
-      formData.set("caption", caption);
+    const previous = uploadJobRef.current;
+    if (previous && (previous.file !== file || previous.caption !== caption)) {
+      throw new Error("Retry the pending attachment with its original caption, or remove it before starting a different upload.");
     }
-    const response = await fetch(
-      `/api/conversations/circles/${encodeURIComponent(circleId)}/conversations/${encodeURIComponent(conversationId)}/posts/upload`,
-      {
-        method: "POST",
-        body: formData,
-        credentials: "same-origin",
-        cache: "no-store",
-      },
-    );
-    const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!response.ok) {
-      throw new Error(String(payload.error ?? `Upload failed (${response.status}).`));
-    }
-    return payload;
+    return sendDirectUpload<{ post?: ConversationPost; warning?: string }>({
+      file, caption, job: previous?.job ?? null,
+      url: `/api/conversations/circles/${encodeURIComponent(circleId)}/conversations/${encodeURIComponent(conversationId)}/posts/upload/direct`,
+      onPrepared: (job) => { uploadJobRef.current = { file, caption, job }; },
+      onProgress: setPendingAction,
+    });
   }
 
   function clearComposer() {
@@ -674,8 +728,7 @@ export function ConversationsClient({
 
   async function createGroupFromComposer() {
     if (!canCreateGroup) return;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Creating group…")) return;
     try {
       const title = normalize(composerGroupTitle) || composerAutoGroupTitle || "Family Group";
       const circleBody = await fetchJson<{ circle?: ConversationCircle; duplicate?: boolean }>("/api/conversations/circles", {
@@ -689,7 +742,9 @@ export function ConversationsClient({
       const circle = circleBody.circle;
       if (!circle) throw new Error("No group returned.");
 
-      await syncCircleSelection(circle.circleId, "", "push");
+      setCircles((current) => [...current.filter((item) => item.circleId !== circle.circleId), circle]);
+      applySelection(circle.circleId, "");
+      writeShareUrl(circle.circleId, "", "push");
       await closeComposer();
       setStatus({
         tone: "info",
@@ -698,7 +753,7 @@ export function ConversationsClient({
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to create group." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
@@ -706,8 +761,7 @@ export function ConversationsClient({
     if (!selectedCircle) return;
     const title = normalize(newConversationTitle);
     if (!title) return;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Creating topic…")) return;
     try {
       const body = await fetchJson<{ conversation?: CircleConversation }>(`/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations`, {
         method: "POST",
@@ -716,7 +770,12 @@ export function ConversationsClient({
           initialMessage: normalize(initialMessage),
         }),
       });
-      await syncCircleSelection(selectedCircle.circleId, body.conversation?.conversationId ?? "", "push");
+      if (body.conversation) {
+        const created = body.conversation;
+        setConversations((current) => [...current.filter((item) => item.conversationId !== created.conversationId), created]);
+        applySelection(selectedCircle.circleId, created.conversationId, { preserveConversations: true });
+        writeShareUrl(selectedCircle.circleId, created.conversationId, "push");
+      }
       setNewTopicOpen(false);
       setNewConversationTitle("");
       setInitialMessage("");
@@ -724,7 +783,7 @@ export function ConversationsClient({
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to create topic." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
@@ -732,27 +791,36 @@ export function ConversationsClient({
     if (!selectedCircle || !selectedConversation) return;
     const caption = normalize(postDraft);
     if (!caption && !pendingAttachment) return;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction(pendingAttachment ? "Uploading attachment…" : "Sending message…")) return;
     try {
+      let post: ConversationPost | undefined;
+      let message = pendingAttachment ? "Attachment sent." : "Message sent.";
       if (pendingAttachment) {
         const result = await uploadMediaPost(selectedCircle.circleId, selectedConversation.conversationId, pendingAttachment.file, caption);
+        post = result.post;
         if (result.warning === "thumbnail_unavailable") {
-          setStatus({ tone: "info", message: "Photo sent. The original was saved, but its thumbnail is unavailable." });
+          message = "Photo sent. The original was saved, but its thumbnail is unavailable.";
         }
       } else {
-        await fetchJson<{ post?: ConversationPost }>(`/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts`, {
+        const result = await fetchJson<{ post?: ConversationPost }>(`/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts`, {
           method: "POST",
           body: JSON.stringify({ caption }),
         });
+        post = result.post;
       }
       setPostDraft("");
       replacePendingAttachment(null);
-      await syncCircleSelection(selectedCircle.circleId, selectedConversation.conversationId);
+      // Render the authorized, committed post without three redundant follow-up reads.
+      if (post) {
+        const saved = post;
+        setPosts((current) => [...current.filter((item) => item.postId !== saved.postId), saved]);
+        updateActivity(saved.createdAt, saved.caption, saved.media);
+      }
+      setStatus({ tone: "info", message: post ? message : `${message} Refresh the conversation to see it.` });
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to send message." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
@@ -760,57 +828,66 @@ export function ConversationsClient({
     if (!selectedCircle || !selectedConversation) return;
     const commentText = normalize(commentDrafts[postId]);
     if (!commentText) return;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Sending reply…")) return;
     try {
-      await fetchJson<{ comment?: ConversationComment }>(`/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts/${encodeURIComponent(postId)}/comments`, {
+      const result = await fetchJson<{ comment?: ConversationComment }>(`/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts/${encodeURIComponent(postId)}/comments`, {
         method: "POST",
         body: JSON.stringify({ commentText }),
       });
       setCommentDrafts((current) => ({ ...current, [postId]: "" }));
-      await syncCircleSelection(selectedCircle.circleId, selectedConversation.conversationId);
+      if (result.comment) {
+        const saved = result.comment;
+        setPosts((current) => current.map((post) => post.postId === postId
+          ? { ...post, comments: [...post.comments.filter((item) => item.commentId !== saved.commentId), saved] } : post));
+        updateActivity(saved.createdAt, saved.commentText, null);
+      }
+      setStatus({ tone: "info", message: result.comment ? "Reply sent." : "Reply sent. Refresh the conversation to see it." });
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to add comment." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
+  }
+
+  function updateActivity(createdAt: string, text: string, media: ConversationPostMedia | null) {
+    setCircles((current) => current.map((circle) => circle.circleId === selectedCircleId ? { ...circle, lastActivityAt: createdAt } : circle));
+    setConversations((current) => current.map((conversation) => conversation.conversationId === selectedConversationId
+      ? { ...conversation, lastActivityAt: createdAt, previewCreatedAt: createdAt, previewText: text,
+        previewMediaKind: media?.mediaKind ?? "", previewImageUrl: media?.previewUrl || media?.originalUrl || "",
+        previewOriginalUrl: media?.originalUrl ?? "" } : conversation));
   }
 
   async function deletePost(postId: string) {
     if (!selectedCircle || !selectedConversation) return;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Deleting post…")) return;
     try {
       await fetchJson<{ ok?: boolean }>(
         `/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts/${encodeURIComponent(postId)}`,
         { method: "DELETE" },
       );
       setPosts((current) => current.filter((post) => post.postId !== postId));
-      await syncCircleSelection(selectedCircle.circleId, selectedConversation.conversationId);
-      setStatus({ tone: "info", message: "Post deleted." });
+      await refreshAfterSaved(selectedCircle.circleId, selectedConversation.conversationId, "Post deleted.");
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to delete post." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
   async function deleteComment(postId: string, commentId: string) {
     if (!selectedCircle || !selectedConversation) return;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Deleting reply…")) return;
     try {
       await fetchJson<{ ok?: boolean }>(
         `/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
         { method: "DELETE" },
       );
       setPosts((current) => current.map((post) => post.postId === postId ? { ...post, comments: post.comments.filter((comment) => comment.commentId !== commentId) } : post));
-      await syncCircleSelection(selectedCircle.circleId, selectedConversation.conversationId);
-      setStatus({ tone: "info", message: "Comment deleted." });
+      await refreshAfterSaved(selectedCircle.circleId, selectedConversation.conversationId, "Comment deleted.");
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to delete comment." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
@@ -841,8 +918,7 @@ export function ConversationsClient({
   async function savePostTags() {
     if (!selectedCircle || !selectedConversation || !tagDialog) return;
     const postId = tagDialog.postId;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Saving photo details…")) return;
     try {
       const body = await fetchJson<{
         taggedPeople?: TaggedPerson[];
@@ -877,7 +953,7 @@ export function ConversationsClient({
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to save photo tags." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
@@ -885,8 +961,7 @@ export function ConversationsClient({
     if (!managementDialog || managementDialog.kind !== "group-name") return;
     const title = normalize(managementDialog.value);
     if (!title) return;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Saving group name…")) return;
     try {
       const body = await fetchJson<{ circle?: ConversationCircle }>(`/api/conversations/circles/${encodeURIComponent(managementDialog.circle.circleId)}`, {
         method: "PATCH",
@@ -902,7 +977,7 @@ export function ConversationsClient({
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to update group name." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
@@ -910,8 +985,7 @@ export function ConversationsClient({
     if (!managementDialog || managementDialog.kind !== "conversation-name") return;
     const title = normalize(managementDialog.value);
     if (!title) return;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Saving thread name…")) return;
     try {
       const body = await fetchJson<{ conversation?: CircleConversation }>(
         `/api/conversations/circles/${encodeURIComponent(managementDialog.conversation.circleId)}/conversations/${encodeURIComponent(managementDialog.conversation.conversationId)}`,
@@ -930,34 +1004,30 @@ export function ConversationsClient({
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to update thread name." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
   async function deleteConversation() {
     if (!managementDialog || managementDialog.kind !== "delete-conversation") return;
     const { conversation } = managementDialog;
-    setBusy(true);
-    setStatus(null);
+    if (!beginAction("Deleting thread…")) return;
     try {
       await fetchJson<{ ok?: boolean }>(
         `/api/conversations/circles/${encodeURIComponent(conversation.circleId)}/conversations/${encodeURIComponent(conversation.conversationId)}`,
         { method: "DELETE", body: "{}" },
       );
-      const nextConversations = await loadCircleConversations(conversation.circleId);
-      setConversations(nextConversations);
-      const nextCircles = await loadCircles();
-      setCircles(nextCircles);
+      setConversations((current) => current.filter((item) => item.conversationId !== conversation.conversationId));
       if (selectedConversationId === conversation.conversationId) {
         applySelection(conversation.circleId, "", { preserveConversations: true });
         writeShareUrl(conversation.circleId, "", "replace");
       }
       setManagementDialog(null);
-      setStatus({ tone: "info", message: "Thread deleted." });
+      await refreshAfterSaved(conversation.circleId, "", "Thread deleted.");
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to delete thread." });
     } finally {
-      setBusy(false);
+      finishAction();
     }
   }
 
@@ -973,6 +1043,8 @@ export function ConversationsClient({
     }
   }
 
+  const actionFeedback = <ActionFeedback floating pending={pendingAction} message={status?.message} error={status?.tone === "error"} />;
+
   return (
     <main className="shell">
       <FamailinkChrome active="conversations" username={session.username} personId={session.personId} />
@@ -982,12 +1054,12 @@ export function ConversationsClient({
           <div className="conversation-column-head">
             <div className="conversation-stage-head">
               {currentView === "conversations" ? (
-                <button className="secondary-button conversation-back-button" type="button" onClick={() => openGroups()}>
+                <button className="secondary-button conversation-back-button" type="button" disabled={busy} onClick={() => openGroups()}>
                   Back
                 </button>
               ) : null}
               {currentView === "thread" && selectedCircle ? (
-                <button className="secondary-button conversation-back-button" type="button" onClick={() => openCircle(selectedCircle.circleId)}>
+                <button className="secondary-button conversation-back-button" type="button" disabled={busy} onClick={() => openCircle(selectedCircle.circleId)}>
                   Back
                 </button>
               ) : null}
@@ -1025,6 +1097,10 @@ export function ConversationsClient({
 
             {selectedCircle ? <GroupAccessControls key={selectedCircle.circleId} circle={selectedCircle} personId={session.personId} onChanged={refreshGroupAccess} /> : null}
             <div className="conversation-head-actions">
+              {selectedCircleId ? <button className="secondary-button" type="button" disabled={busy || loadingConversations || loadingPosts}
+                onClick={() => { setStatus(null); setListRefresh((value) => value + 1); setThreadRefresh((value) => value + 1); }}>
+                Refresh
+              </button> : null}
               {currentView === "groups" ? (
                 <button className="primary-button" type="button" onClick={() => setComposerOpen(true)}>
                   Add Group
@@ -1067,9 +1143,9 @@ export function ConversationsClient({
             </div>
           </div>
 
-          {status ? (
-            <p className={status.tone === "error" ? "error-text conversation-status" : "conversation-inline-note conversation-status"}>{status.message}</p>
-          ) : null}
+          {!composerOpen && !managementDialog && !tagDialog ? actionFeedback : null}
+          {loadingConversations && selectedCircleId ? <ActionFeedback pending="Loading conversations…" /> : null}
+          {!loadingConversations && loadingPosts && selectedConversationId ? <ActionFeedback pending="Loading messages…" /> : null}
 
           {currentView === "groups" ? (
             <div className="conversation-list" aria-label="Family groups">
@@ -1138,7 +1214,7 @@ export function ConversationsClient({
               ) : null}
 
               <div className="conversation-list" aria-label="Named conversations">
-                {selectedCircle && conversations.length === 0 ? <p className="empty-state">No named conversations yet. Use New Topic to start one.</p> : null}
+                {selectedCircle && loadedCircleId === selectedCircleId && !loadingConversations && conversations.length === 0 ? <p className="empty-state">No named conversations yet. Use New Topic to start one.</p> : null}
                 {sortedConversations.map((conversation) => {
                   const previewText = normalize(conversation.previewText);
                   const previewImageUrl = normalize(conversation.previewImageUrl);
@@ -1229,7 +1305,7 @@ export function ConversationsClient({
                 ref={cameraPickerRef}
                 type="file"
                 className="conversation-hidden-input"
-                accept="image/*,video/*"
+                accept="image/*"
                 capture="environment"
                 onChange={(event) => onFilePickerChange(event, "camera")}
               />
@@ -1265,13 +1341,14 @@ export function ConversationsClient({
                         </small>
                       </div>
                     ) : null}
-                    <button className="secondary-button" type="button" onClick={() => replacePendingAttachment(null)}>
+                    <button className="secondary-button" type="button" disabled={busy} onClick={() => replacePendingAttachment(null)}>
                       Remove
                     </button>
                   </div>
                 ) : null}
                 <textarea
                   className="input conversation-textarea"
+                  disabled={busy}
                   value={postDraft}
                   onChange={(event) => setPostDraft(event.target.value)}
                   placeholder={pendingAttachment ? "Add an optional comment" : "Send a message"}
@@ -1302,14 +1379,14 @@ export function ConversationsClient({
                       </div>
                     ) : null}
                   </div>
-                  <button className="primary-button" type="button" disabled={busy || !canSendPost} onClick={() => void createPost()}>
-                    Send
+                  <button className="primary-button" type="button" disabled={busy || loadingPosts || !selectedConversation || !canSendPost} onClick={() => void createPost()}>
+                    {busy ? "Working…" : "Send"}
                   </button>
                 </div>
               </div>
 
               <div className="conversation-posts" aria-label="Conversation posts">
-                {selectedConversation && posts.length === 0 ? <p className="empty-state">No messages yet.</p> : null}
+                {selectedConversation && loadedThreadId === activeThreadId && !loadingPosts && posts.length === 0 ? <p className="empty-state">No messages yet.</p> : null}
                 {posts.map((post) => {
                   const ownPost = post.authorPersonId === session.personId;
                   const postColor = getMemberColor(post.authorPersonId);
@@ -1446,6 +1523,7 @@ export function ConversationsClient({
                         <div className="conversation-comment-form">
                           <input
                             className="input"
+                            disabled={busy}
                             value={commentDrafts[post.postId] ?? ""}
                             onChange={(event) => setCommentDrafts((current) => ({ ...current, [post.postId]: event.target.value }))}
                             placeholder="Reply"
@@ -1467,6 +1545,7 @@ export function ConversationsClient({
       {composerOpen ? (
         <div className="conversation-modal-backdrop" role="presentation">
           <div className="conversation-modal conversation-modal-wide" role="dialog" aria-modal="true" aria-label="Add Group">
+            {actionFeedback}
             <div className="conversation-modal-head">
               <div>
                 <h2>Add Group</h2>
@@ -1586,6 +1665,7 @@ export function ConversationsClient({
       {tagDialog ? (
         <div className="conversation-modal-backdrop" role="presentation">
           <div className="conversation-modal" role="dialog" aria-modal="true" aria-label="Tag people in photo">
+            {actionFeedback}
             <div className="conversation-modal-head">
               <div>
                 <h2>Tag People</h2>
@@ -1684,6 +1764,7 @@ export function ConversationsClient({
       {managementDialog ? (
         <div className="conversation-modal-backdrop" role="presentation">
           <div className="conversation-modal" role="dialog" aria-modal="true" aria-label="Manage Share item">
+            {actionFeedback}
             <div className="conversation-modal-head">
               <div>
                 <h2>

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { NavigationLabel } from "@/components/NavigationLabel";
 
 type FamailinkChromeProps = {
   active: "tree" | "conversations" | "administration";
@@ -52,13 +53,13 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
 
       <nav className="app-tabs" aria-label="Famailink navigation">
         <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree">
-          Family Tree
+          <NavigationLabel>Family Tree</NavigationLabel>
         </Link>
         <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations">
-          Share
+          <NavigationLabel>Share</NavigationLabel>
         </Link>
         <Link className={`app-tab${active === "administration" ? " is-active" : ""}`} href="/administration">
-          Privacy & Notifications
+          <NavigationLabel>Privacy & Notifications</NavigationLabel>
         </Link>
       </nav>
 
@@ -91,7 +92,7 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
             </p>
             <div className="account-actions">
               <Link className="secondary-button" href="/administration" onClick={() => setMenuOpen(false)}>
-                Privacy & Notifications
+                <NavigationLabel>Privacy & Notifications</NavigationLabel>
               </Link>
               <form action="/api/auth/logout" method="post">
                 <button className="secondary-button" type="submit">

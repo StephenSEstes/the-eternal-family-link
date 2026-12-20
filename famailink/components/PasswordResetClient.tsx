@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import type { PasswordResetPresentation } from "@/lib/auth/password-reset";
+import { ActionFeedback } from "@/components/ActionFeedback";
 
 export function PasswordResetClient({
   token,
@@ -11,7 +12,9 @@ export function PasswordResetClient({
   token: string;
   initialReset: PasswordResetPresentation | null;
 }) {
-  const [reset, setReset] = useState(initialReset);
+  const reset = initialReset;
+  const [passwordSaved, setPasswordSaved] = useState(false);
+  const submitLock = useRef(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [status, setStatus] = useState("");
@@ -20,14 +23,16 @@ export function PasswordResetClient({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!reset || reset.status !== "pending") return;
+    if (submitLock.current || passwordSaved || !reset || reset.status !== "pending") return;
     if (password !== confirmPassword) {
       setStatus("Passwords do not match.");
       return;
     }
 
+    submitLock.current = true;
     setBusy(true);
     setStatus("Saving new password...");
+    let saved = false;
     try {
       const response = await fetch(`/api/password-reset/${encodeURIComponent(token)}`, {
         method: "POST",
@@ -40,10 +45,9 @@ export function PasswordResetClient({
         return;
       }
 
-      const nextReset = (payload.reset as PasswordResetPresentation | undefined) ?? null;
-      if (nextReset) {
-        setReset(nextReset);
-      }
+      saved = true;
+      setPasswordSaved(true);
+      setStatus("Password updated. Signing you in...");
 
       const loginResponse = await fetch("/api/auth/login", {
         method: "POST",
@@ -60,10 +64,19 @@ export function PasswordResetClient({
 
       window.location.href = String(payload.callbackUrl ?? "/tree");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Password reset failed.");
+      setStatus(saved ? "Password updated. Automatic sign-in did not complete. Please sign in from the login page." : error instanceof Error ? error.message : "Password reset failed.");
     } finally {
+      submitLock.current = false;
       setBusy(false);
     }
+  }
+
+  if (passwordSaved) {
+    return <main className="login-shell"><section className="login-card">
+      <p className="eyebrow">Famailink</p><h1 className="title">Password updated</h1>
+      <ActionFeedback pending={busy ? status : ""} message={status} />
+      <Link href="/login">Go to sign in</Link>
+    </section></main>;
   }
 
   if (!reset || reset.status !== "pending") {
@@ -122,7 +135,7 @@ export function PasswordResetClient({
             {busy ? "Saving..." : "Save New Password"}
           </button>
         </form>
-        {status ? <p className="login-note">{status}</p> : null}
+        <ActionFeedback pending={busy ? status : ""} message={status} error={!busy && Boolean(status)} />
       </section>
     </main>
   );

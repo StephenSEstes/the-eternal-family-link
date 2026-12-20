@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActionFeedback } from "@/components/ActionFeedback";
 
 type PushSupportResponse = {
   supported?: boolean;
@@ -54,6 +55,9 @@ export function PushNotificationsControl() {
   const [message, setMessage] = useState("Checking notification support...");
   const [busy, setBusy] = useState(false);
   const [publicKey, setPublicKey] = useState("");
+  const [failedAction, setFailedAction] = useState<"enable" | "disable" | null>(null);
+  const [pendingMessage, setPendingMessage] = useState("");
+  const actionLock = useRef(false);
 
   const refreshState = useCallback(async () => {
     if (typeof window === "undefined") return;
@@ -91,8 +95,12 @@ export function PushNotificationsControl() {
       const registration = await registerServiceWorker();
       const existingSubscription = await registration.pushManager.getSubscription();
       if (existingSubscription) {
-        setState("enabled");
-        setMessage("Notifications are on for this device.");
+        const response = await fetch("/api/push/subscriptions", { cache: "no-store" });
+        if (!response.ok) throw new Error("Could not verify alerts for this account. Please try again.");
+        const body = await response.json() as { subscriptions?: { endpoint: string }[] };
+        const registered = body.subscriptions?.some((item) => item.endpoint === existingSubscription.endpoint);
+        setState(registered ? "enabled" : "ready");
+        setMessage(registered ? "Notifications are on for this device." : "Enable alerts to connect this device to your current account.");
         return;
       }
 
@@ -109,8 +117,11 @@ export function PushNotificationsControl() {
   }, [refreshState]);
 
   async function enableNotifications() {
-    if (busy) return;
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setFailedAction(null);
     setBusy(true);
+    setPendingMessage("Enabling alerts… Check for a browser permission prompt.");
     try {
       if (!publicKey) {
         throw new Error("Notifications are not configured on the server yet.");
@@ -153,39 +164,50 @@ export function PushNotificationsControl() {
       setState("enabled");
       setMessage("Notifications are on for this device.");
     } catch (error) {
+      setFailedAction("enable");
       setState("error");
       setMessage(error instanceof Error ? error.message : "Unable to enable notifications.");
     } finally {
+      actionLock.current = false;
       setBusy(false);
     }
   }
 
   async function disableNotifications() {
-    if (busy) return;
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setFailedAction(null);
     setBusy(true);
+    setPendingMessage("Turning off alerts…");
     try {
       const registration = await registerServiceWorker();
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
-        await fetch("/api/push/subscriptions", {
+        const response = await fetch("/api/push/subscriptions", {
           method: "DELETE",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ endpoint: normalize(subscription.endpoint) }),
-        }).catch(() => null);
-        await subscription.unsubscribe().catch(() => null);
+        });
+        if (!response.ok) throw new Error("Could not turn off alerts on the server. Please try Turn Off Alerts again.");
+        const removed = await subscription.unsubscribe();
+        if (!removed && await registration.pushManager.getSubscription()) {
+          throw new Error("Alerts were removed from your account, but this browser could not finish turning them off. Please try Turn Off Alerts again.");
+        }
       }
       setState("ready");
       setMessage("Notifications are off for this device.");
     } catch (error) {
+      setFailedAction("disable");
       setState("error");
       setMessage(error instanceof Error ? error.message : "Unable to disable notifications.");
     } finally {
+      actionLock.current = false;
       setBusy(false);
     }
   }
 
-  const canEnable = state === "ready" || state === "error";
-  const canDisable = state === "enabled";
+  const canEnable = state === "ready" || (state === "error" && failedAction !== "disable");
+  const canDisable = state === "enabled" || failedAction === "disable";
   const buttonLabel = canDisable ? "Turn Off Alerts" : "Enable Alerts";
 
   return (
@@ -193,7 +215,7 @@ export function PushNotificationsControl() {
       <div className="conversation-push-copy">
         <strong>Notifications</strong>
         <p className="conversation-meta">Get alerts for new Group messages and comments on this device.</p>
-        <p className={`conversation-push-status is-${state}`}>{message}</p>
+        <ActionFeedback pending={busy ? pendingMessage : state === "loading" ? message : ""} message={message} error={state === "error"} />
       </div>
       <div className="conversation-push-actions">
         <button

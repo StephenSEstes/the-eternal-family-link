@@ -70,3 +70,81 @@ it.each([true, false])("only clears thread and group badges for an acknowledged 
   }
   expect(postLoads).toBe(1);
 });
+
+function deferredResponse() {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+}
+function enterDraft(value) {
+  const input = host.querySelector('.conversation-textarea');
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function sendButton() {
+  return [...host.querySelectorAll('button')].find((button) => button.textContent === 'Send');
+}
+it('acknowledges a delayed thread load instead of showing a false empty state', async () => {
+  const original = fetch;
+  const pending = deferredResponse();
+  vi.stubGlobal('fetch', vi.fn((url, opts) => url.endsWith('/posts') ? pending.promise : original(url, opts)));
+  await openThread();
+  expect(host.textContent).toContain('Loading messages');
+  expect(host.textContent).not.toContain('No messages yet.');
+  await act(() => pending.resolve({ ok: true, json: async () => ({ posts: [post] }) }));
+  expect(host.textContent).not.toContain('Loading messages');
+});
+it('acknowledges a send immediately, blocks duplicate submits, and preserves a failed draft', async () => {
+  const original = fetch;
+  const pending = deferredResponse();
+  vi.stubGlobal('fetch', vi.fn((url, opts) => url.endsWith('/posts') && opts?.method === 'POST' ? pending.promise : original(url, opts)));
+  await openThread();
+  await act(() => enterDraft('Keep this draft'));
+  const send = sendButton();
+  await act(() => { send.click(); send.click(); });
+  expect(host.textContent).toContain('Sending message');
+  expect(fetch.mock.calls.filter(([url, opts]) => url.endsWith('/posts') && opts?.method === 'POST')).toHaveLength(1);
+  await act(() => pending.resolve({ ok: false, status: 503, json: async () => ({ error: 'Please try again.' }) }));
+  expect(host.querySelector('.conversation-textarea').value).toBe('Keep this draft');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Please try again.');
+});
+it('renders a confirmed send without redundant list reads that could fail', async () => {
+  const original = fetch;
+  const refresh = deferredResponse();
+  vi.stubGlobal('fetch', vi.fn((url, opts) => {
+    if (url.endsWith('/posts') && opts?.method === 'POST') return Promise.resolve({ ok: true, json: async () => ({ post: { ...post, postId: 'new', caption: 'Saved message' } }) });
+    if (url.endsWith('/circles')) return refresh.promise;
+    return original(url, opts);
+  }));
+  await openThread();
+  await act(() => enterDraft('Saved message'));
+  await act(() => sendButton().click());
+  expect(host.querySelector('.conversation-posts').textContent).toContain('Saved message');
+  expect(host.textContent).toContain('Message sent.');
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('/circles'))).toBe(false);
+  await act(() => refresh.resolve({ ok: false, status: 503, json: async () => ({ error: 'Refresh failed' }) }));
+  expect(host.textContent).toContain('Message sent.');
+  expect(host.querySelector('.conversation-textarea').value).toBe('');
+});
+it('keeps confirmed deletion distinct from a failed follow-up refresh', async () => {
+  const original = fetch;
+  vi.stubGlobal('fetch', vi.fn((url, opts) => url.endsWith('/circles')
+    ? Promise.resolve({ ok: false, status: 503, json: async () => ({ error: 'Refresh failed' }) }) : original(url, opts)));
+  await openThread();
+  await act(() => host.querySelector('.conversation-delete-post').click());
+  expect(host.textContent).toContain('Post deleted.');
+  expect(host.textContent).toContain('Use Refresh');
+  expect(host.textContent).not.toContain('First message');
+});
+it('announces pending edits inside the active modal for screen readers', async () => {
+  const original = fetch;
+  const pending = deferredResponse();
+  vi.stubGlobal('fetch', vi.fn((url, opts) => opts?.method === 'PATCH' ? pending.promise : original(url, opts)));
+  await openThread();
+  await act(() => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Edit Thread').click());
+  const dialog = host.querySelector('[role="dialog"]');
+  await act(() => [...dialog.querySelectorAll('button')].find((button) => button.textContent.includes('Save')).click());
+  expect(dialog.querySelector('[role="status"]').textContent).toContain('Saving thread name');
+  await act(() => pending.resolve({ ok: false, status: 503, json: async () => ({ error: 'Try again.' }) }));
+  expect(dialog.querySelector('[role="alert"]').textContent).toContain('Try again.');
+});

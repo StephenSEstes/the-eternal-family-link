@@ -7,6 +7,13 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-13 (release authorized): Preparing Famailink camera, direct upload and interaction feedback for production. Regional lifecycle service permission and the one-day staging cleanup rule applied and verified. See the camera and large-photo entry in `docs/change-summary.md`.
+
+- 2026-12-13 (local, not deployed): Repaired photo-only Camera input and large-original transport with scoped direct storage writes, progress, integrity checks and duplicate-safe publication. Live 13.8 MB storage and Oracle concurrent/replay checks passed; staging lifecycle dry-run prepared. Deployed Android validation/release approval pending. See `docs/change-summary.md` and `docs/famailink-upload-release.md`.
+
+- 2026-12-13 (local, not deployed): Added immediate interaction feedback, loading/slow/success/error states, confirmed sends without redundant reads, route-navigation feedback, and truthful reset/push status. Recorded responsiveness as a design requirement. Full Famailink suite (88 tests), lint, standalone type check, and production build pass; deployed Android verification pending release approval. See `docs/change-summary.md`.
+
+- 2026-12-13 (validation in progress): Tested deployed mobile photo/push paths; reproduced oversized-upload rejection, misleading push on/off state, the reset-success error flash, and a POST sign-out redirect error. Android background push/tap-through passed after enabling Chrome notifications in Android settings; mute suppression passed server checks. Separate photo-path confirmation and alerts-off testing continue in the retained test conversation. No application code change. See `docs/change-summary.md`.
 - 2026-12-12 (task closeout): Marked the access-control repair TODO complete with Steve's confirmation. Documentation only; see `docs/change-summary.md`.
 
 - 2026-12-12 (deployed): Released Famailink access controls and EFL private-media isolation from `84af1cb`. Applied the approved migration for three distinct people (two admins), preserving shared data. All 47 deployed checks passed and fixtures were removed; the bucket is private, historical broad grants are expired, and image expiry was verified. Both production URLs serve the tested builds. See `docs/change-summary.md` and `famailink/migrations/README.md` for deployment IDs, checks, and remaining device/performance follow-ups.

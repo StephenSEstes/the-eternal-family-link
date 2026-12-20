@@ -1,5 +1,16 @@
 # Design Choices
 
+## 2026-12-13
+
+- `Area`: Famailink camera and large originals
+- `Decision`: Steve requested repairs before deploying. Camera requests photo capture only; Photo Library/Files retain other supported media. Transfer original bytes directly to a short-lived, object-write-only OCI staging grant; application requests carry metadata and finalization only. Bind the signed upload ticket to the current person/credential version, conversation, size, content hash and type. Recheck membership at finalization and revoke the staging grant before validation/publication. Canonical objects never receive client write grants and are created without overwrite.
+- `Impact`: The application retains its 40 MiB default validation limit without sending those bytes through a Vercel request. SHA-256 and byte-size verification precede canonical metadata/publication. Existing asset rows serialize publication retries without a schema migration. Staging grants expire after ten minutes; cleanup of abandoned staging objects must be verified before release. Read authorization and member-only tagged-photo policy are unchanged.
+- `Release prerequisite`: A dry-run utility prepares a one-day DELETE lifecycle rule scoped only to `efl-media/famailink/share/staging/` (or the configured media prefix). Preserve existing rules, back up the policy, use conditional writes, and verify service IAM/readback before promotion. Canonical originals/thumbnails are excluded. During the approved release the private unversioned bucket had no pre-existing policy. The regional Object Storage service received only bucket inspection/read and object inspection/deletion permissions conditioned on EFL-Media. The one-day staging rule was applied and verified by readback. Upload tickets expire after one hour, so staging retention exceeds the retry window.
+
+- `Area`: Famailink interaction responsiveness
+- `Decision`: At Steve's request, every interaction should immediately produce a visible result or acknowledge that work is underway. Network actions show specific progress from the first pending render, explain unusually long waits, and end in a confirmed result or actionable error. Loading and empty states are distinct. Feedback must remain visible on mobile, above dialogs when applicable, and accessible to screen readers.
+- `Impact`: Prevent duplicate submissions while work is pending; preserve unsent input on failure. A successful server write may update the view immediately; a later refresh failure must not be reported as a failed write. Never claim delivery, saved data, or notification settings without the relevant acknowledgement. Do not weaken access checks or reduce original image quality for perceived speed. Actual server latency remains a separate measurement and optimization concern.
+
 ## 2026-12-12
 
 - `Area`: Famailink authorization and private image delivery

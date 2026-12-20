@@ -1,0 +1,89 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { FamailinkSession } from "@/lib/auth/session";
+import { actorFromSession } from "@/lib/conversations/route-helpers";
+import { createConversationPost, findConversationUploadPost, upsertConversationMediaAsset } from "@/lib/conversations/store";
+import { buildMediaFileId, buildMediaId } from "./ids";
+import { createImageThumbnailVariant } from "./thumbnail.server";
+import { sanitizeUploadFileName, validateUploadInput } from "./upload";
+import { signUploadTicket, verifyUploadTicket } from "./upload-ticket";
+import { createOciStagingUpload, deleteOciStagingObject, getOciObjectStorageLocation, putOciImmutableObject, readOciUploadObject, revokeOciStagingUpload } from "@/lib/oci/object-storage";
+
+type Scope = { session: FamailinkSession; circleId: string; conversationId: string };
+const segment = (value: string) => encodeURIComponent(value);
+
+export async function prepareDirectUpload(scope: Scope, input: Record<string, unknown>) {
+  if (!Number.isSafeInteger(input.size) || typeof input.fileName !== "string" || input.fileName.length > 256 || typeof input.mimeType !== "string" || input.mimeType.length > 128 || typeof input.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.sha256) || typeof input.caption !== "string" || input.caption.length > 4000) throw new Error("invalid_upload_metadata");
+  const validated = validateUploadInput({ byteLength: input.size as number, mimeType: input.mimeType, fileName: input.fileName });
+  if (!validated.ok) throw new Error("invalid_upload_metadata");
+  const location = getOciObjectStorageLocation();
+  if (!location) throw new Error("storage_not_configured");
+  const fileId = buildMediaFileId();
+  const fileName = sanitizeUploadFileName(input.fileName, `${fileId}.bin`);
+  const suffix = `${segment(scope.circleId)}/${segment(scope.conversationId)}/${fileId}/${fileName}`;
+  const base = `${location.objectPrefix}/famailink/share`;
+  const stagingKey = `${base}/staging/${suffix}`;
+  const createdAt = new Date().toISOString();
+  const grant = await createOciStagingUpload(stagingKey);
+  try {
+    const ticket = signUploadTicket({ version: 1, personId: scope.session.personId, credentialVersion: scope.session.credentialVersion,
+      circleId: scope.circleId, conversationId: scope.conversationId, fileId, fileName, size: input.size as number,
+      sha256: input.sha256, mimeType: validated.mimeType, mediaKind: validated.mediaKind, caption: input.caption.trim(),
+      stagingKey, originalKey: `${base}/original/${suffix}`, thumbnailKey: `${base}/thumb/${suffix}-thumb.jpg`,
+      grantId: grant.grantId, createdAt, expiresAt: Date.now() + 60 * 60_000 });
+    return { ticket, uploadUrl: grant.uploadUrl, expiresAt: grant.expiresAt };
+  } catch (error) { await revokeOciStagingUpload(grant.grantId); throw error; }
+}
+
+export async function finalizeDirectUpload(scope: Scope, token: unknown) {
+  const ticket = verifyUploadTicket(token, { personId: scope.session.personId, credentialVersion: scope.session.credentialVersion, circleId: scope.circleId, conversationId: scope.conversationId });
+  const validated = validateUploadInput({ byteLength: ticket.size, mimeType: ticket.mimeType, fileName: ticket.fileName });
+  if (!validated.ok) throw new Error("invalid_upload_metadata");
+  const existing = await findConversationUploadPost({ fileId: ticket.fileId, circleId: scope.circleId, conversationId: scope.conversationId, personId: scope.session.personId });
+  if (existing) return { post: { ...existing, replayed: true }, ...(ticket.mediaKind === "image" && !existing.media?.thumbnailObjectKey ? { warning: "thumbnail_unavailable" } : {}) };
+  // Canonical bytes are immutable; retries can resume after staging cleanup or a lost response.
+  let bytes = await readOciUploadObject(ticket.originalKey, ticket.size);
+  if (!bytes) {
+    try { bytes = await readOciUploadObject(ticket.stagingKey, ticket.size); }
+    catch (error) {
+      if (error instanceof Error && error.message === "upload_size_mismatch") {
+        await revokeOciStagingUpload(ticket.grantId);
+        await deleteOciStagingObject(ticket.stagingKey);
+      }
+      throw error;
+    }
+    if (!bytes) throw new Error("upload_not_received");
+    await revokeOciStagingUpload(ticket.grantId);
+    // The fetched snapshot is verified before publication. Any in-flight staging overwrite
+    // after revocation cannot change this buffer or the immutable canonical object.
+    if (createHash("sha256").update(bytes).digest("hex") !== ticket.sha256) {
+      await deleteOciStagingObject(ticket.stagingKey);
+      throw new Error("upload_checksum_mismatch");
+    }
+    await putOciImmutableObject({ objectKey: ticket.originalKey, data: bytes, mimeType: ticket.mimeType });
+  }
+  if (createHash("sha256").update(bytes).digest("hex") !== ticket.sha256) throw new Error("upload_checksum_mismatch");
+  let thumbnailObjectKey = "";
+  if (ticket.mediaKind === "image") {
+    try {
+      const thumbnail = await createImageThumbnailVariant({ source: bytes, mimeType: ticket.mimeType });
+      if (thumbnail) {
+        await putOciImmutableObject({ objectKey: ticket.thumbnailKey, data: thumbnail.buffer, mimeType: thumbnail.mimeType });
+        thumbnailObjectKey = ticket.thumbnailKey;
+      }
+    } catch { /* The verified original remains available if thumbnail processing fails. */ }
+  }
+  const asset = { insertOnly: true, mediaId: buildMediaId(ticket.fileId), fileId: ticket.fileId,
+    mediaKind: ticket.mediaKind, label: ticket.fileName, description: ticket.caption, photoDate: "", sourceProvider: "oci_object",
+    sourceFileId: ticket.fileId, originalObjectKey: ticket.originalKey, thumbnailObjectKey, checksumSha256: ticket.sha256,
+    mimeType: ticket.mimeType, fileName: ticket.fileName, fileSizeBytes: String(bytes.length), createdAt: ticket.createdAt };
+  // Concurrent insert-only MERGEs can race on the unique key; retry once after the winner commits.
+  await upsertConversationMediaAsset(asset).catch(async (error) => {
+    if ((error as { errorNum?: number }).errorNum !== 1) throw error;
+    await upsertConversationMediaAsset(asset);
+  });
+  const post = await createConversationPost({ actor: actorFromSession(scope.session), circleId: scope.circleId,
+    conversationId: scope.conversationId, caption: ticket.caption, fileId: ticket.fileId, deduplicateFile: true });
+  await deleteOciStagingObject(ticket.stagingKey).catch(() => {});
+  return { post, ...(ticket.mediaKind === "image" && !post.media?.thumbnailObjectKey ? { warning: "thumbnail_unavailable" } : {}) };
+}

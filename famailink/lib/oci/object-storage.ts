@@ -1,4 +1,6 @@
 import "server-only";
+import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
 
 import { models as ObjectStorageModels, ObjectStorageClient } from "oci-objectstorage";
 import { getOciAuthenticationProvider } from "@/lib/oci/auth";
@@ -116,4 +118,88 @@ export async function putOciObjectByKey(input: PutObjectInput): Promise<void> {
     contentType: String(input.mimeType ?? "").trim() || "application/octet-stream",
     contentLength: bytes.length,
   });
+}
+
+function uploadStorage() {
+  const config = readConfig();
+  if (!config) throw new Error("storage_not_configured");
+  return { client: getClient(config), namespaceName: config.namespace, bucketName: config.bucketName, region: config.region };
+}
+
+function statusCode(error: unknown) {
+  return (error as { statusCode?: number })?.statusCode;
+}
+
+export async function createOciStagingUpload(objectKey: string) {
+  if (!objectKey.includes("/famailink/share/staging/")) throw new Error("invalid_staging_key");
+  const { client, region, ...location } = uploadStorage();
+  const expiresAt = new Date(Date.now() + 10 * 60_000);
+  const response = await client.createPreauthenticatedRequest({ ...location,
+    createPreauthenticatedRequestDetails: {
+      name: `famailink-upload-${Date.now()}`, objectName: objectKey,
+      accessType: ObjectStorageModels.CreatePreauthenticatedRequestDetails.AccessType.ObjectWrite,
+      timeExpires: expiresAt,
+    },
+  });
+  const grant = response.preauthenticatedRequest;
+  if (!grant?.id || !grant.accessUri?.startsWith("/")) throw new Error("upload_grant_unavailable");
+  return { grantId: grant.id, uploadUrl: `${buildObjectStorageEndpoint(region)}${grant.accessUri}`, expiresAt: expiresAt.toISOString() };
+}
+
+export async function revokeOciStagingUpload(grantId: string) {
+  const { client, namespaceName, bucketName } = uploadStorage();
+  try { await client.deletePreauthenticatedRequest({ namespaceName, bucketName, parId: grantId }); }
+  catch (error) { if (statusCode(error) !== 404) throw error; }
+}
+
+export async function readOciUploadObject(objectKey: string, expectedSize: number): Promise<Buffer | null> {
+  const { client, namespaceName, bucketName } = uploadStorage();
+  const request = { namespaceName, bucketName, objectName: objectKey };
+  let head;
+  try { head = await client.headObject(request); }
+  catch (error) { if (statusCode(error) === 404) return null; throw error; }
+  if (head.contentLength !== expectedSize) throw new Error("upload_size_mismatch");
+  const response = await client.getObject({ ...request, ifMatch: head.eTag });
+  const stream = response.value instanceof Readable ? response.value : Readable.fromWeb(response.value as import("node:stream/web").ReadableStream);
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of stream) {
+      const bytes = Buffer.from(chunk);
+      size += bytes.length;
+      if (size > expectedSize) throw new Error("upload_size_mismatch");
+      chunks.push(bytes);
+    }
+  } finally { stream.destroy(); }
+  if (size !== expectedSize) throw new Error("upload_size_mismatch");
+  return Buffer.concat(chunks, size);
+}
+
+export async function putOciImmutableObject(input: PutObjectInput) {
+  const { client, namespaceName, bucketName } = uploadStorage();
+  const bytes = Buffer.from(input.data);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  async function existingMatches() {
+    let head;
+    try { head = await client.headObject({ namespaceName, bucketName, objectName: input.objectKey }); }
+    catch (error) { if (statusCode(error) === 404) return false; throw error; }
+    // These keys have never had client write grants: metadata is written by this helper.
+    if (head.contentLength !== bytes.length || head.opcMeta?.["opc-meta-sha256"] !== sha256) throw new Error("upload_object_conflict");
+    return true;
+  }
+  if (await existingMatches()) return;
+  try {
+    await client.putObject({ namespaceName, bucketName, objectName: input.objectKey,
+      putObjectBody: bytes, contentLength: bytes.length, contentType: input.mimeType, ifNoneMatch: "*", opcMeta: { sha256 } });
+  } catch (error) {
+    if (statusCode(error) !== 412) throw error;
+    if (!await existingMatches()) throw new Error("upload_object_conflict");
+  }
+}
+
+export async function deleteOciStagingObject(objectKey: string) {
+  if (!objectKey.includes("/famailink/share/staging/")) throw new Error("invalid_staging_key");
+  const { client, namespaceName, bucketName } = uploadStorage();
+  try { await client.deleteObject({ namespaceName, bucketName, objectName: objectKey }); }
+  catch (error) { if (statusCode(error) !== 404) throw error; }
 }

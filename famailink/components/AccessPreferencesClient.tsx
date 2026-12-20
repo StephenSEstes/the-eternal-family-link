@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ActionFeedback } from "@/components/ActionFeedback";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import {
   EDITABLE_CATEGORIES,
@@ -180,7 +181,9 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
   const [preview, setPreview] = useState<AccessPreview | null>(null);
   const [recomputeStatus, setRecomputeStatus] = useState<AccessRecomputeStatus | null>(null);
   const [loadVersion, setLoadVersion] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const actionLock = useRef(true);
+  const [pendingAction, setPendingAction] = useState("Loading preferences...");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -188,6 +191,8 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
     let isActive = true;
 
     void (async () => {
+      actionLock.current = true;
+      setPendingAction("Loading preferences...");
       setBusy(true);
       setError("");
       try {
@@ -226,6 +231,7 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
         }
       } finally {
         if (isActive) {
+          actionLock.current = false;
           setBusy(false);
         }
       }
@@ -237,6 +243,9 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
   }, [loadVersion]);
 
   async function saveSubscriptionDefaults() {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setPendingAction("Saving subscription defaults...");
     setBusy(true);
     setError("");
     setMessage("");
@@ -249,11 +258,15 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
       setLoadVersion((current) => current + 1);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Failed to save subscription defaults.");
+      actionLock.current = false;
       setBusy(false);
     }
   }
 
   async function saveSubscriptionExceptions() {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setPendingAction("Saving subscription exceptions...");
     setBusy(true);
     setError("");
     setMessage("");
@@ -266,11 +279,15 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
       setLoadVersion((current) => current + 1);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Failed to save subscription exceptions.");
+      actionLock.current = false;
       setBusy(false);
     }
   }
 
   async function saveShareDefaults() {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setPendingAction("Saving sharing defaults...");
     setBusy(true);
     setError("");
     setMessage("");
@@ -283,11 +300,15 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
       setLoadVersion((current) => current + 1);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Failed to save sharing defaults.");
+      actionLock.current = false;
       setBusy(false);
     }
   }
 
   async function saveShareExceptions() {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setPendingAction("Saving sharing exceptions...");
     setBusy(true);
     setError("");
     setMessage("");
@@ -309,16 +330,20 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
       setLoadVersion((current) => current + 1);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Failed to save sharing exceptions.");
+      actionLock.current = false;
       setBusy(false);
     }
   }
 
   async function runPreview() {
+    if (actionLock.current) return;
     if (!previewTarget.trim()) {
       setError("Choose a family member first.");
       return;
     }
 
+    actionLock.current = true;
+    setPendingAction("Checking access...");
     setBusy(true);
     setError("");
     setMessage("");
@@ -328,14 +353,19 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
         body: JSON.stringify({ targetPersonId: previewTarget }),
       });
       setPreview((payload.preview as AccessPreview | undefined) ?? null);
+      setMessage("Access preview ready.");
     } catch (previewError) {
       setError(previewError instanceof Error ? previewError.message : "Preview failed.");
     } finally {
+      actionLock.current = false;
       setBusy(false);
     }
   }
 
   async function runRecompute() {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setPendingAction("Applying access rules...");
     setBusy(true);
     setError("");
     setMessage("");
@@ -348,6 +378,7 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
       setLoadVersion((current) => current + 1);
     } catch (recomputeError) {
       setError(recomputeError instanceof Error ? recomputeError.message : "Recompute failed.");
+      actionLock.current = false;
       setBusy(false);
     }
   }
@@ -427,8 +458,7 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
         </div>
       </header>
 
-      {error ? <section className="panel error-panel">{error}</section> : null}
-      {message ? <section className="panel ok-panel">{message}</section> : null}
+      <ActionFeedback floating pending={busy ? pendingAction : ""} message={error || message} error={Boolean(error)} />
 
       <section className="preferences-grid">
         <section className="panel">
@@ -453,7 +483,7 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
                 </article>
               ))
             ) : (
-              <p className="empty-state">No supported relatives have been derived yet.</p>
+              <p className="empty-state">{busy ? "Loading family members..." : error ? "Family members could not be loaded. Use Reload to try again." : "No supported relatives have been derived yet."}</p>
             )}
           </div>
         </section>

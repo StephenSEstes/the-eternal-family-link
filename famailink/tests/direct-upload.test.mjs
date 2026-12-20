@@ -1,0 +1,83 @@
+import {beforeEach,expect,it,vi} from 'vitest';
+import {createHash} from 'node:crypto';
+import {after} from 'next/server';
+import {prepareDirectUpload,finalizeDirectUpload} from '@/lib/media/direct-upload.server';
+import * as storage from '@/lib/oci/object-storage';
+import {createConversationPost,findConversationUploadPost,upsertConversationMediaAsset,canAccessConversation} from '@/lib/conversations/store';
+import {requireRouteSession} from '@/lib/auth/guards';
+import {POST} from '@/app/api/conversations/circles/[circleId]/conversations/[conversationId]/posts/upload/direct/route';
+vi.mock('next/server',()=>({NextResponse:Response,after:vi.fn()}));
+vi.mock('@/lib/auth/guards',()=>({requireRouteSession:vi.fn()}));
+vi.mock('@/lib/notifications/store',()=>({dispatchPendingPushNotifications:vi.fn(),queueConversationActivityNotifications:vi.fn()}));
+vi.mock('@/lib/conversations/store',()=>({createConversationPost:vi.fn(),findConversationUploadPost:vi.fn(),upsertConversationMediaAsset:vi.fn(),canAccessConversation:vi.fn(async()=>true)}));
+vi.mock('@/lib/media/thumbnail.server',()=>({createImageThumbnailVariant:vi.fn(async()=>({buffer:Buffer.from('thumb'),mimeType:'image/jpeg'}))}));
+vi.mock('@/lib/oci/object-storage',()=>({getOciObjectStorageLocation:()=>({objectPrefix:'private'}),createOciStagingUpload:vi.fn(),revokeOciStagingUpload:vi.fn(),readOciUploadObject:vi.fn(),putOciImmutableObject:vi.fn(),deleteOciStagingObject:vi.fn()}));
+const scope={session:{personId:'alice',credentialVersion:'v',username:'alice'},circleId:'g',conversationId:'t'};
+const bytes=Buffer.alloc(13*1024*1024,3);
+const metadata={size:bytes.length,fileName:'camera.jpg',mimeType:'image/jpeg',caption:'Photo',sha256:createHash('sha256').update(bytes).digest('hex')};
+let objects;
+beforeEach(()=>{
+ process.env.FAMAILINK_SESSION_SECRET='test-only';objects=new Map();
+ requireRouteSession.mockResolvedValue({session:scope.session});upsertConversationMediaAsset.mockResolvedValue(true);findConversationUploadPost.mockResolvedValue(null);
+ storage.createOciStagingUpload.mockResolvedValue({grantId:'grant',uploadUrl:'https://storage.test/one-object',expiresAt:'later'});
+ storage.readOciUploadObject.mockImplementation(async(key,size)=>{const b=objects.get(key);if(b&&b.length!==size)throw Error('upload_size_mismatch');return b??null;});
+ storage.putOciImmutableObject.mockImplementation(async({objectKey,data})=>objects.set(objectKey,data));
+ storage.deleteOciStagingObject.mockImplementation(async key=>objects.delete(key));
+ createConversationPost.mockResolvedValue({postId:'post',media:{thumbnailObjectKey:'thumb'}});
+});
+async function prepared(){const result=await prepareDirectUpload(scope,metadata);const ticket=JSON.parse(Buffer.from(result.ticket.split('.')[0],'base64url').toString());return {...result,details:ticket};}
+it('publishes a large original only after integrity checks and revocation',async()=>{
+ const job=await prepared();objects.set(job.details.stagingKey,bytes);
+ const result=await finalizeDirectUpload(scope,job.ticket);
+ expect(result.post.postId).toBe('post');expect(createHash('sha256').update(objects.get(job.details.originalKey)).digest('hex')).toBe(metadata.sha256);
+ expect(storage.revokeOciStagingUpload.mock.invocationCallOrder[0]).toBeLessThan(storage.putOciImmutableObject.mock.invocationCallOrder[0]);
+ expect(upsertConversationMediaAsset).toHaveBeenCalledWith(expect.objectContaining({insertOnly:true,checksumSha256:metadata.sha256,fileSizeBytes:String(bytes.length)}));
+ expect(createConversationPost).toHaveBeenCalledWith(expect.objectContaining({deduplicateFile:true}));
+ expect(objects.has(job.details.stagingKey)).toBe(false);
+});
+it.each(['size','checksum'])('rejects %s mismatch before canonical writes and revokes the staging grant',async(kind)=>{
+ const job=await prepared();objects.set(job.details.stagingKey,kind==='size'?Buffer.from('bad'):Buffer.alloc(bytes.length,7));
+ await expect(finalizeDirectUpload(scope,job.ticket)).rejects.toThrow('upload_'+kind+'_mismatch');
+ expect(storage.putOciImmutableObject).not.toHaveBeenCalled();expect(upsertConversationMediaAsset).not.toHaveBeenCalled();
+ expect(storage.revokeOciStagingUpload).toHaveBeenCalled();expect(objects.has(job.details.stagingKey)).toBe(false);
+});
+it('leaves an unreceived grant usable so interrupted uploads can retry',async()=>{
+ const job=await prepared();await expect(finalizeDirectUpload(scope,job.ticket)).rejects.toThrow('upload_not_received');
+ expect(storage.revokeOciStagingUpload).not.toHaveBeenCalled();
+});
+it('retries publication from immutable bytes after staging cleanup',async()=>{
+ const job=await prepared();objects.set(job.details.originalKey,bytes);
+ createConversationPost.mockResolvedValueOnce({postId:'post',replayed:true,media:{thumbnailObjectKey:'thumb'}});
+ expect((await finalizeDirectUpload(scope,job.ticket)).post.replayed).toBe(true);
+ expect(storage.createOciStagingUpload).toHaveBeenCalledOnce();
+});
+it('rejects invalid preparation before issuing a grant',async()=>{
+ await expect(prepareDirectUpload(scope,{...metadata,size:41*1024*1024})).rejects.toThrow('invalid_upload_metadata');
+ expect(storage.createOciStagingUpload).not.toHaveBeenCalled();
+});
+it('checks current membership before reading prepare/finalize request bodies',async()=>{
+ canAccessConversation.mockResolvedValueOnce(false);
+ const req={json:vi.fn()};const response=await POST(req,{params:Promise.resolve({circleId:'g',conversationId:'t'})});
+ expect(response.status).toBe(404);expect(req.json).not.toHaveBeenCalled();expect(storage.createOciStagingUpload).not.toHaveBeenCalled();
+});
+it('rejects missing login before storage work',async()=>{
+ requireRouteSession.mockResolvedValueOnce({session:null,unauthorized:new Response(null,{status:401})});
+ expect((await POST({},{params:Promise.resolve({circleId:'g',conversationId:'t'})})).status).toBe(401);
+ expect(storage.readOciUploadObject).not.toHaveBeenCalled();
+});
+
+
+it('returns an already published post without repeating transfer, processing or writes',async()=>{
+ const job=await prepared();findConversationUploadPost.mockResolvedValueOnce({postId:'existing',media:{thumbnailObjectKey:'thumb'}});
+ const result=await finalizeDirectUpload(scope,job.ticket);expect(result.post.replayed).toBe(true);
+ expect(storage.readOciUploadObject).not.toHaveBeenCalled();expect(upsertConversationMediaAsset).not.toHaveBeenCalled();
+});
+it('schedules notification delivery only for the first successful publication',async()=>{
+ const job=await prepared();objects.set(job.details.stagingKey,bytes);
+ const context={params:Promise.resolve({circleId:'g',conversationId:'t'})};
+ const request={json:async()=>({action:'finalize',ticket:job.ticket})};
+ expect((await POST(request,context)).status).toBe(200);
+ findConversationUploadPost.mockResolvedValueOnce({postId:'post',media:{thumbnailObjectKey:'thumb'}});
+ expect((await POST(request,context)).status).toBe(200);
+ expect(after).toHaveBeenCalledOnce();
+});
