@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-20 (release authorized) — Famailink can send mixed photos and videos as an album, record video, show progress and retry unsent items. See [change summary](docs/change-summary.md).
+- 2026-12-20 (live) — Promoted Famailink `2ef5009` with mixed albums, video capture, progress and retry. Passed 27 candidate and 10 live checks. See [change summary](docs/change-summary.md).
 
 - 2026-12-13 (live): Promoted Famailink runtime `b61a370` to production after 45 candidate checks. Seven production checks passed. Android retest instructions are in Camera and alerts. See [release evidence](docs/change-summary.md) and [storage follow-up](docs/famailink-upload-release.md).
 
