@@ -1,5 +1,7 @@
 # Famailink camera and upload release checks
 
+Released 2026-12-13. See [the change summary](change-summary.md) for candidate and production results. After the one-day lifecycle interval and the next OCI run, check that `efl-media/famailink/share/staging/release-b61a370-lifecycle-probe.txt` is gone. This 12-byte synthetic marker was deliberately left for the expiry check. No phone photo is used in that check.
+
 Prepared 2026-12-13. Steve authorized deployment after the repairs. The staging policy and regional service permission have been applied and read back. The instructions below record the release procedure. Do not recreate an existing rule. No migration is required.
 
 ## Storage prerequisite
