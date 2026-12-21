@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-20 (pending release) — Famailink Home becomes the default after login with a 30-day calendar, subscription controls and group announcements. See the [change summary](docs/change-summary.md) and [migration instructions](famailink/migrations/README.md).
+- 2026-12-20 (live) — Applied the Home migration and promoted Famailink `ba292c6`. Sign-in now opens Home. All 28 live checks passed on the final run. See [release evidence](docs/change-summary.md).
 
 - 2026-12-20 (live) — Promoted Famailink `2ef5009` with mixed albums, video capture, progress and retry. Passed 27 candidate and 10 live checks. See [change summary](docs/change-summary.md).
 

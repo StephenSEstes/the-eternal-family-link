@@ -13,12 +13,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
-## 2026-12-20 (Famailink Home, pending release)
+## 2026-12-20 (Famailink Home, live)
 
 - **Feature gap.** Signing in or opening the app went straight to Family Tree. The app had no combined view of upcoming family dates and no storage for group events or announcements.
 - **Changes.** Home is the default for ordinary sign-in, app launch, invite acceptance and password reset. A conversation link with both identifiers keeps its target across login. Home shows today and the following 29 local dates, links to Tree profiles, saves changed subscriptions together, and shows the latest 20 announcements across current groups. Failed saves keep drafts available for retry.
-- **Design and data.** See [design choices](../designchoices.md). Personal dates follow current subscriptions, blocks and Vitals visibility. Both spouses must share Vitals for an anniversary. The calendar skips missing dates. Only 2 of 41 households had a wedding date in the read-only check. [Home migration](../famailink/migrations/2026-12-20-home.sql) adds a table and index for group-only items. No production changes yet.
-- **Verification.** All 144 tests passed, including login destinations, date boundaries, privacy, group removal, subscription rollback, retries and form behavior. Lint, type checking and the production build passed. Oracle accepted the read queries using an empty stand-in for the proposed table. Follow the [rollout checks](../famailink/migrations/README.md) before promotion. Roll back by restoring the previous app and keeping the additive schema.
+- **Design and data.** See [design choices](../designchoices.md). Personal dates follow current subscriptions, blocks and Vitals visibility. Both spouses must share Vitals for an anniversary. The calendar skips missing dates. Only 2 of 41 households had a wedding date in the read-only check. Applied the [Home migration](../famailink/migrations/2026-12-20-home.sql) once. Verified 10 columns, nine enabled and validated constraints including both foreign keys, and the valid four-column index.
+- **Release.** Pushed `ba292c6` to famailink-mvp. Staged the committed Famailink application with production settings, then promoted the same build `dpl_3banipCpKSGo4wUqkh9ayyVM4QtE` to [Famailink](https://famailink-mvp.vercel.app). Rollback target `dpl_3GuMLQYxoJvVjgdgcM2nwELhKXLf` can run with the additive schema intact.
+- **Verification.** All 144 tests, lint, type checking and the production build passed. The staged build passed 22 API and 30 browser and access checks. The live domain passed 28 checks including mobile and desktop sign-in, milestone links, group membership and removal. The initial desktop probe waited for a media control and timed out. A rerun verified the conversation URL and rendered title and observed successful posts and read requests. Chromium simulated a 390-pixel phone. Physical Android review remains separate. No error or fatal entries appeared in the deployment's 30-minute log scan.
+- **Cleanup.** Removed both temporary Home items, their group, conversation and two disposable accounts. Oracle returned to 143 people and five Famailink grants. Rechecked constraints and index after cleanup.
 
 ## 2026-12-20 (Famailink photo and video albums, live)
 

@@ -1,6 +1,6 @@
 # Home rollout
 
-The Home screen requires [2026-12-20-home.sql](2026-12-20-home.sql). No backfill is needed. Group posts use current membership. Birthdays, household dates and subscriptions stay in their existing tables.
+Applied [2026-12-20-home.sql](2026-12-20-home.sql) to production on 2026-12-20. Verified the table, constraints and index. No backfill was needed. Group posts use current membership. Birthdays, household dates and subscriptions stay in their existing tables. The steps below describe first-time rollout in a new schema.
 
 1. At release, use the Famailink application connection and wallet handling from `lib/oci/client.ts`. Check the application schema, the parent keys on `share_threads` and `people`, and any existing Home objects before running the migration.
 2. Apply the table and index statements in order. Each Oracle DDL statement commits independently. If partially provisioned, inspect columns, constraints and index definitions and apply only missing statements. Keep existing records.
