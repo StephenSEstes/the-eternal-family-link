@@ -62,7 +62,7 @@ export function PasswordResetClient({
         return;
       }
 
-      window.location.href = String(payload.callbackUrl ?? "/tree");
+      window.location.href = String(payload.callbackUrl ?? "/");
     } catch (error) {
       setStatus(saved ? "Password updated. Automatic sign-in did not complete. Please sign in from the login page." : error instanceof Error ? error.message : "Password reset failed.");
     } finally {

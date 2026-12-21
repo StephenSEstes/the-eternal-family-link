@@ -1,0 +1,120 @@
+.family-home {
+  --home-radius:16px;
+  --h-rose:#b64a68;
+  --h-plum:#8154a4;
+  line-height:1.5;
+  font-size:15px;
+  overflow-wrap:anywhere;
+}
+.family-home p,.family-home h1,.family-home h2 { margin:0; }
+.family-home h1,.family-home h2 { line-height:1.25; }
+.family-home h2 { font-size:20px; }
+.family-home small { font-size:13px; color:var(--muted); }
+.family-home :where(button:not(.action-feedback button)) {
+  background:var(--surface);
+  color:var(--ink);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:9px 13px;
+  cursor:pointer;
+  min-height:44px;
+}
+.family-home button.primary-button:not(:disabled) { background:var(--accent-strong); color:white; border-color:var(--accent-strong); }
+.family-home button:disabled { opacity:.58; cursor:default; }
+.family-home .h-tip { padding:12px; margin-bottom:14px; background:var(--surface); border-radius:12px; }
+.family-home dialog {
+  width:min(480px,calc(100% - 20px));
+  max-height:90dvh;
+  overflow:auto;
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:22px;
+  background:var(--surface);
+  color:var(--ink);
+}
+.family-home dialog::backdrop { background:rgba(10,25,35,.45); }
+.family-home .h-heading,.family-home .h-links { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.family-home .h-links { justify-content:flex-end; flex-wrap:wrap; margin-top:16px; }
+.family-home .h-links a { text-decoration:none; }
+.family-home fieldset { border:0; padding:0; margin:0; min-width:0; }
+.family-home label { display:grid; gap:5px; font-weight:600; }
+.family-home input:not([type=checkbox]),.family-home select,.family-home textarea {
+  font-size:16px; border:1px solid var(--line); border-radius:9px; padding:10px; background:var(--surface);
+  min-width:0; max-width:100%; color:inherit;
+}
+.family-home textarea { min-height:84px; resize:vertical; }
+.family-home .h-options { max-height:38dvh; overflow:auto; }
+.family-home .h-options [hidden] { display:none; }
+.family-home .h-follow input { width:19px; height:19px; flex:none; accent-color:var(--accent-strong); }
+.family-home .h-hero { --sky:#d9f1ee; position:relative; isolation:isolate; overflow:hidden; border-radius:var(--home-radius); background:var(--sky); padding:24px 28px; margin-bottom:16px; }
+.family-home .h-hero>svg { position:absolute; z-index:-2; right:0; bottom:0; height:100%; width:auto; mask-image:linear-gradient(90deg,transparent 18%,black 48%); }
+.family-home .h-hero:before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,var(--sky) 24%,transparent 66%); }
+.family-home .h-hero h1 { font-size:32px; letter-spacing:-1px; margin:4px 0 7px; }
+.family-home .h-hero p { font-size:14px; }
+.family-home .h-hero .h-date { color:#1b6967; font-size:12px; font-weight:700; letter-spacing:1.3px; text-transform:uppercase; }
+.family-home .h-columns { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(310px,1fr); gap:16px; align-items:start; }
+.family-home .h-panel { background:var(--surface); border:1px solid var(--line); border-radius:var(--home-radius); overflow:hidden; }
+.family-home .h-head { display:flex; align-items:center; flex-wrap:wrap; gap:10px; justify-content:space-between; padding:18px 20px; }
+.family-home .h-head h2 { font-size:19px; letter-spacing:-.4px; }
+.family-home .h-head small { display:block; margin-top:2px; }
+.family-home .h-head button,.family-home button.h-text { font-size:14px; font-weight:600; display:inline-flex; align-items:center; gap:6px; justify-content:center; }
+.family-home .h-head button:not(.primary-button) { color:var(--accent-strong); }
+.family-home .h-panel button.h-entry { display:grid; width:100%; grid-template-columns:48px 46px minmax(0,1fr) auto; border:0; border-radius:0; border-top:1px solid var(--line); align-items:center; text-align:left; padding:15px 18px; gap:14px; }
+.family-home .h-panel button.h-entry:hover,.family-home .h-panel button.h-note:hover { background:color-mix(in srgb,var(--surface-soft) 58%,var(--surface)); }
+.family-home .h-day { text-align:center; font-size:11px; letter-spacing:.7px; text-transform:uppercase; font-weight:700; color:var(--muted); }
+.family-home .h-day b { display:block; font-size:22px; line-height:1.1; letter-spacing:-.5px; color:var(--ink); }
+.family-home .h-today .h-day,.family-home .h-today .h-day b { color:var(--accent-strong); }
+.family-home .h-symbol { --tone:var(--accent-strong); color:var(--tone); background:color-mix(in srgb,var(--tone) 12%,var(--surface)); width:46px; height:46px; border-radius:50%; display:inline-grid; place-items:center; }
+.family-home .h-birthday { --tone:var(--h-rose); }
+.family-home .h-anniversary { --tone:var(--h-plum); }
+.family-home .h-entry strong,.family-home .h-note strong { display:block; font-size:16px; font-weight:650; line-height:1.32; letter-spacing:-.18px; }
+.family-home .h-entry small { display:block; margin-top:3px; }
+.family-home .h-entry>svg,.family-home .h-note svg { color:var(--muted); }
+.family-home button.h-text { background:transparent; color:var(--accent-strong); border:0; padding:6px; }
+.family-home .h-foot { border-top:1px solid var(--line); padding:6px 14px; }
+.family-home button.h-note { display:grid; gap:9px; text-align:left; width:100%; padding:18px 20px; border:0; border-radius:0; border-top:1px solid var(--line); }
+.family-home .h-by { display:flex; gap:10px; align-items:center; font-size:14px; font-weight:600; line-height:1.35; }
+.family-home .h-by small { font-size:12px; font-weight:400; display:block; }
+.family-home .h-by .h-symbol { width:37px; height:37px; flex-shrink:0; font-weight:700; }
+.family-home .h-by>svg { margin-left:auto; flex-shrink:0; }
+.family-home .h-note .h-body { color:var(--muted); font-size:14px; line-height:1.5; }
+.family-home .h-body { white-space:pre-wrap; }
+.family-home .h-entry,.family-home .h-note,.family-home .h-detail { overflow-wrap:anywhere; }
+.family-home .h-detail { margin-top:18px; display:grid; gap:12px; }
+.family-home .h-detail label { min-width:0; font-size:14px; }
+.family-home .h-detail label:not(.h-follow)>* { width:100%; }
+.family-home .h-detail .h-timing { display:grid; grid-template-columns:1fr 1fr; gap:10px; min-width:0; }
+.family-home .h-blank { padding:20px; border-top:1px solid var(--line); color:var(--muted); }
+.family-home .h-quick { display:none; }
+.family-home .h-follow { display:flex; align-items:center; gap:10px; min-height:44px; font-weight:500; }
+.family-home .h-follow small { margin-left:auto; }
+@media (max-width:890px) {
+ .family-home .h-head { padding:15px; }
+ .family-home .h-columns { grid-template-columns:minmax(0,1.45fr) minmax(284px,1fr); gap:12px; }
+ .family-home .h-panel button.h-entry { gap:9px; padding:14px 11px; }
+ .family-home .h-hero:before { background:linear-gradient(90deg,var(--sky) 28%,transparent 80%); }
+}
+@media (max-width:710px) {
+ .family-home .h-columns { grid-template-columns:minmax(0,1fr); }
+ .family-home .h-hero { padding:18px; margin-bottom:12px; }
+ .family-home .h-hero>svg { height:84%; right:-34px; }
+ .family-home .h-hero:before { background:linear-gradient(90deg,var(--sky) 24%,transparent 100%); }
+ .family-home .h-hero h1 { font-size:26px; }
+ .family-home .h-hero p:last-child { display:none; }
+ .family-home .h-hero .h-date { font-size:11px; }
+ .family-home button.h-quick { display:flex; align-items:center; gap:6px; padding:6px 10px; margin-top:9px; font-size:13px; font-weight:600; color:var(--accent-strong); border:0; }
+}
+@media (max-width:480px) {
+ .family-home .h-panel button.h-entry { padding:14px 10px; grid-template-columns:35px 38px minmax(0,1fr) 16px; gap:9px; }
+ .family-home .h-entry .h-symbol { width:38px; height:38px; }
+ .family-home .h-entry strong { font-size:15px; }
+ .family-home .h-day b { font-size:20px; }
+ .family-home .h-head { padding:14px 12px; gap:6px; }
+ .family-home .h-head h2 { font-size:17px; }
+ .family-home .h-head button { padding:7px 10px; font-size:13px; }
+ .family-home .h-note { padding:16px; }
+}
+@media(max-width:430px) {
+ .family-home .h-detail .h-timing { grid-template-columns:1fr; }
+ .family-home dialog { padding:14px; }
+}

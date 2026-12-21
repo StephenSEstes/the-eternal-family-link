@@ -1,3 +1,12 @@
+# Home rollout
+
+The Home screen requires [2026-12-20-home.sql](2026-12-20-home.sql). No backfill is needed. Group posts use current membership. Birthdays, household dates and subscriptions stay in their existing tables.
+
+1. At release, use the Famailink application connection and wallet handling from `lib/oci/client.ts`. Check the application schema, the parent keys on `share_threads` and `people`, and any existing Home objects before running the migration.
+2. Apply the table and index statements in order. Each Oracle DDL statement commits independently. If partially provisioned, inspect columns, constraints and index definitions and apply only missing statements. Keep existing records.
+3. Confirm the primary key, both foreign keys, kind constraint and group/date index are enabled and valid. Verify Home reads in the deployed candidate before promotion. Use a disposable group to verify event and announcement creation, an identical retry, and rejection for nonmembers and removed members. Check ordinary login, conversation notification login, permitted milestones, subscription changes and mobile layout.
+4. For rollback, restore the previous application version and leave Home records intact.
+
 # Access-control rollout
 
 `2026-12-12-access.sql` was applied during the authorized 2026-12-12 release: two tables, one index, and three grants (two admins). The four review rows represented three distinct people; shared legacy duplicates remain unchanged. Do not deploy the dependent code before provisioning the schema and reviewing app grants.

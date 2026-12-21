@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildPersonContentForAccess, buildTreeLabSnapshot } from "@/lib/family/store";
-import { listAllSharePersonExceptions } from "@/lib/access/store";
+import { listAllSharePersonExceptions, listSubscriptionPersonExceptions } from "@/lib/access/store";
+import { homeProfiles } from "@/lib/access/preview";
 import { listBlockedPersonIds } from "@/lib/access/blocks";
 import { withConnection } from "@/lib/oci/client";
 
@@ -29,6 +30,17 @@ beforeEach(() => {
   listBlockedPersonIds.mockResolvedValue([]);
 });
 describe("current profile authorization", () => {
+  it("filters Home by current relationships, blocks, subscription exceptions and Vitals grants", async () => {
+    listSubscriptionPersonExceptions.mockResolvedValue([{viewerPersonId:"bob",targetPersonId:"alice",effect:"allow"}]);
+    const profiles = await homeProfiles("bob");
+    expect(profiles.some(p => p.id === "unrelated")).toBe(false);
+    expect(profiles.find(p => p.id === "alice")).toMatchObject({ subscribed:true, birthDate:"1980-01-02" });
+    listAllSharePersonExceptions.mockResolvedValue([{ownerPersonId:"alice",targetPersonId:"bob",effect:"deny",shareVitals:false}]);
+    expect((await homeProfiles("bob")).find(p => p.id === "alice")).toMatchObject({ subscribed:true, canVitals:false, birthDate:"" });
+    listBlockedPersonIds.mockResolvedValue(["alice"]);
+    expect((await homeProfiles("bob")).some(p => p.id === "alice")).toBe(false);
+    listSubscriptionPersonExceptions.mockResolvedValue([]);
+  });
   it("enforces Alice's new deny for Bob even if Bob has a stale allow row", async () => {
     expect((await buildPersonContentForAccess({ viewerPersonId: "bob", personIds: ["alice"] })).alice.vitals.email).toBe("alice@private.test");
     listAllSharePersonExceptions.mockResolvedValue([{ ownerPersonId: "alice", targetPersonId: "bob", effect: "deny", shareVitals: false, shareMedia: false, shareStories: false, shareConversations: false }]);

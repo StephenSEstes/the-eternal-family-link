@@ -1866,12 +1866,14 @@ function FocusedTreeMap({
 }
 
 export function TreeClient({
+  initialPersonId,
   session,
   snapshot,
   visibilityRows,
   subscriptionRows,
   personContentById,
 }: {
+  initialPersonId?: string;
   session: SessionInfo;
   snapshot: TreeSnapshot;
   recomputeStatus: AccessRecomputeStatus;
@@ -1879,7 +1881,7 @@ export function TreeClient({
   subscriptionRows: ProfileSubscriptionMapRow[];
   personContentById: Record<string, PersonContent>;
 }) {
-  const [focusedPersonId, setFocusedPersonId] = useState(snapshot.viewer.personId);
+  const [focusedPersonId, setFocusedPersonId] = useState(initialPersonId || snapshot.viewer.personId);
   const [focusGroup, setFocusGroup] = useState<FocusGroup>("household");
   const [selected, setSelected] = useState<SelectedRelative | null>(null);
   const [settings, setSettings] = useState<ModalSettings | null>(null);
@@ -1968,7 +1970,7 @@ export function TreeClient({
 
   const focusPeople = focusNavigation[focusGroup];
 
-  function selectedRelativeForPerson(personId: string): SelectedRelative | null {
+  const selectedRelativeForPerson = useCallback((personId: string): SelectedRelative | null => {
     const relation = graph.relationByPersonId.get(personId);
     if (!relation) return null;
     return {
@@ -1976,7 +1978,7 @@ export function TreeClient({
       visibilityRow: visibilityByTarget.get(personId),
       subscriptionRow: subscriptionByTarget.get(personId),
     };
-  }
+  }, [graph, subscriptionByTarget, visibilityByTarget]);
 
   function selectPerson(personId: string) {
     if (!graph.visiblePersonIds.has(personId)) return;
@@ -1991,7 +1993,7 @@ export function TreeClient({
     setTreeSearch("");
   }
 
-  async function openRelative(selectedPerson: SelectedRelative) {
+  const openRelative = useCallback(async (selectedPerson: SelectedRelative) => {
     const targetPersonId = selectedPerson.person.personId;
     setSelected(selectedPerson);
     setSettings(null);
@@ -2050,7 +2052,16 @@ export function TreeClient({
     } finally {
       setSettingsLoading(false);
     }
-  }
+  }, [session.personId]);
+
+  const openedHomeProfile = useRef(false);
+  useEffect(() => {
+    if (!initialPersonId || openedHomeProfile.current || !graph.visiblePersonIds.has(initialPersonId)) return;
+    const relative = selectedRelativeForPerson(initialPersonId);
+    if (!relative) return;
+    openedHomeProfile.current = true;
+    void openRelative(relative);
+  }, [initialPersonId, graph, openRelative, selectedRelativeForPerson]);
 
   async function saveSelectedRelative() {
     if (!selected || !settings) return;

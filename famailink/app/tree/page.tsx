@@ -5,7 +5,7 @@ import { getSessionFromCookieStore } from "@/lib/auth/session";
 import { buildPersonContentForAccess, buildTreeLabSnapshot } from "@/lib/family/store";
 import { TreeClient } from "@/components/TreeClient";
 
-export default async function TreePage() {
+export default async function TreePage({ searchParams }: { searchParams: Promise<{ personId?: string }> }) {
   const session = await getSessionFromCookieStore();
   if (!session) redirect("/login");
 
@@ -25,8 +25,12 @@ export default async function TreePage() {
     personIds,
   });
 
+  const target = (await searchParams).personId;
+  const initialPersonId = target && personIds.includes(target) ? target : undefined;
   return (
     <TreeClient
+      key={initialPersonId}
+      initialPersonId={initialPersonId}
       session={{
         username: session.username,
         personId: session.personId,

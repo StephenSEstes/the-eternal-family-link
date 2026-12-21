@@ -13,6 +13,13 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-20 (Famailink Home, pending release)
+
+- **Feature gap.** Signing in or opening the app went straight to Family Tree. The app had no combined view of upcoming family dates and no storage for group events or announcements.
+- **Changes.** Home is the default for ordinary sign-in, app launch, invite acceptance and password reset. A conversation link with both identifiers keeps its target across login. Home shows today and the following 29 local dates, links to Tree profiles, saves changed subscriptions together, and shows the latest 20 announcements across current groups. Failed saves keep drafts available for retry.
+- **Design and data.** See [design choices](../designchoices.md). Personal dates follow current subscriptions, blocks and Vitals visibility. Both spouses must share Vitals for an anniversary. The calendar skips missing dates. Only 2 of 41 households had a wedding date in the read-only check. [Home migration](../famailink/migrations/2026-12-20-home.sql) adds a table and index for group-only items. No production changes yet.
+- **Verification.** All 144 tests passed, including login destinations, date boundaries, privacy, group removal, subscription rollback, retries and form behavior. Lint, type checking and the production build passed. Oracle accepted the read queries using an empty stand-in for the proposed table. Follow the [rollout checks](../famailink/migrations/README.md) before promotion. Roll back by restoring the previous app and keeping the additive schema.
+
 ## 2026-12-20 (Famailink photo and video albums, live)
 
 - **Code issue.** Open Share and try to select a photo and a video together. Both library and file inputs lacked multiple selection, the change handler used only the first file, and one draft slot and retry ticket replaced each previous pick. The old picker test found zero multi-select inputs. Video capture lacked its own action and all files shared a 40 MiB default.

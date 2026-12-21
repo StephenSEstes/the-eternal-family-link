@@ -6,7 +6,7 @@ import { useState } from "react";
 import { NavigationLabel } from "@/components/NavigationLabel";
 
 type FamailinkChromeProps = {
-  active: "tree" | "conversations" | "administration";
+  active: "home" | "tree" | "conversations" | "administration";
   username: string;
   personId: string;
 };
@@ -43,15 +43,18 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
 
   return (
     <header className="app-chrome">
-      <Link className="app-brand" href="/tree">
+      <Link className="app-brand" href="/">
         <BrandMark />
         <span>
-          <strong>The Eternal Family Link</strong>
-          <small>Famailink MVP</small>
+          <strong>Famailink</strong>
+          <small>The Eternal Family Link</small>
         </span>
       </Link>
 
       <nav className="app-tabs" aria-label="Famailink navigation">
+        <Link className={`app-tab${active === "home" ? " is-active" : ""}`} href="/" aria-current={active === "home" ? "page" : undefined}>
+          <NavigationLabel>Home</NavigationLabel>
+        </Link>
         <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree">
           <NavigationLabel>Family Tree</NavigationLabel>
         </Link>
@@ -59,7 +62,7 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
           <NavigationLabel>Share</NavigationLabel>
         </Link>
         <Link className={`app-tab${active === "administration" ? " is-active" : ""}`} href="/administration">
-          <NavigationLabel>Privacy & Notifications</NavigationLabel>
+          <NavigationLabel>Privacy<span className="tab-long"> & Notifications</span></NavigationLabel>
         </Link>
       </nav>
 

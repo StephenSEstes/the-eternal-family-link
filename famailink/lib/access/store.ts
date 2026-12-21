@@ -491,43 +491,55 @@ export async function saveSubscriptionPersonExceptionForTarget(
   targetPersonId: string,
   row: { effect: EffectType } | null,
 ) {
-  await ensureSchema();
+  return saveSubscriptionChanges(viewerPersonId, [{ targetPersonId: normalize(targetPersonId), effect: row?.effect ?? null }]);
+}
 
+export async function saveSubscriptionChanges(
+  viewerPersonId: string,
+  changes: { targetPersonId: string; effect: EffectType | null }[],
+) {
+  if (!changes.length) return;
+  await ensureSchema();
   const timestamp = nowIso();
   const normalizedViewer = normalize(viewerPersonId);
-  const normalizedTarget = normalize(targetPersonId);
   await withConnection(async (connection) => {
-    await connection.execute(
-      `DELETE FROM subscription_person_exceptions
-        WHERE viewer_person_id = :viewerPersonId
-          AND target_person_id = :targetPersonId`,
-      {
-        viewerPersonId: normalizedViewer,
-        targetPersonId: normalizedTarget,
-      },
-      { autoCommit: false },
-    );
+    try {
+      for (const { targetPersonId, effect } of changes) {
+        await connection.execute(
+          `DELETE FROM subscription_person_exceptions
+            WHERE viewer_person_id = :viewerPersonId
+              AND target_person_id = :targetPersonId`,
+          {
+            viewerPersonId: normalizedViewer,
+            targetPersonId,
+          },
+          { autoCommit: false },
+        );
 
-    if (row) {
-      await connection.execute(
-        `INSERT INTO subscription_person_exceptions (
-           exception_id, viewer_person_id, target_person_id, effect, created_at, updated_at
-         ) VALUES (
-           :exceptionId, :viewerPersonId, :targetPersonId, :effect, :createdAt, :updatedAt
-         )`,
-        {
-          exceptionId: `fm-sub-person-${randomUUID()}`,
-          viewerPersonId: normalizedViewer,
-          targetPersonId: normalizedTarget,
-          effect: row.effect,
-          createdAt: timestamp,
-          updatedAt: timestamp,
-        },
-        { autoCommit: false },
-      );
+        if (effect) {
+          await connection.execute(
+            `INSERT INTO subscription_person_exceptions (
+               exception_id, viewer_person_id, target_person_id, effect, created_at, updated_at
+             ) VALUES (
+               :exceptionId, :viewerPersonId, :targetPersonId, :effect, :createdAt, :updatedAt
+             )`,
+            {
+              exceptionId: `fm-sub-person-${randomUUID()}`,
+              viewerPersonId: normalizedViewer,
+              targetPersonId,
+              effect,
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            },
+            { autoCommit: false },
+          );
+        }
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
     }
-
-    await connection.commit();
   });
 }
 

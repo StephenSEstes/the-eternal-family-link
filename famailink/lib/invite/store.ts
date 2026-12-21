@@ -134,7 +134,7 @@ function suggestLocalUsername(person: PersonRow) {
 }
 
 function buildOpenAppPath() {
-  return "/tree";
+  return "/";
 }
 
 function buildInviteMessage(invite: InvitePresentation, inviteUrl: string) {
@@ -646,5 +646,5 @@ export async function acceptInviteWithLocal(token: string, username: string, pas
   });
   const invite = await getInvitePresentationByToken(token);
   if (!invite) throw new Error("Invite was accepted. Please sign in to continue.");
-  return { invite, username: normalizedUsername, userEmail: account.userEmail, redirectPath: "/tree" };
+  return { invite, username: normalizedUsername, userEmail: account.userEmail, redirectPath: "/" };
 }

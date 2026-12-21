@@ -1,0 +1,94 @@
+import { DatabaseSync } from "node:sqlite";
+import { beforeEach, afterEach, it, expect, vi } from "vitest";
+import { publishHomeItem, readHome, updateHomeSubscriptions } from "@/lib/home/store";
+import { homeProfiles } from "@/lib/access/preview";
+import { saveSubscriptionChanges } from "@/lib/access/store";
+import { withConnection } from "@/lib/oci/client";
+vi.mock("@/lib/oci/client",()=>({ withConnection:vi.fn() }));
+vi.mock("@/lib/access/preview",()=>({ homeProfiles:vi.fn() }));
+vi.mock("@/lib/access/store",()=>({ saveSubscriptionChanges:vi.fn() }));
+
+let db;
+const base = { groupId:"g", id:crypto.randomUUID(), kind:"event", date:"2027-01-12", time:"18:00", location:"Lake", title:"Dinner", text:"" };
+const note = { ...base, kind:"announcement", title:"News", text:"Updated", id:crypto.randomUUID(), date:"", time:"", location:"" };
+const read = (id="member") => readHome(id,"2027-01-01");
+beforeEach(()=>{
+  homeProfiles.mockResolvedValue([{id:"member",name:"Member",birthDate:"1995-01-01"}, {id:"alice",name:"A",canVitals:false,subscribed:true,defaultSubscribed:true,birthDate:"1950-01-12"}]);
+  db=new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE people(person_id TEXT,display_name TEXT,first_name TEXT,last_name TEXT);
+    CREATE TABLE share_threads(thread_id TEXT, family_group_key TEXT,audience_type TEXT,thread_status TEXT,audience_label TEXT);
+    CREATE TABLE share_thread_members(thread_id TEXT,person_id TEXT,is_active TEXT,group_display_name TEXT);
+    CREATE TABLE famailink_home_items(item_id TEXT PRIMARY KEY,thread_id TEXT,author_person_id TEXT,item_kind TEXT,
+      title TEXT,body_text TEXT,event_day TEXT,event_time TEXT,location_label TEXT,created_at TEXT);
+    INSERT INTO people VALUES ('author','Rose',NULL,NULL);
+    INSERT INTO share_threads VALUES ('g','famailink-person','person_group','active','Family');
+    INSERT INTO share_thread_members VALUES ('g','author','TRUE',NULL),('g','member','TRUE','My family');`);
+  db.function("nvl",(x,y)=>x??y);
+  withConnection.mockImplementation(fn=>fn({execute:async(sql,binds)=>{
+    if(sql.includes("FROM attributes")||sql.includes("FROM households"))return {rows:[]};
+    const stmt=db.prepare(sql);
+    if(sql.startsWith("INSERT")) {
+      try{return {rowsAffected:stmt.run(binds).changes};}
+      catch(e){ if(e.errcode===1555)throw {errorNum:1};throw e; }
+    }
+    return {rows:stmt.all(binds).map(row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k.toUpperCase(),v])))};
+  }}));
+});
+afterEach(()=>db.close());
+it("returns only authorized groups and posts, without raw private dates",async()=>{
+  expect((await read()).groups).toEqual([{id:"g",name:"My family",size:2}]);
+  expect(await publishHomeItem("author",base)).toBe(true);
+  expect(await publishHomeItem("author",note)).toBe(true);
+  const result=await read();
+  expect(result.items).toHaveLength(2);
+  expect(result.items.find(i=>i.kind==="announcement")).toMatchObject({title:"News",author:"Rose",text:"Updated"});
+  expect(JSON.stringify(result)).not.toMatch(/1950|birthDate|canVitals/);
+  expect((await readHome("member","2027-01-13")).items.map(i=>i.title)).toEqual(["News"]);
+  expect((await read("stranger")).items).toEqual([]);
+  expect(await publishHomeItem("stranger",{...note,id:crypto.randomUUID()})).toBe(false);
+});
+it.each(["UPDATE share_thread_members SET is_active='FALSE' WHERE person_id='member'",
+ "UPDATE share_threads SET thread_status='archived'", "UPDATE share_threads SET family_group_key='legacy'",
+ "UPDATE share_threads SET audience_type='other'"])("revokes both reads and writes on %s",async(sql)=>{
+  await publishHomeItem("author",note);
+  db.exec(sql);
+  expect(await read()).toMatchObject({items:[],groups:[]});
+  expect(await publishHomeItem("member",base)).toBe(false);
+});
+it("confirms identical retries only for the original member",async()=>{
+  expect(await publishHomeItem("author",note)).toBe(true);
+  expect(await publishHomeItem("author",note)).toBe(true);
+  expect(await publishHomeItem("member",note)).toBe(false);
+  expect(await publishHomeItem("author",{...note,title:"different"})).toBe(false);
+  expect((await read()).items).toHaveLength(1);
+});
+it("updates just the requested person's subscription and restores defaults without touching sharing",async()=>{
+  const change=subscribed=>updateHomeSubscriptions("member",[{id:"alice",subscribed}]);
+  expect(await change(false)).toBe(true);
+  expect(saveSubscriptionChanges).toHaveBeenCalledWith("member",[{targetPersonId:"alice",effect:"deny"}]);
+  await change(true);
+  expect(saveSubscriptionChanges).toHaveBeenLastCalledWith("member",[{targetPersonId:"alice",effect:null}]);
+  for(const id of ["member","outsider","alice"])expect(await updateHomeSubscriptions("member",[{id:"alice",subscribed:true},{id,subscribed:true}])).toBe(false);
+  expect(saveSubscriptionChanges).toHaveBeenCalledTimes(2);
+});
+
+it("rolls back every changed subscription if the second update fails", async () => {
+  const store = await vi.importActual("@/lib/access/store");
+  const schema = { execute: vi.fn(), commit: vi.fn() };
+  const transaction = {
+    execute: vi.fn(async (_sql, binds) => {
+      if (binds.targetPersonId === "second") throw new Error("interrupted");
+    }),
+    commit: vi.fn(), rollback: vi.fn(),
+  };
+  withConnection.mockImplementationOnce(fn => fn(schema)).mockImplementationOnce(fn => fn(transaction));
+  const changes = [{ targetPersonId: "first", effect: "allow" }, { targetPersonId: "second", effect: null }];
+  await expect(store.saveSubscriptionChanges("member", changes)).rejects.toThrow("interrupted");
+  expect(transaction.execute).toHaveBeenCalledTimes(3);
+  for (const [, binds, options] of transaction.execute.mock.calls) {
+    expect(options.autoCommit).toBe(false);
+    expect(binds.viewerPersonId).toBe("member");
+  }
+  expect(transaction.commit).not.toHaveBeenCalled();
+  expect(transaction.rollback).toHaveBeenCalledTimes(1);
+});

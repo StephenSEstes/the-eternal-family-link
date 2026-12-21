@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       ok: true,
       reset,
       username: completed.username,
-      callbackUrl: "/tree",
+      callbackUrl: "/",
     });
   } catch (error) {
     return NextResponse.json(

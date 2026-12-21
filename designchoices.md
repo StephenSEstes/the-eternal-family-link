@@ -2,6 +2,11 @@
 
 ## 2026-12-20
 
+- `Area`: Famailink Home
+- `Decision`: Steve approved Home as the default signed-in screen. The next 30 days include today and use the viewer’s local calendar. Show only subscribed relatives’ permitted birthdays. A shared wedding date appears once if at least one spouse is followed and both profiles permit Vitals. The viewer can see their own Vitals. An absent or invalid date is omitted.
+- `Reason`: Members need one place to see milestones and group news without opening each relative or thread. Existing relationship, subscription, privacy and block rules still govern personal dates.
+- `Impact`: Events use local time at the venue. Events and announcements are separate group records, available only through active Famailink membership. They do not create public posts or send alerts. Direct conversation links retain their destination.
+
 - `Area`: Famailink multi-photo and video sharing
 - `Decision`: Steve approved sending multiple photos and videos together, replacing the May single-attachment compose limit. One send accepts up to 20 items with a shared caption. Keep photo capture image-only and provide a separate video capture action. Set the direct video upload default to 100 MiB, preserving 40 MiB for other media and explicit server limits.
 - `Reason`: A single-file picker and a single retry ticket dropped additional selections. Family members need to review a set before sending and retry only interrupted items.

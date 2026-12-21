@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
+import { HomeClient } from "@/components/HomeClient";
+import "./home.css";
 
 export default async function HomePage() {
   const session = await getSessionFromCookieStore();
-  redirect(session ? "/tree" : "/login");
+  if (!session) redirect("/login");
+  return <HomeClient key={session.personId} username={session.username} personId={session.personId} />;
 }

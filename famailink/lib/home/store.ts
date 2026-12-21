@@ -1,0 +1,119 @@
+import "server-only";
+import oracledb from "oracledb";
+import { withConnection } from "@/lib/oci/client";
+import { homeProfiles } from "@/lib/access/preview";
+import { saveSubscriptionChanges } from "@/lib/access/store";
+import { addDays, milestonesFor, type GroupItem, type HomeData, type HomeGroup, type parseItem } from "./calendar";
+
+const format = { outFormat: oracledb.OUT_FORMAT_OBJECT };
+type Row = Record<string, string | null>;
+type Item = NonNullable<ReturnType<typeof parseItem>>;
+
+// Keep the membership predicate in the data statements, including the INSERT.
+const membership = `FROM share_threads t
+  JOIN share_thread_members m ON m.thread_id = t.thread_id
+  WHERE m.person_id = :viewer
+    AND t.family_group_key = 'famailink-person'
+    AND LOWER(TRIM(NVL(t.audience_type, 'person_group'))) IN ('person_group', 'person_circle')
+    AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'
+    AND LOWER(TRIM(NVL(m.is_active, 'TRUE'))) <> 'false'`;
+
+async function readCalendar(viewer: string, today: string) {
+  const profiles = await homeProfiles(viewer);
+  const viewerName = profiles.find(p => p.id === viewer)?.name ?? "";
+  const people = profiles.filter(p => p.id !== viewer).map(({ id, name, subscribed, relation }) =>
+    ({ id, name, subscribed, relation })).sort((a,b) => a.name.localeCompare(b.name));
+  const milestones = await withConnection(async connection => {
+    const pairs = await connection.execute(
+      `SELECT TRIM(husband_person_id) AS first_id, TRIM(wife_person_id) AS second_id, TRIM(married_date) AS wedding
+       FROM households WHERE TRIM(married_date) IS NOT NULL ORDER BY married_date, household_id`, {}, format);
+    const deaths = await connection.execute(
+      `SELECT DISTINCT TRIM(entity_id) AS person_id FROM attributes
+       WHERE LOWER(TRIM(entity_type)) = 'person'
+         AND (LOWER(TRIM(attribute_type)) IN ('death','died') OR LOWER(TRIM(attribute_type_category)) = 'death')`, {}, format);
+    const couples = (pairs.rows as Row[]).map(r => ({ first: r.FIRST_ID ?? "", second: r.SECOND_ID ?? "", date: r.WEDDING ?? "" }));
+    return milestonesFor(today, viewer, profiles, couples, new Set((deaths.rows as Row[]).map(r => r.PERSON_ID ?? "")));
+  });
+  return { viewerName, people, milestones };
+}
+
+async function readGroups(viewer: string, today: string) {
+  return withConnection(async connection => {
+    const result = await connection.execute(
+      `WITH member_groups AS (
+        SELECT t.thread_id, COALESCE(TRIM(m.group_display_name), TRIM(t.audience_label), 'Family group') AS group_name,
+          (SELECT COUNT(*) FROM share_thread_members g WHERE g.thread_id = t.thread_id
+           AND LOWER(TRIM(NVL(g.is_active,'TRUE'))) <> 'false') AS member_count
+        ${membership}
+      ), visible_items AS (
+        SELECT i.*, ROW_NUMBER() OVER (PARTITION BY i.item_kind ORDER BY i.created_at DESC, i.item_id) AS position_no
+        FROM famailink_home_items i JOIN member_groups g ON g.thread_id = i.thread_id
+        WHERE i.item_kind = 'announcement' OR i.event_day BETWEEN :today AND :lastDay
+      )
+      SELECT g.thread_id AS group_id, g.group_name, g.member_count, i.item_id, i.item_kind,
+        i.title, i.body_text, i.event_day, i.event_time, i.location_label, i.created_at,
+        COALESCE(TRIM(p.display_name),TRIM(p.first_name || ' ' || p.last_name),'Group member') AS author_name
+      FROM member_groups g
+      LEFT JOIN visible_items i ON i.thread_id = g.thread_id AND (i.item_kind = 'event' OR i.position_no <= 20)
+      LEFT JOIN people p ON p.person_id = i.author_person_id
+      ORDER BY i.created_at DESC, i.item_id`, { viewer, today, lastDay: addDays(today, 29) }, format);
+    const groups = new Map<string, HomeGroup>();
+    const items: GroupItem[] = [];
+    for (const row of result.rows as Row[]) {
+      const groupId = row.GROUP_ID!;
+      groups.set(groupId,{ id: groupId, name: row.GROUP_NAME!, size: Number(row.MEMBER_COUNT) });
+      if (!row.ITEM_ID) continue;
+      const base = { id: row.ITEM_ID, groupId, title: row.TITLE!, text: row.BODY_TEXT ?? "",
+        author: row.AUTHOR_NAME!, createdAt: row.CREATED_AT! };
+      if (row.ITEM_KIND === "announcement") items.push({ ...base, kind: "announcement" });
+      else items.push({ ...base, kind: "event", date: row.EVENT_DAY!, time: row.EVENT_TIME ?? "", location: row.LOCATION_LABEL ?? "" });
+    }
+    return { items, groups: [...groups.values()].sort((a,b) => a.name.localeCompare(b.name)) };
+  });
+}
+
+export async function readHome(viewer: string, today: string): Promise<HomeData> {
+  const [calendar, groups] = await Promise.all([readCalendar(viewer, today), readGroups(viewer, today)]);
+  return { today, ...calendar, ...groups };
+}
+
+export async function publishHomeItem(viewer: string, item: Item) {
+  return withConnection(async connection => {
+    try {
+      const result = await connection.execute(
+        `INSERT INTO famailink_home_items (item_id, thread_id, author_person_id, item_kind, title, body_text,
+           event_day, event_time, location_label, created_at)
+         SELECT :id, t.thread_id, :viewer, :kind, :title, :bodyText, :eventDay, :eventTime, :place, :stamp
+         ${membership} AND t.thread_id = :groupId`,
+        { viewer, groupId: item.groupId, id: item.id, kind: item.kind, title: item.title, bodyText: item.text,
+          eventDay: item.date, eventTime: item.time, place: item.location, stamp: new Date().toISOString() },
+        { autoCommit: true });
+      return result.rowsAffected === 1;
+    } catch (error) {
+      if ((error as { errorNum?: number }).errorNum !== 1) throw error;
+      // A retry after a lost response may confirm only the sender's identical, still-visible item.
+      const prior = await connection.execute(
+        `SELECT i.* FROM famailink_home_items i WHERE i.item_id = :id AND i.author_person_id = :viewer
+         AND i.thread_id = :groupId AND EXISTS (SELECT 1 ${membership} AND t.thread_id = i.thread_id)`,
+        { viewer, id: item.id, groupId: item.groupId }, format);
+      const row = prior.rows[0] as Row | undefined;
+      return row?.ITEM_KIND === item.kind && row.TITLE === item.title && (row.BODY_TEXT ?? "") === item.text
+        && (row.EVENT_DAY ?? "") === item.date && (row.EVENT_TIME ?? "") === item.time && (row.LOCATION_LABEL ?? "") === item.location;
+    }
+  });
+}
+
+export async function updateHomeSubscriptions(viewer: string, requested: unknown) {
+  if (!Array.isArray(requested) || !requested.length) return false;
+  const profiles = new Map((await homeProfiles(viewer)).map(p => [p.id, p]));
+  const changes = [];
+  for (const entry of requested) {
+    const target = profiles.get(entry?.id);
+    if (!target || target.id === viewer || typeof entry.subscribed !== "boolean") return false;
+    profiles.delete(target.id);
+    const effect = entry.subscribed === target.defaultSubscribed ? null : entry.subscribed ? "allow" as const : "deny" as const;
+    changes.push({ targetPersonId: target.id, effect });
+  }
+  await saveSubscriptionChanges(viewer, changes);
+  return true;
+}

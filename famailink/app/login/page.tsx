@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { BrandMark } from "@/components/FamailinkChrome";
+import { loginDestination } from "@/lib/auth/landing";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -26,7 +27,7 @@ export default function LoginPage() {
         setError(String(payload.error ?? "Login failed."));
         return;
       }
-      window.location.href = "/tree";
+      window.location.href = loginDestination(window.location.search);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Login failed.");
     } finally {

@@ -23,9 +23,12 @@ function addToSet(map: Map<string, Set<string>>, key: string, personId: string) 
 
 export default async function ConversationsPage({ searchParams }: ConversationsPageProps) {
   const session = await getSessionFromCookieStore();
-  if (!session) redirect("/login");
-
   const params = await searchParams;
+  if (!session) {
+    const circleId = normalize(params.circleId);
+    const conversationId = normalize(params.conversationId);
+    redirect(circleId && conversationId ? "/login?" + new URLSearchParams({ circleId, conversationId }) : "/login");
+  }
   const [circles, relatedPeople] = await Promise.all([
     listConversationCirclesForPerson(session.personId),
     listRelatedFamilyPeople(session.personId),

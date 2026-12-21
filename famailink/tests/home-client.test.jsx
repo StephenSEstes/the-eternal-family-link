@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import HomePage from "@/app/page";
+import { getSessionFromCookieStore } from "@/lib/auth/session";
+
+vi.mock("@/lib/auth/session",()=>({ getSessionFromCookieStore: vi.fn() }));
+vi.mock("next/navigation",()=>({ redirect: url => { throw Error(url); } }));
+vi.mock("next/link",()=>({ default: ({children,href})=><a href={href}>{children}</a>,useLinkStatus:()=>({pending:false}) }));
+vi.mock("next/image",()=>({ default:()=>null }));
+let host, root, data, writes;
+const click = async el=>{ await act(async()=>{el.click();}); };
+const button = name=>[...host.querySelectorAll("button")].find(b=>b.textContent.trim()===name);
+const submit = async()=>{ await act(async()=>{host.querySelector("form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));}); };
+async function render(){
+  const view=await HomePage();
+  await act(async()=>root.render(view));
+}
+beforeEach(()=>{
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
+  HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  HTMLDialogElement.prototype.close=function(){this.open=false;};
+  host=document.createElement("div"); root=createRoot(host);
+  getSessionFromCookieStore.mockResolvedValue({personId:"me",username:"alex"});
+  data={viewerName:"Alex Morgan",today:"2026-12-20",items:[],groups:[{id:"family",size:2,name:"Family"}],
+    people:[{id:"a",name:"Alice",subscribed:true},{id:"b",name:"Ben",subscribed:false}],
+    milestones:[{title:"Alice’s birthday",kind:"birthday",people:[{id:"a",name:"Alice"}],date:"2026-12-20",info:"Turns 30"}]};
+  writes=[];
+  vi.stubGlobal("fetch",vi.fn(async(url,opts)=>{
+    if(opts.method) writes.push(JSON.parse(opts.body));
+    return {ok:true,json:async()=>opts.method?{ok:true}:data};
+  }));
+});
+afterEach(async()=>{
+  await act(async()=>root.unmount());
+  delete HTMLDialogElement.prototype.showModal;
+  delete HTMLDialogElement.prototype.close;
+  vi.unstubAllGlobals();
+});
+it("guards the default screen and loads Home for a signed-in member with a profile link",async()=>{
+  getSessionFromCookieStore.mockResolvedValueOnce(null);
+  await expect(HomePage()).rejects.toThrow("/login");
+  expect(fetch).not.toHaveBeenCalled();
+  await render();
+  expect(host.textContent).toContain("Hello, Alex!");
+  expect(host.querySelector('nav a[href="/"]').textContent).toContain("Home");
+  await click(host.querySelector(".h-entry"));
+  expect(host.querySelector("dialog a").getAttribute("href")).toBe("/tree?personId=a");
+});
+it("keeps a failed event draft and reuses its id on retry",async()=>{
+  await render();await click(button("Add event"));
+  const f=host.querySelector("form");
+  f.elements.title.value="Dinner";
+  f.elements.groupId.value="family";
+  fetch.mockImplementationOnce(async(url,opts)=>{writes.push(JSON.parse(opts.body));throw new TypeError("offline");});
+  await submit();
+  expect(host.textContent).toContain("ready to retry");
+  expect(f.elements.title.value).toBe("Dinner");
+  await submit();
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0]).toMatchObject({groupId:"family",kind:"event",date:"2026-12-21",title:"Dinner"});
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(host.textContent).toContain("Event added.");
+});
+it("submits only changed update preferences and renders a refreshed calendar",async()=>{
+  await render();await click(button("Manage subscriptions"));
+  await click(host.querySelector('[name="follow:a"]'));
+  data={...data,milestones:[]};
+  await submit();
+  expect(writes[0].changes).toEqual([{id:"a",subscribed:false}]);
+  expect(host.textContent).toContain("No upcoming dates");
+});
+it("shows load failure, retries and posts to the selected group",async()=>{
+  fetch.mockRejectedValueOnce(Error("unavailable"));await render();
+  await click(button("Try again"));
+  await click(button("Post"));
+  const f=host.querySelector("form");
+  f.elements.title.value="News";f.elements.groupId.value="family";f.elements.text.value="Welcome!";
+  await submit();
+  expect(writes[0]).toMatchObject({groupId:"family",kind:"announcement",text:"Welcome!"});
+  expect(host.textContent).toContain("Announcement posted.");
+});

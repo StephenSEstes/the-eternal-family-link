@@ -29,7 +29,8 @@ import type {
   SubscriptionDefaultRule,
   SubscriptionPersonException,
 } from "@/lib/access/types";
-import type { LineageSide, RelationshipCategory } from "@/lib/model/relationships";
+import { RELATIONSHIP_LABELS, type LineageSide, type RelationshipCategory } from "@/lib/model/relationships";
+import type { Profile } from "@/lib/home/calendar";
 
 type HitMap = Map<RelationshipCategory, Set<LineageSide>>;
 
@@ -379,6 +380,28 @@ async function loadComputationState(viewerPersonId: string) {
     sharePersonExceptions,
     viewerPersonId,
   });
+}
+
+// Reuse the live access calculation without sending raw dates to the subscription picker.
+export async function homeProfiles(viewerPersonId: string): Promise<Profile[]> {
+  const state = await loadComputationState(viewerPersonId);
+  const computedAt = nowIso();
+  const rows: Profile[] = [];
+  for (const [targetPersonId, hits] of state.viewerHits) {
+    const person = state.graph.peopleById.get(targetPersonId);
+    if (!person || state.blockedPersonIds.has(targetPersonId)) continue;
+    const { preview } = computeTargetAccess({ viewerPersonId, targetPersonId, state, computedAt, mapVersion: "home" });
+    if (!preview.tree.visibleByNameAndRelationship) continue;
+    const canVitals = preview.sharing.scopes.vitals.allowed;
+    const category = preview.viewerToTargetRelationships[0]?.category;
+    rows.push({
+      id: targetPersonId, name: person.displayName, relation: category ? RELATIONSHIP_LABELS[category] : "",
+      subscribed: preview.subscription.isSubscribed,
+      defaultSubscribed: evaluateSubscriptionDefault(state.subscriptionDefaults, hits).allowed,
+      canVitals, birthDate: canVitals ? person.birthDate : "",
+    });
+  }
+  return rows;
 }
 
 export async function buildAccessPreview(viewerPersonId: string, targetPersonId: string): Promise<AccessPreview | null> {

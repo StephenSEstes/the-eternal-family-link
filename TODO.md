@@ -4,6 +4,13 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Famailink Home and sign-in landing page (2026-12-20)
+  Priority: High
+  - Steve approved the Home prototype and requested implementation. Current sign-in and root redirect to Tree. There is no Home reader or group calendar table. Keep live data and deployment unchanged until the release choice.
+  - Make / the authenticated Home page, including ordinary login, reset, invite, app launch and brand navigation. Preserve direct conversation targets. Add a responsive Home tab, approved landscape, rolling 30 local calendar days, announcement panel and mobile shortcut. Link milestones to the corresponding Tree profiles.
+  - Reuse live per-viewer access calculations. Include subscribed, visible and permitted birthdays and unique household anniversaries when both profiles share Vitals and at least one spouse is subscribed. Do not infer missing dates. Save only changed subscription exceptions in one transaction without changing sharing.
+  - Add an additive Oracle migration and session-protected Home API. Store group events and announcements with author, group, content, event details and timestamps. Enforce active Famailink membership for reads and writes. Validate dates, audience and input lengths. Show loading, empty, error, retry and success states and retain failed drafts.
+  - Test calendar boundaries, privacy, group revocation, form retries, duplicate prevention and routing. Run tests, lint, type check and production build. At release verify migration, deployed login, group isolation, subscriptions and phone layout before promotion. Request confirmation before closing.
 - [ ] Famailink multi-photo and video sends (2026-12-20)
   Priority: High
   - Live on 2026-12-20 at runtime 2ef5009. All 122 automated tests, lint, TypeScript, the production build, 27 candidate checks and 10 live checks passed. One notification queued for two posts. Test data removed. Confirm physical Android mixed selection, recording and alert arrival before asking Steve to close this task.
