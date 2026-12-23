@@ -13,6 +13,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-22 (Famailink family tree and personal details, pending release)
+
+- **Code issue.** Select a child-in-law or a niece or nephew with children in Family Tree. The server limited the graph to named categories, dropping both recorded parents for one visible relative and 52 children across 36 parents in Steve's view. Missing reverse categories hid 42 sets of Vitals. Tree identity depended on Vitals, and the male fallback produced 19 incorrect avatars.
+- **Changes.** Traverse recorded parent and spouse links in both directions, retain named categories and mark additional relatives as Extended family. The focus panel lists available relationships and centers the recorded parents when selected. The map uses direct links even in a household with one recorded parent. Name, gender and relationships remain visible. Missing gender uses a neutral avatar.
+- **Access.** Personal details default to shared within the connected tree. Saved restrictions and profile blocks still apply. The per-person editor initializes custom choices from the owner's outgoing defaults. Group and invite eligibility remain separate. Additional relatives receive no automatic subscription or default access to media, stories or conversations. See [design choices](../designchoices.md). No migration or record edits. Steve deferred prototype review.
+- **Verification.** All 149 tests, lint, TypeScript and the production build passed. Read-only checks using Oracle data found 139 connected people and no avatar mismatches. All 332 applicable map checks passed across 102 parent, 70 spouse, 99 sibling and 61 child views. Comparing the previous and new access calculations for 19,327 viewer/profile pairs found no changes in media, story or conversation grants and no explicit Vitals restrictions lost.
+- **Release checks.** Verify the deployed tree on desktop and phone, including the Clark branch, an in-law with recorded parents, restricted Vitals, a blocked profile and media isolation. Roll back by restoring the prior app build.
+
 ## 2026-12-20 (Famailink Home, live)
 
 - **Feature gap.** Signing in or opening the app went straight to Family Tree. The app had no combined view of upcoming family dates and no storage for group events or announcements.

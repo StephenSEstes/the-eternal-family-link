@@ -1,6 +1,6 @@
 import { listOwnBlocks } from "@/lib/access/blocks";
 import { listAppAccounts } from "@/lib/access/accounts";
-import { listRelatedFamilyPeople } from "@/lib/family/store";
+import { buildAccessCatalog } from "@/lib/access/preview";
 import { listConversationCirclesForPerson } from "@/lib/conversations/store";
 import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
 import Link from "next/link";
@@ -16,8 +16,8 @@ export default async function AdministrationPage() {
   }
   const inviteAdmin = await canAdministerInvites(session.personId);
 
-  const [related, circles, blocked, accounts] = await Promise.all([
-    listRelatedFamilyPeople(session.personId), listConversationCirclesForPerson(session.personId),
+  const [{ people: related }, circles, blocked, accounts] = await Promise.all([
+    buildAccessCatalog(session.personId), listConversationCirclesForPerson(session.personId),
     listOwnBlocks(session.personId), inviteAdmin ? listAppAccounts() : Promise.resolve([]),
   ]);
   const choices = Array.from(new Map([...related, ...circles.flatMap((circle) => circle.members)]
@@ -30,8 +30,8 @@ export default async function AdministrationPage() {
           <p className="eyebrow">Your account</p>
           <h1 className="title">Privacy & Notifications</h1>
           <p className="lead">
-            Use these tools for broad relationship defaults and diagnostics. Person-specific inclusion and exclusion
-            belongs on the Family Tree person detail.
+            Your connected family can see your name, gender and relationships. Personal details are shared by default.
+            Change your relationship rules here or open a relative in Family Tree to restrict what you share with that person.
           </p>
         </div>
       </section>

@@ -34,7 +34,8 @@ function parseNullableBoolean(value: unknown) {
 }
 
 function isRelationshipCategory(value: string): value is RelationshipCategory {
-  return (RELATIONSHIP_CATEGORIES as readonly string[]).includes(value);
+  // Extended family is a navigation label. Its exceptions are person-specific.
+  return value !== "extended_family" && (RELATIONSHIP_CATEGORIES as readonly string[]).includes(value);
 }
 
 function isDefaultLineageSelection(value: string): value is DefaultLineageSelection {

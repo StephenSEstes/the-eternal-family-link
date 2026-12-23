@@ -871,7 +871,7 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
                   <p className="stat-value">{recomputeStatus.summary.sharedCount}</p>
                 </article>
                 <article className="stat-card">
-                  <p className="stat-label">Name Only</p>
+                  <p className="stat-label">Tree only</p>
                   <p className="stat-value">{recomputeStatus.summary.placeholderOnlyCount}</p>
                 </article>
               </div>
@@ -924,7 +924,7 @@ export function AccessPreferencesClient({ session }: { session: SessionInfo }) {
               <article className="stat-card">
                 <p className="stat-label">Content Visibility</p>
                 <p className="stat-value">
-                  {preview.sharing.placeholderOnly ? "Name Only" : preview.sharing.anyShared ? "Shared" : "No Content"}
+                  {preview.sharing.placeholderOnly ? "Tree only" : preview.sharing.anyShared ? "Shared" : "No Content"}
                 </p>
                 <p className="muted">Placeholder only: {preview.sharing.placeholderOnly ? "Yes" : "No"}</p>
               </article>

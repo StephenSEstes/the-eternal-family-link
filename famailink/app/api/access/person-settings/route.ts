@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runViewerRecompute } from "@/lib/access/recompute";
-import { getCurrentViewerAccess } from "@/lib/access/current";
+import { personSettingsAccess } from "@/lib/access/preview";
 import {
   getSharePersonException,
   getSubscriptionPersonException,
@@ -32,15 +32,15 @@ async function readTargetState(viewerPersonId: string, targetPersonId: string) {
   const [subscriptionException, shareException, current] = await Promise.all([
     getSubscriptionPersonException(viewerPersonId, targetPersonId),
     getSharePersonException(viewerPersonId, targetPersonId),
-    getCurrentViewerAccess(viewerPersonId),
+    personSettingsAccess(viewerPersonId, targetPersonId),
   ]);
 
+  if (!current) return null;
   return {
     targetPersonId,
     subscriptionException,
     shareException,
-    subscriptionRow: current.subscriptionRows.find((row) => row.targetPersonId === targetPersonId) ?? null,
-    visibilityRow: current.visibilityRows.find((row) => row.targetPersonId === targetPersonId) ?? null,
+    ...current,
   };
 }
 
@@ -54,7 +54,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    return NextResponse.json(await readTargetState(session.personId, targetPersonId));
+    const state = await readTargetState(session.personId, targetPersonId);
+    return state ? NextResponse.json(state) : NextResponse.json({ error: "relative_not_found" }, { status: 404 });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "load_failed" },
@@ -123,6 +124,9 @@ export async function PUT(request: NextRequest) {
   }
 
   try {
+    if (targetPersonId === session.personId || !await personSettingsAccess(session.personId, targetPersonId)) {
+      return NextResponse.json({ error: "relative_not_found" }, { status: 404 });
+    }
     if (hasSubscriptionPayload) {
       await saveSubscriptionPersonExceptionForTarget(session.personId, targetPersonId, subscriptionException);
     }

@@ -6,6 +6,7 @@ import { mergeWithSystemShareDefaults } from "@/lib/access/defaults";
 import {
   buildFamilyGraph,
   computeRelativeHitsForViewer,
+  computeTreeHitsForViewer,
   listPeopleLite,
   listRelationshipsLite,
   serializeRelationshipHitMap,
@@ -36,7 +37,6 @@ type HitMap = Map<RelationshipCategory, Set<LineageSide>>;
 
 type ComputationState = {
   blockedPersonIds: Set<string>;
-  people: Awaited<ReturnType<typeof listPeopleLite>>;
   graph: ReturnType<typeof buildFamilyGraph>;
   viewerHits: Map<string, HitMap>;
   subscriptionDefaults: SubscriptionDefaultRule[];
@@ -115,9 +115,18 @@ function evaluateShareDefaultScope(
   rules: ShareDefaultRule[],
   viewerHitsFromOwner: HitMap | undefined,
   scope: PreviewScopeKey,
+  ownerIsExtended: boolean,
 ): PreviewScopeResult {
   if (!viewerHitsFromOwner) {
     return { allowed: false, source: "not_visible_to_owner" };
+  }
+  // A connection can have a named category in only one direction. Preserve the
+  // previous content boundary in both directions, except for personal details.
+  if (viewerHitsFromOwner.has("extended_family")) {
+    return { allowed: scope === "vitals", source: "extended_family_default" };
+  }
+  if (ownerIsExtended && scope !== "vitals") {
+    return { allowed: false, source: "extended_family_default" };
   }
 
   const matchedRules = rules.filter((rule) => {
@@ -149,6 +158,7 @@ function evaluateSharingScopes(input: {
   ownerDefaults: ShareDefaultRule[];
   ownerPersonExceptions: SharePersonException[];
   viewerHitsFromOwner: HitMap | undefined;
+  ownerIsExtended: boolean;
 }): Record<PreviewScopeKey, PreviewScopeResult> {
   const personExceptions = input.ownerPersonExceptions.filter(
     (row) => normalize(row.targetPersonId) === normalize(input.viewerPersonId),
@@ -180,7 +190,7 @@ function evaluateSharingScopes(input: {
       continue;
     }
 
-    out[scope] = evaluateShareDefaultScope(effectiveOwnerDefaults, input.viewerHitsFromOwner, scope);
+    out[scope] = evaluateShareDefaultScope(effectiveOwnerDefaults, input.viewerHitsFromOwner, scope, input.ownerIsExtended);
   }
 
   return out;
@@ -215,9 +225,8 @@ function buildState(input: {
 
   return {
     blockedPersonIds: new Set(input.blockedPersonIds),
-    people: input.people,
     graph,
-    viewerHits: computeRelativeHitsForViewer(input.viewerPersonId, graph),
+    viewerHits: computeTreeHitsForViewer(input.viewerPersonId, graph),
     subscriptionDefaults: input.subscriptionDefaults,
     subscriptionPersonExceptions: input.subscriptionPersonExceptions,
     ownerDefaultsByOwner,
@@ -243,11 +252,15 @@ function computeTargetAccess(input: {
 }): ComputedTargetAccess {
   const viewerId = normalize(input.viewerPersonId);
   const targetId = normalize(input.targetPersonId);
-  const targetPerson = input.state.people.find((person) => normalize(person.personId) === targetId);
-  const targetHits = computeRelativeHitsForViewer(targetId, input.state.graph);
-
-  const viewerToTargetRelationships = serializeRelationshipHitMap(input.state.viewerHits.get(targetId));
-  const targetToViewerRelationships = serializeRelationshipHitMap(targetHits.get(viewerId));
+  const targetPerson = input.state.graph.peopleById.get(targetId);
+  const forward = input.state.viewerHits.get(targetId);
+  const reverse = computeRelativeHitsForViewer(targetId, input.state.graph).get(viewerId);
+  // The component is undirected. No second traversal is needed for the reverse fallback.
+  const ownerHits: HitMap | undefined = reverse ?? (forward
+    ? new Map([["extended_family", new Set<LineageSide>(["not_applicable"])]])
+    : undefined);
+  const viewerToTargetRelationships = serializeRelationshipHitMap(forward);
+  const targetToViewerRelationships = serializeRelationshipHitMap(ownerHits);
   const visibleByNameAndRelationship = targetId === viewerId || viewerToTargetRelationships.length > 0;
 
   let subscription = evaluateSubscriptionDefault(input.state.subscriptionDefaults, input.state.viewerHits.get(targetId));
@@ -270,10 +283,16 @@ function computeTargetAccess(input: {
           ownerPersonId: targetId,
           ownerDefaults: input.state.ownerDefaultsByOwner.get(targetId) ?? [],
           ownerPersonExceptions: input.state.ownerExceptionsByOwner.get(targetId) ?? [],
-          viewerHitsFromOwner: targetHits.get(viewerId),
+          viewerHitsFromOwner: ownerHits,
+          ownerIsExtended: Boolean(forward?.has("extended_family")),
         });
 
-  if (targetId !== viewerId && input.state.blockedPersonIds.has(targetId)) {
+  if (!visibleByNameAndRelationship) {
+    for (const scope of ["vitals", "stories", "media", "conversations"] as const) {
+      sharingScopes[scope] = { allowed: false, source: "not_visible_in_tree" };
+    }
+    subscription = { allowed: false, source: "not_visible_in_tree" };
+  } else if (targetId !== viewerId && input.state.blockedPersonIds.has(targetId)) {
     for (const scope of ["vitals", "stories", "media", "conversations"] as const) {
       sharingScopes[scope] = { allowed: false, source: "person_block" };
     }
@@ -335,7 +354,7 @@ function computeTargetAccess(input: {
 export async function buildAccessCatalog(viewerPersonId: string): Promise<AccessCatalogPayload> {
   const [people, relationships] = await Promise.all([listPeopleLite(), listRelationshipsLite()]);
   const graph = buildFamilyGraph(people, relationships);
-  const viewerHits = computeRelativeHitsForViewer(viewerPersonId, graph);
+  const viewerHits = computeTreeHitsForViewer(viewerPersonId, graph);
   const viewerId = normalize(viewerPersonId);
   const viewer = people.find((person) => normalize(person.personId) === viewerId);
 
@@ -418,6 +437,33 @@ export async function buildAccessPreview(viewerPersonId: string, targetPersonId:
     mapVersion: `fm-live-${randomUUID()}`,
   });
   return computed.preview;
+}
+
+// The editor needs the signed-in person's outbound defaults, which can differ
+// from what the selected relative shares with them.
+export async function personSettingsAccess(viewerPersonId: string, targetPersonId: string) {
+  const state = await loadComputationState(viewerPersonId);
+  const hits = state.viewerHits.get(targetPersonId);
+  if (!hits) return null;
+  const mapVersion = `fm-live-${randomUUID()}`;
+  const { preview, visibilityRow, subscriptionRow } = computeTargetAccess({
+    viewerPersonId, targetPersonId, state, computedAt: nowIso(), mapVersion,
+  });
+  const outbound = evaluateSharingScopes({
+    viewerPersonId: targetPersonId, ownerPersonId: viewerPersonId,
+    ownerDefaults: state.ownerDefaultsByOwner.get(viewerPersonId) ?? [],
+    ownerPersonExceptions: [], viewerHitsFromOwner: hits,
+    ownerIsExtended: preview.targetToViewerRelationships.some(hit => hit.category === "extended_family"),
+  });
+  const mapId = `${mapVersion}:${targetPersonId}`;
+  return {
+    visibilityRow: { ...visibilityRow, mapId },
+    subscriptionRow: { ...subscriptionRow, mapId },
+    sharingDefaults: {
+      shareVitals: outbound.vitals.allowed, shareStories: outbound.stories.allowed,
+      shareMedia: outbound.media.allowed, shareConversations: outbound.conversations.allowed,
+    },
+  };
 }
 
 export async function computeDerivedMapsForViewer(viewerPersonId: string): Promise<ComputedViewerMaps> {

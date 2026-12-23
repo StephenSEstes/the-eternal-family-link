@@ -233,7 +233,7 @@ export function buildFamilyGraph(people: PersonLite[], relationships: Relationsh
   for (const relationship of relationships) {
     const fromPersonId = normalize(relationship.fromPersonId);
     const toPersonId = normalize(relationship.toPersonId);
-    if (!fromPersonId || !toPersonId) continue;
+    if (fromPersonId === toPersonId || !peopleById.has(fromPersonId) || !peopleById.has(toPersonId)) continue;
     if (isParentEdge(relationship)) {
       addSetValue(parentsByChild, toPersonId, fromPersonId);
       addSetValue(childrenByParent, fromPersonId, toPersonId);
@@ -444,6 +444,23 @@ export function computeRelativeHitsForViewer(viewerPersonId: string, graph: Fami
   return hits;
 }
 
+// Only the tree and personal preferences traverse beyond the named categories.
+// Group creation and invitations still use computeRelativeHitsForViewer.
+export function computeTreeHitsForViewer(viewerPersonId: string, graph: FamilyGraph) {
+  const viewer = normalize(viewerPersonId);
+  const hits = computeRelativeHitsForViewer(viewer, graph);
+  if (!graph.peopleById.has(viewer)) return hits;
+  const connected = new Set([viewer]);
+  // Set iteration includes newly added neighbors and visits each person once.
+  for (const id of connected) {
+    if (!hits.has(id)) addHit(hits, id, "extended_family", "not_applicable");
+    for (const edges of [graph.parentsByChild, graph.childrenByParent, graph.spousesByPerson]) {
+      for (const neighbor of edges.get(id) ?? []) connected.add(neighbor);
+    }
+  }
+  return hits;
+}
+
 function emptyBuckets(): Record<RelationshipCategory, FamilyBucketPerson[]> {
   return {
     self: [],
@@ -462,6 +479,7 @@ function emptyBuckets(): Record<RelationshipCategory, FamilyBucketPerson[]> {
     nieces_nephews_in_law: [],
     cousins: [],
     cousins_children: [],
+    extended_family: [],
   };
 }
 
@@ -868,13 +886,13 @@ export async function buildTreeLabSnapshot(viewerPersonId: string): Promise<Tree
     getCurrentViewerAccess(viewerPersonId),
   ]);
   const fullGraph = buildFamilyGraph(allPeople, allRelationships);
-  const supportedIds = new Set([normalize(viewerPersonId), ...computeRelativeHitsForViewer(viewerPersonId, fullGraph).keys()]);
+  const hits = computeTreeHitsForViewer(viewerPersonId, fullGraph);
+  const supportedIds = new Set(hits.keys());
   const canVitals = new Set(visibilityRows.filter((row) => row.canVitals).map((row) => row.targetPersonId));
   canVitals.add(normalize(viewerPersonId));
   const people = allPeople.filter((person) => supportedIds.has(person.personId)).map((person) => ({
     ...person,
     birthDate: canVitals.has(person.personId) ? person.birthDate : "",
-    gender: canVitals.has(person.personId) ? person.gender : "",
   }));
   const relationships = allRelationships.filter((row) => supportedIds.has(row.fromPersonId) && supportedIds.has(row.toPersonId));
   const households = allHouseholds.filter((row) =>
@@ -882,7 +900,6 @@ export async function buildTreeLabSnapshot(viewerPersonId: string): Promise<Tree
     && (!row.husbandPersonId || supportedIds.has(row.husbandPersonId))
     && (!row.wifePersonId || supportedIds.has(row.wifePersonId)));
   const graph = buildFamilyGraph(people, relationships);
-  const hits = computeRelativeHitsForViewer(viewerPersonId, fullGraph);
   const buckets = emptyBuckets();
   const viewer =
     graph.peopleById.get(normalize(viewerPersonId)) ??

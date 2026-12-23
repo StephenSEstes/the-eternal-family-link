@@ -1530,21 +1530,21 @@ textarea {
   border-radius: 999px;
   background: #fff;
   padding: 7px 10px;
+  min-height: 40px;
   cursor: pointer;
   color: var(--text);
   font-size: 13px;
   font-weight: 700;
 }
 
-.tree-focus-action-chip:disabled {
-  opacity: 0.45;
-  cursor: default;
+.tree-focus-action-chip:hover {
+  border-color: var(--accent-strong);
 }
 
 .tree-focus-action-chip.is-active {
   color: #fff;
   border-color: transparent;
-  background: color-mix(in oklab, var(--accent) 82%, #fff 18%);
+  background: var(--accent-strong);
 }
 
 .family-tree-shell {

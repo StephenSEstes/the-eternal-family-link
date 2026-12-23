@@ -4,6 +4,13 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Famailink connected tree, navigation and personal details (2026-12-22)
+  Priority: High
+  - Steve approved connected family navigation, visible name, gender and relationships, and sharing personal details by default. Prototype review deferred. No deployment or data changes in this phase.
+  - Reproduce from Steve's tree. Category filtering shows only 85 of 139 connected people, drops both parents for one relative and hides children for 36 parents. Missing reverse categories suppress 42 sets of Vitals. The male fallback misrepresents 19 people.
+  - Derive connected relatives from recorded parent and spouse edges. Use the full component for the tree, access maps, per-person controls and privacy choices. Preserve existing group and invite eligibility. Default missing reverse categories to shared Vitals within this component only. Enforce person exceptions, saved rules, blocks and existing media, story and conversation boundaries. Keep gender in tree identity when Vitals are restricted.
+  - Align the map and focus chips with direct relationships, including one-parent households. Show selected parents and correct avatars. Use a neutral fallback for missing gender. Document decisions and prototype drift.
+  - Test disconnected trees, distant relatives, parent focus, avatars, sharing restrictions and unrelated access. Repeat the read-only Oracle comparison, run tests, lint, types and production build. After release approval verify the deployed tree, navigation and privacy with signed-in accounts. Confirm before closing.
 - [ ] Famailink Home and sign-in landing page (2026-12-20)
   Priority: High
   - Steve approved the Home prototype and requested implementation. Current sign-in and root redirect to Tree. There is no Home reader or group calendar table. Keep live data and deployment unchanged until the release choice.

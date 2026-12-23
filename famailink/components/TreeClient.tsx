@@ -31,6 +31,7 @@ const RELATION_PRIORITY: RelationshipCategory[] = [
   "nieces_nephews_in_law",
   "cousins",
   "cousins_children",
+  "extended_family",
 ];
 
 type SessionInfo = {
@@ -156,7 +157,14 @@ type HouseholdUnit = {
   isSynthetic: boolean;
 };
 
-type FocusGroup = "household" | "parents" | "spouses" | "siblings" | "children";
+const FOCUS_GROUPS = [
+  { key: "household", label: "Household" },
+  { key: "parents", label: "Parents" },
+  { key: "spouses", label: "Spouse" },
+  { key: "siblings", label: "Siblings" },
+  { key: "children", label: "Children" },
+] as const;
+type FocusGroup = typeof FOCUS_GROUPS[number]["key"];
 
 type TreeGraphModel = {
   peopleById: Map<string, TreePerson>;
@@ -186,6 +194,7 @@ type ModalSettings = {
   receiveUpdates: boolean;
   sharingUseDefault: boolean;
   sharingScopes: SharingScopeSettings;
+  sharingDefaults: SharingScopeSettings;
 };
 
 type TargetSubscriptionExceptionPayload = {
@@ -197,6 +206,7 @@ type TargetShareExceptionPayload = TargetSubscriptionExceptionPayload & SharingS
 
 type TargetPersonSettingsState = {
   targetPersonId: string;
+  sharingDefaults: SharingScopeSettings;
   subscriptionException: SubscriptionPersonException | null;
   shareException: SharePersonException | null;
   subscriptionRow: ProfileSubscriptionMapRow | null;
@@ -254,11 +264,11 @@ function readSideLabel(side: LineageSide) {
 
 function shareSummary(row: ProfileVisibilityMapRow | undefined) {
   if (!row) return { label: "Content Pending", badgeClass: "pending" };
-  if (row.placeholderOnly) return { label: "Name Only", badgeClass: "placeholder" };
+  if (row.placeholderOnly) return { label: "Tree only", badgeClass: "placeholder" };
   if (row.canVitals || row.canStories || row.canMedia || row.canConversations) {
     return { label: "Content Available", badgeClass: "shared" };
   }
-  return { label: "Name Only", badgeClass: "closed" };
+  return { label: "Tree only", badgeClass: "closed" };
 }
 
 function subscriptionSummary(row: ProfileSubscriptionMapRow | undefined) {
@@ -283,19 +293,10 @@ function availableContentResult(row: ProfileVisibilityMapRow | undefined) {
   if (!row) return "Content availability pending";
   const scopes = scopeList(row);
   if (scopes) return `Available here: ${scopes}`;
-  return "Name and relationship only";
+  return "Name, gender and relationships only";
 }
 
-function sharingScopesFromException(row: SharePersonException | undefined): SharingScopeSettings {
-  if (!row) {
-    return {
-      shareVitals: true,
-      shareStories: true,
-      shareMedia: true,
-      shareConversations: true,
-    };
-  }
-
+function sharingScopesFromException(row: SharePersonException, defaults: SharingScopeSettings): SharingScopeSettings {
   const hasScopedValues =
     row.shareVitals !== null ||
     row.shareStories !== null ||
@@ -313,10 +314,10 @@ function sharingScopesFromException(row: SharePersonException | undefined): Shar
   }
 
   return {
-    shareVitals: row.shareVitals === true,
-    shareStories: row.shareStories === true,
-    shareMedia: row.shareMedia === true,
-    shareConversations: row.shareConversations === true,
+    shareVitals: row.shareVitals ?? defaults.shareVitals,
+    shareStories: row.shareStories ?? defaults.shareStories,
+    shareMedia: row.shareMedia ?? defaults.shareMedia,
+    shareConversations: row.shareConversations ?? defaults.shareConversations,
   };
 }
 
@@ -328,9 +329,9 @@ function subscriptionPayloadFromException(row: SubscriptionPersonException | nul
   };
 }
 
-function sharePayloadFromException(row: SharePersonException | null): TargetShareExceptionPayload | null {
+function sharePayloadFromException(row: SharePersonException | null, defaults: SharingScopeSettings): TargetShareExceptionPayload | null {
   if (!row) return null;
-  const scopes = sharingScopesFromException(row);
+  const scopes = sharingScopesFromException(row, defaults);
   return {
     targetPersonId: row.targetPersonId,
     effect: row.effect,
@@ -472,7 +473,10 @@ function compareHouseholdUnits(left: HouseholdUnit, right: HouseholdUnit, people
 }
 
 function avatarUrlForPerson(person: { gender?: string }) {
-  return normalizeLower(person.gender) === "female" ? "/placeholders/avatar-female.png" : "/placeholders/avatar-male.png";
+  const gender = normalizeLower(person.gender);
+  if (gender === "female") return "/placeholders/avatar-female.png";
+  if (gender === "male") return "/placeholders/avatar-male.png";
+  return "/placeholders/avatar-neutral.svg";
 }
 
 function sortedVisiblePersonIds(values: Iterable<string>, peopleById: Map<string, TreePerson>) {
@@ -502,21 +506,15 @@ function findPrimaryOwnHouseholdUnit(graph: TreeGraphModel, personId: string, ex
 }
 
 function findParentHouseholdUnit(graph: TreeGraphModel, personId: string) {
-  const parentIds = Array.from(graph.parentsByChild.get(personId) ?? []);
-  return (
-    graph.units
-      .filter((unit) => unit.childIds.includes(personId))
-      .sort((left, right) => {
-        const leftOverlap = left.parentIds.filter((parentId) => parentIds.includes(parentId)).length;
-        const rightOverlap = right.parentIds.filter((parentId) => parentIds.includes(parentId)).length;
-        if (leftOverlap !== rightOverlap) return rightOverlap - leftOverlap;
-        return compareHouseholdUnits(left, right, graph.peopleById);
-      })[0] ?? null
-  );
+  const parents = graph.parentsByChild.get(personId);
+  if (!parents?.size) return null;
+  return graph.units.find(unit =>
+    unit.parentIds.length === parents.size && unit.parentIds.every(id => parents.has(id))
+  ) ?? null;
 }
 
-function parentIdsForPerson(graph: TreeGraphModel, personId: string, parentUnit: HouseholdUnit | null) {
-  return sortedVisiblePersonIds(parentUnit?.parentIds ?? graph.parentsByChild.get(personId) ?? [], graph.peopleById);
+function parentIdsForPerson(graph: TreeGraphModel, personId: string) {
+  return sortedVisiblePersonIds(graph.parentsByChild.get(personId) ?? [], graph.peopleById);
 }
 
 function siblingIdsForPerson(graph: TreeGraphModel, personId: string) {
@@ -529,16 +527,12 @@ function siblingIdsForPerson(graph: TreeGraphModel, personId: string) {
   return sortedVisiblePersonIds(ids, graph.peopleById);
 }
 
-function childIdsForPerson(graph: TreeGraphModel, personId: string, householdUnit: HouseholdUnit | null) {
-  const ids = new Set<string>();
-  for (const childId of householdUnit?.childIds ?? []) ids.add(childId);
-  for (const childId of graph.childrenByParent.get(personId) ?? []) ids.add(childId);
-  return sortedVisiblePersonIds(ids, graph.peopleById);
+function childIdsForPerson(graph: TreeGraphModel, personId: string) {
+  return sortedVisiblePersonIds(graph.childrenByParent.get(personId) ?? [], graph.peopleById);
 }
 
-function childIdsForParents(graph: TreeGraphModel, parentIds: string[], parentUnit: HouseholdUnit | null) {
+function childIdsForParents(graph: TreeGraphModel, parentIds: string[]) {
   const ids = new Set<string>();
-  for (const childId of parentUnit?.childIds ?? []) ids.add(childId);
   for (const parentId of parentIds) {
     for (const childId of graph.childrenByParent.get(parentId) ?? []) ids.add(childId);
   }
@@ -1101,6 +1095,10 @@ function RelativeModal({
                       <p className="stat-value recompute-value">{relationshipLabel}</p>
                     </article>
                     <article className="stat-card">
+                      <p className="stat-label">Gender</p>
+                      <p className="stat-value recompute-value">{displayGender(selected.person.gender ?? "")}</p>
+                    </article>
+                    <article className="stat-card">
                       <p className="stat-label">Updates</p>
                       <p className="stat-value recompute-value">{subscription.label}</p>
                     </article>
@@ -1186,7 +1184,7 @@ function RelativeModal({
                             <span className="preference-title">You Share With This Person</span>
                             <span className="preference-detail">
                               {settings.sharingUseDefault
-                                ? "Following your default sharing"
+                                ? "Your rules apply. Name, gender and relationships stay visible in the tree."
                                 : "Custom sharing to this person"}
                             </span>
                           </div>
@@ -1341,7 +1339,7 @@ function buildFocusedTreeLayout(graph: TreeGraphModel, focusedPersonId: string, 
   const households: FocusedTreeHousehold[] = [];
   const lines: FocusedTreeLine[] = [];
   const focusedParentUnit = findParentHouseholdUnit(graph, focusedPersonId);
-  const focusedParentIds = parentIdsForPerson(graph, focusedPersonId, focusedParentUnit);
+  const focusedParentIds = parentIdsForPerson(graph, focusedPersonId);
   const ownHouseholdUnit = findPrimaryOwnHouseholdUnit(graph, focusedPersonId);
   const hasSpouse = (graph.spousesByPerson.get(focusedPersonId)?.size ?? 0) > 0;
   const shouldCenterParents = focusGroup === "parents" && focusedParentIds.length > 0;
@@ -1358,10 +1356,10 @@ function buildFocusedTreeLayout(graph: TreeGraphModel, focusedPersonId: string, 
           ? siblingIdsForPerson(graph, focusedPersonId)
           : [focusedPersonId];
   const childIds = shouldCenterParents
-    ? childIdsForParents(graph, focusedParentIds, focusedParentUnit)
+    ? childIdsForParents(graph, focusedParentIds)
     : shouldShowSiblingGeneration
       ? []
-      : childIdsForPerson(graph, focusedPersonId, ownHouseholdUnit);
+      : childIdsForPerson(graph, focusedPersonId);
   const excludedHouseholdIds = new Set<string>(centerUnit ? [centerUnit.householdId] : []);
   const centerHouseholdKey = centerUnit?.householdId ?? (shouldCenterParents ? `parents-focus:${focusedPersonId}` : "");
   const hasParentRow = parentIds.length > 0;
@@ -1496,6 +1494,7 @@ function buildFocusedTreeLayout(graph: TreeGraphModel, focusedPersonId: string, 
       const target = nodes.get(targetId);
       if (!target) return;
       parentIds.forEach((parentId) => {
+        if (!graph.parentsByChild.get(targetId)?.has(parentId)) return;
         const parent = nodes.get(parentId);
         if (!parent) return;
         lines.push({
@@ -1510,11 +1509,12 @@ function buildFocusedTreeLayout(graph: TreeGraphModel, focusedPersonId: string, 
   }
 
   if (childUnits.length > 0) {
-    const sourceIds = centerUnit ? centerUnit.parentIds : [focusedPersonId];
+    const sourceIds = shouldCenterParents ? focusedParentIds : centerUnit?.parentIds ?? [focusedPersonId];
     childUnits.forEach((childUnit) => {
       const childNode = nodes.get(childUnit.childId);
       if (!childNode) return;
       sourceIds.forEach((sourceId) => {
+        if (!graph.parentsByChild.get(childUnit.childId)?.has(sourceId)) return;
         const parentNode = nodes.get(sourceId);
         if (!parentNode) return;
         lines.push({
@@ -1931,7 +1931,7 @@ export function TreeClient({
         children: [] as TreePerson[],
       };
     }
-    const parents = Array.from(graph.parentsByChild.get(focusedPerson.personId) ?? [])
+    const parents = parentIdsForPerson(graph, focusedPerson.personId)
       .map((personId) => graph.peopleById.get(personId))
       .filter((person): person is TreePerson => Boolean(person))
       .sort(compareTreePeopleByBirth);
@@ -1949,7 +1949,7 @@ export function TreeClient({
       .map((personId) => graph.peopleById.get(personId))
       .filter((person): person is TreePerson => Boolean(person))
       .sort(compareTreePeopleByBirth);
-    const children = Array.from(graph.childrenByParent.get(focusedPerson.personId) ?? [])
+    const children = childIdsForPerson(graph, focusedPerson.personId)
       .map((personId) => graph.peopleById.get(personId))
       .filter((person): person is TreePerson => Boolean(person))
       .sort(compareTreePeopleByBirth);
@@ -1960,7 +1960,7 @@ export function TreeClient({
           .sort(compareTreePeopleByBirth)
       : [focusedPerson];
     return { household, parents, spouses, siblings, children };
-  }, [activeHousehold, focusedPerson, graph.childrenByParent, graph.parentsByChild, graph.peopleById, graph.spousesByPerson]);
+  }, [activeHousehold, focusedPerson, graph]);
 
   const searchResults = useMemo(() => {
     const query = treeSearch.trim().toLowerCase();
@@ -2006,6 +2006,7 @@ export function TreeClient({
         subscriptionUseDefault: true,
         receiveUpdates: true,
         sharingUseDefault: true,
+        sharingDefaults: { shareVitals: true, shareStories: true, shareMedia: true, shareConversations: true },
         sharingScopes: {
           shareVitals: true,
           shareStories: true,
@@ -2045,7 +2046,8 @@ export function TreeClient({
         subscriptionUseDefault: !subscriptionException,
         receiveUpdates: subscriptionException ? subscriptionException.effect === "allow" : (subscriptionRow?.isSubscribed ?? true),
         sharingUseDefault: !shareException,
-        sharingScopes: sharingScopesFromException(shareException ?? undefined),
+        sharingDefaults: state.sharingDefaults,
+        sharingScopes: shareException ? sharingScopesFromException(shareException, state.sharingDefaults) : state.sharingDefaults,
       });
     } catch (error) {
       setModalError(error instanceof Error ? error.message : "Failed to load settings.");
@@ -2085,7 +2087,7 @@ export function TreeClient({
           shareConversations: settings.sharingScopes.shareConversations,
         };
     const originalSubscriptionException = subscriptionPayloadFromException(settings.subscriptionException);
-    const originalShareException = sharePayloadFromException(settings.shareException);
+    const originalShareException = sharePayloadFromException(settings.shareException, settings.sharingDefaults);
     const savePayload: {
       targetPersonId: string;
       subscriptionException?: TargetSubscriptionExceptionPayload | null;
@@ -2222,47 +2224,26 @@ export function TreeClient({
                 </div>
               </div>
               <div className="family-focus-actions" aria-label="Focus navigation">
-                <button
-                  type="button"
-                  className={`tree-focus-action-chip${focusGroup === "household" ? " is-active" : ""}`}
-                  onClick={() => setFocusGroup("household")}
-                >
-                  Household
-                </button>
-                <button
-                  type="button"
-                  className={`tree-focus-action-chip${focusGroup === "parents" ? " is-active" : ""}`}
-                  disabled={focusNavigation.parents.length === 0}
-                  onClick={() => setFocusGroup("parents")}
-                >
-                  Parents {focusNavigation.parents.length || ""}
-                </button>
-                <button
-                  type="button"
-                  className={`tree-focus-action-chip${focusGroup === "spouses" ? " is-active" : ""}`}
-                  disabled={focusNavigation.spouses.length === 0}
-                  onClick={() => setFocusGroup("spouses")}
-                >
-                  Spouse {focusNavigation.spouses.length || ""}
-                </button>
-                <button
-                  type="button"
-                  className={`tree-focus-action-chip${focusGroup === "siblings" ? " is-active" : ""}`}
-                  disabled={focusNavigation.siblings.length === 0}
-                  onClick={() => setFocusGroup("siblings")}
-                >
-                  Siblings {focusNavigation.siblings.length || ""}
-                </button>
-                <button
-                  type="button"
-                  className={`tree-focus-action-chip${focusGroup === "children" ? " is-active" : ""}`}
-                  disabled={focusNavigation.children.length === 0}
-                  onClick={() => setFocusGroup("children")}
-                >
-                  Children {focusNavigation.children.length || ""}
-                </button>
+                {FOCUS_GROUPS.map(({ key, label }) => {
+                  const count = focusNavigation[key].length;
+                  if (!count) return null;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={focusGroup === key}
+                      className={`tree-focus-action-chip${focusGroup === key ? " is-active" : ""}`}
+                      onClick={() => {
+                        setFocusGroup(key);
+                        setFitNonce(n => n + 1);
+                      }}
+                    >
+                      {label}{key !== "household" && ` ${count}`}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="family-focus-chip-list">
+              <div className="family-focus-chip-list" aria-live="polite">
                 {focusPeople.length > 0 ? (
                   focusPeople.map((person) => (
                     <button

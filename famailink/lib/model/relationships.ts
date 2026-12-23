@@ -15,6 +15,7 @@ export const RELATIONSHIP_CATEGORIES = [
   "nieces_nephews_in_law",
   "cousins",
   "cousins_children",
+  "extended_family",
 ] as const;
 
 export type RelationshipCategory = (typeof RELATIONSHIP_CATEGORIES)[number];
@@ -36,6 +37,7 @@ export const RELATIONSHIP_LABELS: Record<RelationshipCategory, string> = {
   nieces_nephews_in_law: "Nieces / Nephews-In-Law",
   cousins: "Cousins",
   cousins_children: "Cousins' Children",
+  extended_family: "Extended family",
 };
 
 export const LINEAGE_SIDES = ["not_applicable", "both", "maternal", "paternal"] as const;
