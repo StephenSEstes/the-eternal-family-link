@@ -13,11 +13,13 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
-## 2026-12-22 (Famailink birthday details, pending release)
+## 2026-12-22 (Famailink birthday details, live)
 
 - **Code change.** Selecting a birthday on Home showed a date, summary and profile link. The calendar response had no portrait or named relationship path. Home now derives a shortest path through visible relatives and batches eligible image metadata for upcoming birthdays. The dialog loads the protected image on selection and keeps the path and profile link available if the photo fails.
 - **Privacy.** Keep subscription, Vitals, block and media checks separate. Exclude conversation media and label a linked fallback as a family photo. No migration or data edits. See [design choices](../designchoices.md).
-- **Verification.** All 152 tests passed. A read-only Oracle check matched all 19,184 directed paths to recorded edges. Before viewer permissions, the query found 20 designated headshots and 22 other linked family images. After deployment, check the dialog on desktop and mobile with a headshot, a family photo, unavailable media and multiple generations. Verify anniversaries still open both profile links. Roll back by restoring the prior build.
+- **Verification.** All 152 tests, lint, types and production build passed. A read-only Oracle check matched all 19,184 directed paths to recorded edges. Before viewer permissions, the query found 20 designated headshots and 22 other linked family images.
+- **Released.** Promoted `48b6815` to [Famailink](https://famailink-mvp.vercel.app/) on Vercel (`dpl_FhVJK4F9pyizpu9PTFiD7Z1aXjNA`). Restore `dpl_Db2Mmq2XQDoEsqoNXzQfVf1YdcqV` to roll back.
+- **Deployed checks.** Staged and live tests used isolated accounts, real calendar and permission checks and simulated image responses at 390 and 1220 pixels. Verified portrait selection, family photo, withheld and failed images, family path and both anniversary links. Removed the test records and verified 143 people, 340 relationships and five grants. Signed-in production Home showed paths on all three upcoming birthdays, one real protected headshot and two initials. Physical phone testing remains separate. The log scan found a Node DEP0169 deprecation warning on the successful image request.
 
 ## 2026-12-22 (Famailink family tree and personal details, live)
 
