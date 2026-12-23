@@ -1,5 +1,6 @@
 import { findUploadPostId, lockUploadPublication } from "@/lib/conversations/upload-publication";
 import { albumOf } from "@/lib/media/album";
+import { PILOT_ID } from "@/lib/whatsapp/transcript";
 import "server-only";
 
 import { listRelatedFamilyPeople } from "@/lib/family/store";
@@ -1741,6 +1742,8 @@ export async function listConversationPosts(input: {
   circleId: string;
   conversationId: string;
   personId: string;
+  beforeImport?: string;
+  onlyPost?: string;
 }): Promise<ConversationPost[]> {
   const viewerPersonId = normalize(input.personId);
   return withConnection(async (rawConnection) => {
@@ -1753,6 +1756,21 @@ export async function listConversationPosts(input: {
     });
     if (!conversation) return [];
     const directObjectUrlFactory = await getOciDirectObjectUrlFactory().catch(() => null);
+    // Bound historical rows before reading CLOBs or expanding tag/comment binds.
+    // Live messages retain normal album and unread behavior.
+    const filterBinds: Record<string,string> = {};
+    let filter = "";
+    if (input.onlyPost) {
+      filter = "AND p.post_id = :onlyPost";
+      filterBinds.onlyPost = input.onlyPost;
+    } else if (conversation.conversationId === PILOT_ID) {
+      if (input.beforeImport) filterBinds.beforeImport = input.beforeImport;
+      filter = `AND (${input.beforeImport ? "" : "p.post_id NOT LIKE 'wa-%' OR "}p.post_id IN (
+        SELECT h.post_id FROM share_posts h WHERE h.conversation_id=:conversationId AND h.thread_id=:circleId
+          AND h.post_id LIKE 'wa-%' AND LOWER(TRIM(NVL(h.post_status,'active'))) <> 'deleted'
+          ${input.beforeImport ? "AND h.post_id < :beforeImport" : ""}
+        ORDER BY h.post_id DESC FETCH FIRST 101 ROWS ONLY))`;
+    }
     const result = await connection.execute(
       `SELECT
          p.post_id,
@@ -1783,8 +1801,9 @@ export async function listConversationPosts(input: {
        WHERE TRIM(p.thread_id) = :circleId
          AND TRIM(p.conversation_id) = :conversationId
          AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
+         ${filter}
        ORDER BY p.created_at, p.post_id`,
-      { circleId: conversation.circleId, conversationId: conversation.conversationId },
+      { circleId: conversation.circleId, conversationId: conversation.conversationId, ...filterBinds },
       OUT_FORMAT,
     );
     const posts = (result.rows ?? []).map((row) => mapPost(row, directObjectUrlFactory));
@@ -2261,6 +2280,7 @@ export async function createConversationComment(input: {
       circleId: conversation.circleId,
       conversationId: conversation.conversationId,
       personId: input.actor.personId,
+      onlyPost: normalize(input.postId),
     });
     const created = posts.flatMap((post) => post.comments).find((comment) => comment.commentId === commentId);
     if (!created) throw new Error("created_comment_not_found");

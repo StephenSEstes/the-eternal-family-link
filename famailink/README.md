@@ -2,6 +2,23 @@
 
 This is the clean Famailink MVP app track.
 
+## WhatsApp import pilot
+
+One Famailink administrator can publish **one conversation across the entire pilot database**. Archiving it does not reopen the slot. This is a snapshot. There is no ongoing sync, reply reconstruction or reaction history.
+
+1. Export a single WhatsApp group chat on the phone. Choose to include media if needed. Keep the original export private.
+2. Tap your initials in the upper right and choose **Privacy & Notifications → Import from WhatsApp**. Choose an existing active Share group you belong to. Check every recipient. Normal group membership rules continue to apply after publication.
+3. Select one unencrypted ZIP or the UTF-8 transcript and its loose attachments together. Preview runs on this device. Check date order, the phone's time zone at export, the date range, missing files and original labels. Names and phone numbers may be visible even when matched. Matching a sender to a current member never creates an account or grants access.
+4. Confirm permission to share the history with everyone listed, then import. Keep the page open. Retry in the same tab to reuse completed uploads. If the response is lost, revisit the import page to check for a completed conversation. Historical posts arrive marked as read without alerts. Members can respond normally.
+
+The parser recognizes common Android and iPhone numeric dates and English attachment markers. It skips recognized senderless notices. Review the preview for language differences and omissions. Only supported files referenced in messages are uploaded. Missing files remain indicated in the conversation.
+
+Pilot limits are 10,000 messages, 3 MiB of transcript, 32,000 UTF-8 bytes per message body and filename combined, and 4,000,000 bytes for each JSON request including sender and file mappings. Select up to 5,000 files and 1 GiB unpacked, with up to 500 linked attachments. The ZIP itself must fit in 1 GiB. Normal upload limits apply, up to 100 MiB per video and 40 MiB per other file.
+
+**Release checks.** Use an isolated test database and storage for a complete trial. Never use the production slot for a smoke test. Confirm ordinary users cannot import, changed membership stops publication, members can open protected media, outsiders cannot, older pages load in order, and a repeated submission adds nothing. Check live replies and absence of historical alerts. Production checks can stop at preview.
+
+**Operations.** No schema migration is required. The conversation primary key `conv-whatsapp-pilot-v1` prevents concurrent or repeated publication. Reverting the build does not erase published history. If a transfer is abandoned, completed private media can remain unposted. The staging lifecycle does not remove finalized objects. Check media references before considering cleanup.
+
 ## Scope in this first slice
 
 - local username/password login

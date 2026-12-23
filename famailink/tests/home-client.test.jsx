@@ -3,11 +3,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import HomePage from "@/app/page";
+import ComingPage from "@/app/coming/page";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
 
 vi.mock("@/lib/auth/session",()=>({ getSessionFromCookieStore: vi.fn() }));
 vi.mock("next/navigation",()=>({ redirect: url => { throw Error(url); } }));
-vi.mock("next/link",()=>({ default: ({children,href})=><a href={href}>{children}</a>,useLinkStatus:()=>({pending:false}) }));
+vi.mock("next/link",()=>({ default: ({children,href,className,"aria-current":current})=><a href={href} className={className} aria-current={current}>{children}</a>,useLinkStatus:()=>({pending:false}) }));
 vi.mock("next/image",()=>({ default:({src,alt,onError,onLoad})=><img src={src} alt={alt} onError={onError} onLoad={onLoad}/> }));
 let host, root, data, writes;
 const click = async el=>{ await act(async()=>{el.click();}); };
@@ -44,11 +45,40 @@ it("guards the default screen and loads Home for a signed-in member with a profi
   expect(fetch).not.toHaveBeenCalled();
   await render();
   expect(host.textContent).toContain("Hello, Alex!");
+  expect(button("Install Famailink")).toBeTruthy();
   expect(host.querySelector('nav a[href="/"]').textContent).toContain("Home");
   await click(host.querySelector(".h-entry"));
   expect(host.querySelector("dialog a").getAttribute("href")).toBe("/tree?personId=a");
   expect(host.querySelector("dialog").textContent).toContain("No photo available");
   expect(host.querySelector("dialog img")).toBeNull();
+});
+it("puts Share second and Coming last while keeping privacy in the initials menu",async()=>{
+  await render();
+  expect([...host.querySelectorAll("nav a")].map(link=>[link.textContent,link.getAttribute("href")])).toEqual([
+    ["Home","/"],["Share","/conversations"],["Family Tree","/tree"],["Coming","/coming"]
+  ]);
+  expect(host.querySelector('a[href="/administration"]')).toBeNull();
+  const account=host.querySelector(".account-trigger");
+  expect(account.textContent).toBe("A");
+  await click(account);
+  expect(account.getAttribute("aria-expanded")).toBe("true");
+  const menu=host.querySelector(".account-popout");
+  expect(menu.querySelector('a[href="/administration"]').textContent).toBe("Privacy & Notifications");
+  expect(menu.querySelector('form[action="/api/auth/logout"]')).toBeTruthy();
+  await click(menu.querySelector('[aria-label="Close account menu"]'));
+  expect(account.getAttribute("aria-expanded")).toBe("false");
+  expect(host.querySelector(".account-popout")).toBeNull();
+});
+it("requires sign-in for Coming and shows only the four ideas without loading family data",async()=>{
+  getSessionFromCookieStore.mockResolvedValueOnce(null);
+  await expect(ComingPage()).rejects.toThrow("/login");
+  const view=await ComingPage();
+  await act(async()=>root.render(view));
+  expect(host.querySelector('nav a.is-active[aria-current="page"]').getAttribute("href")).toBe("/coming");
+  expect([...host.querySelectorAll("section li")].map(item=>item.textContent)).toEqual([
+    "Sharing and using family recipes","Family games","A shared family calendar","Phone controls and help"
+  ]);
+  expect(fetch).not.toHaveBeenCalled();
 });
 it("shows a named connection immediately and keeps it if the private image fails",async()=>{
   data.milestones[0].connection=[{name:"Morgan",relationship:"spouse"},{name:"Alice",relationship:"mother"}];

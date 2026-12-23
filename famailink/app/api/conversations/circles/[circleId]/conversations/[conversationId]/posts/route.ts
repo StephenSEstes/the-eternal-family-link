@@ -3,6 +3,7 @@ import { requireRouteSession } from "@/lib/auth/guards";
 import { createConversationPost, listConversationPosts } from "@/lib/conversations/store";
 import { actorFromSession, isRecord, jsonError, normalize } from "@/lib/conversations/route-helpers";
 import { dispatchPendingPushNotifications, queueConversationActivityNotifications } from "@/lib/notifications/store";
+import { PILOT_ID } from "@/lib/whatsapp/transcript";
 
 type RouteContext = {
   params: Promise<{ circleId: string; conversationId: string }>;
@@ -14,11 +15,19 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   const { circleId, conversationId } = await context.params;
   try {
+    const beforeImport = conversationId === PILOT_ID ? request.nextUrl.searchParams.get("beforeImport") || undefined : undefined;
     const posts = await listConversationPosts({
       circleId,
       conversationId,
       personId: session.personId,
+      beforeImport,
     });
+    if (conversationId === PILOT_ID) {
+      const history = posts.filter(p=>p.postId.startsWith("wa-"));
+      if (history.length > 100) {
+        return NextResponse.json({ posts: posts.filter(p=>p !== history[0]), older:history[1].postId });
+      }
+    }
     return NextResponse.json({ posts });
   } catch (error) {
     return jsonError(error, "load_posts_failed");

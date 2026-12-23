@@ -13,6 +13,23 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-23 (Famailink account navigation, pending release)
+
+- **UI change.** The shared header duplicated Privacy & Notifications in the tabs and initials menu. The first revision removed the duplicate but placed Share third and had no Coming page. The final order is Home, Share, Family Tree and Coming, with four columns on phones. The initials menu retains settings and sign-out. The signed-in page at `/coming` lists ideas for recipes, games, calendars and phone help. See [design choices](../designchoices.md). No changes to roles, data or APIs.
+- **Verification.** All 175 tests, lint, type checking and the production build passed. Verified tab order, active state, login redirect, page content and the initials menu. The compiled app includes the new route and the four-column phone layout. After release check desktop and phone navigation with member and administrator accounts. Restore the previous build to roll back.
+
+## 2026-12-23 (Famailink WhatsApp import pilot, pending release)
+
+- **Code change.** Share accepted individual files but had no way to read exported histories. Posting them as new messages would misattribute senders and trigger alerts. Administrators can now preview a ZIP or text with media, match senders and confirm one existing group's audience. A transaction publishes one marked conversation with historical dates and read state. Older posts load in pages. See [design choices](../designchoices.md) and [pilot notes](../famailink/README.md).
+- **Data and rollback.** No migration or live import. A confirmed import writes private media and Share records. Reverting the build removes the importer but leaves saved data intact. Review unposted finalized media separately if a transfer is abandoned.
+- **Verification.** All 173 tests, lint, TypeScript and the production build passed. Both import routes appeared in the build. A synthetic export preserved 10,000 equal-time messages in order and rejected an extra message. Before using a real export, test on an isolated deployment and database. Verify admin and audience checks, unavailable media, chronological paging, protected files, retry, duplicate prevention, no historical notifications and normal new replies. Keep production validation to preview until the family history and audience are confirmed.
+
+## 2026-12-23 (Install Famailink, pending release)
+
+- **Code change.** Opening a link on a phone gave no in-app installation action. Share alone registered the worker and checked for push APIs before checking Apple installation requirements. Sign-in and Home now offer Install Famailink. Share offers the same help on iPhone and iPad before testing push support.
+- **Behavior.** Use a captured browser prompt once per offer. Provide manual platform instructions, clean link copying and separate alert setup. A dismissal or unavailable browser feature leaves sign-in usable. No authentication, notification permission, API or database changes. See [design choices](../designchoices.md). Prototype review deferred.
+- **Verification.** All 159 tests, lint, TypeScript and the production build passed. The compiled sign-in, Home and Share pages include the prompt listener and install button. The existing live manifest, service worker and three icons were reachable and icon dimensions matched. After release approval, verify a fresh Android Chrome install, iOS Safari Home Screen installation, standalone launch and opt-in alerts. Confirm production sign-in and Home tolerate dismissal. Restore the prior build to roll back.
+
 ## 2026-12-22 (Famailink birthday details, live)
 
 - **Code change.** Selecting a birthday on Home showed a date, summary and profile link. The calendar response had no portrait or named relationship path. Home now derives a shortest path through visible relatives and batches eligible image metadata for upcoming birthdays. The dialog loads the protected image on selection and keeps the path and profile link available if the photo fails.

@@ -2,7 +2,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {createHash} from 'node:crypto';
 import { albumOf } from '@/lib/media/album';
 import {after} from 'next/server';
-import {prepareDirectUpload,finalizeDirectUpload} from '@/lib/media/direct-upload.server';
+import {prepareDirectUpload,finalizeDirectUpload,finalizeImportAsset} from '@/lib/media/direct-upload.server';
 import * as storage from '@/lib/oci/object-storage';
 import {createConversationPost,findConversationUploadPost,upsertConversationMediaAsset,canAccessConversation} from '@/lib/conversations/store';
 import {requireRouteSession} from '@/lib/auth/guards';
@@ -27,6 +27,17 @@ beforeEach(()=>{
  createConversationPost.mockResolvedValue({postId:'post',media:{thumbnailObjectKey:'thumb'}});
 });
 async function prepared(){const result=await prepareDirectUpload(scope,metadata);const ticket=JSON.parse(Buffer.from(result.ticket.split('.')[0],'base64url').toString());return {...result,details:ticket};}
+it('verifies an import asset without posting and binds it to the reviewed scope',async()=>{
+ const dest={...scope,conversationId:"wa-stage-a"};
+ const job=await prepareDirectUpload(dest,metadata);
+ const ticket=JSON.parse(Buffer.from(job.ticket.split('.')[0],'base64url').toString());
+ objects.set(ticket.stagingKey,bytes);
+ await expect(finalizeImportAsset({...dest,conversationId:"wa-stage-b"},job.ticket)).rejects.toThrow("invalid_upload_ticket");
+ expect(await finalizeImportAsset(dest,job.ticket)).toEqual({fileId:ticket.fileId});
+ expect(upsertConversationMediaAsset).toHaveBeenCalledOnce();
+ expect(createConversationPost).not.toHaveBeenCalled();
+ expect(objects.has(ticket.stagingKey)).toBe(false);
+});
 it('publishes a large original only after integrity checks and revocation',async()=>{
  const job=await prepared();objects.set(job.details.stagingKey,bytes);
  const result=await finalizeDirectUpload(scope,job.ticket);

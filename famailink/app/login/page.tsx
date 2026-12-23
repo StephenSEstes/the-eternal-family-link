@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { BrandMark } from "@/components/FamailinkChrome";
+import { InstallFamailink } from "@/components/InstallFamailink";
 import { loginDestination } from "@/lib/auth/landing";
 
 export default function LoginPage() {
@@ -85,6 +86,7 @@ export default function LoginPage() {
         <p className="login-note">
           <Link href="/forgot-password">Forgot Password?</Link>
         </p>
+        <InstallFamailink />
       </section>
     </main>
   );

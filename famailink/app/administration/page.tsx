@@ -48,6 +48,11 @@ export default async function AdministrationPage() {
           <strong>Full Preferences</strong>
           <span>Table fallback, preview, recompute status, and detailed exception tables.</span>
         </Link>
+        {inviteAdmin && <Link className="admin-option-card" href="/administration/whatsapp">
+          <span className="admin-option-kicker">Administration</span>
+          <strong>Import from WhatsApp</strong>
+          <span>Preview one family chat and its attachments before sharing with a group.</span>
+        </Link>}
         {inviteAdmin ? (
           <Link className="admin-option-card" href="/administration/invite">
             <span className="admin-option-kicker">Administration</span>

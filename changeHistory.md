@@ -7,6 +7,12 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-23 (pending release) — The tabs are Home, Share, Family Tree and Coming. Privacy & Notifications stays in the initials menu. See [navigation checks](docs/change-summary.md).
+
+- 2026-12-23 (pending release) — Admin-only WhatsApp import for one existing Famailink group. See [release checks](docs/change-summary.md) and [pilot limits](famailink/README.md).
+
+- 2026-12-23 (pending release) — Install Famailink on sign-in and Home, with phone instructions and separate alert setup. See [verification and release checks](docs/change-summary.md).
+
 - 2026-12-22 (live) — Promoted Famailink `48b6815`. Home birthdays show a permitted photo and a named family connection. Verified all three upcoming cards. See [release evidence](docs/change-summary.md).
 
 - 2026-12-22 (live) — Promoted Famailink `0695aed`. Tree navigation follows recorded family connections. Gender remains visible and Vitals default to shared with connected family. All 29 live checks passed. See [release evidence](docs/change-summary.md).

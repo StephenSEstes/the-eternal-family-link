@@ -7,7 +7,7 @@ import { buildMediaFileId, buildMediaId } from "./ids";
 import { albumPath } from "./album";
 import { createImageThumbnailVariant } from "./thumbnail.server";
 import { sanitizeUploadFileName, validateUploadInput } from "./upload";
-import { signUploadTicket, verifyUploadTicket } from "./upload-ticket";
+import { signUploadTicket, verifyUploadTicket, type UploadTicket } from "./upload-ticket";
 import { createOciStagingUpload, deleteOciStagingObject, getOciObjectStorageLocation, putOciImmutableObject, readOciUploadObject, revokeOciStagingUpload } from "@/lib/oci/object-storage";
 
 type Scope = { session: FamailinkSession; circleId: string; conversationId: string };
@@ -42,6 +42,27 @@ export async function finalizeDirectUpload(scope: Scope, token: unknown) {
   if (!validated.ok) throw new Error("invalid_upload_metadata");
   const existing = await findConversationUploadPost({ fileId: ticket.fileId, circleId: scope.circleId, conversationId: scope.conversationId, personId: scope.session.personId });
   if (existing) return { post: { ...existing, replayed: true }, ...(ticket.mediaKind === "image" && !existing.media?.thumbnailObjectKey ? { warning: "thumbnail_unavailable" } : {}) };
+  await saveVerifiedAsset(ticket);
+  const post = await createConversationPost({ actor: actorFromSession(scope.session), circleId: scope.circleId,
+    conversationId: scope.conversationId, caption: ticket.caption, fileId: ticket.fileId, deduplicateFile: true });
+  await deleteOciStagingObject(ticket.stagingKey).catch(() => {});
+  return { post, ...(ticket.mediaKind === "image" && !post.media?.thumbnailObjectKey ? { warning: "thumbnail_unavailable" } : {}) };
+}
+
+// No post, unread activity or notification until the full import is committed.
+export async function finalizeImportAsset(scope: Scope, token: unknown) {
+  if (!scope.conversationId.startsWith("wa-stage-")) throw new Error("invalid_upload_ticket");
+  const ticket = verifyUploadTicket(token, { personId: scope.session.personId, credentialVersion: scope.session.credentialVersion,
+    circleId: scope.circleId, conversationId: scope.conversationId });
+  if (!validateUploadInput({ direct:true, byteLength:ticket.size, mimeType:ticket.mimeType, fileName:ticket.fileName }).ok) {
+    throw new Error("invalid_upload_metadata");
+  }
+  await saveVerifiedAsset(ticket);
+  await deleteOciStagingObject(ticket.stagingKey).catch(() => {});
+  return { fileId:ticket.fileId };
+}
+
+async function saveVerifiedAsset(ticket: UploadTicket) {
   // Canonical bytes are immutable; retries can resume after staging cleanup or a lost response.
   let bytes = await readOciUploadObject(ticket.originalKey, ticket.size);
   if (!bytes) {
@@ -84,8 +105,4 @@ export async function finalizeDirectUpload(scope: Scope, token: unknown) {
     if ((error as { errorNum?: number }).errorNum !== 1) throw error;
     await upsertConversationMediaAsset(asset);
   });
-  const post = await createConversationPost({ actor: actorFromSession(scope.session), circleId: scope.circleId,
-    conversationId: scope.conversationId, caption: ticket.caption, fileId: ticket.fileId, deduplicateFile: true });
-  await deleteOciStagingObject(ticket.stagingKey).catch(() => {});
-  return { post, ...(ticket.mediaKind === "image" && !post.media?.thumbnailObjectKey ? { warning: "thumbnail_unavailable" } : {}) };
 }

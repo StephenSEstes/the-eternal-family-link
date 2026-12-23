@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ActionFeedback } from "./ActionFeedback";
 import { FamailinkChrome } from "./FamailinkChrome";
+import { InstallFamailink } from "./InstallFamailink";
 import { Hills, HomeIcon } from "./HomeArt";
 import { NavigationLabel } from "./NavigationLabel";
 import { addDays, todayInZone, type GroupItem, type HomeData, type Milestone } from "@/lib/home/calendar";
@@ -43,11 +44,14 @@ function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => voi
       <Hills />
       <p className="h-date">{longDate(today)}</p>
       <h1>{viewerName ? `Hello, ${viewerName.split(/\s+/)[0]}!` : "Welcome home!"}</h1>
-      <button className="h-quick" onClick={() => {
-        news.current?.focus({ preventScroll: true });
-        news.current?.scrollIntoView({ block: "start" });
-      }}><HomeIcon kind="speaker" /> Announcements ({notices.length})</button>
       <p>{counts || "Your next 30 days are clear."}</p>
+      <div className="h-quick-actions">
+        <button className="h-quick" onClick={() => {
+          news.current?.focus({ preventScroll: true });
+          news.current?.scrollIntoView({ block: "start" });
+        }}><HomeIcon kind="speaker" /> Announcements ({notices.length})</button>
+        <InstallFamailink />
+      </div>
     </div>
     {!groups.length && <p className="h-tip">To add events and announcements, <Link href="/conversations">join or create a group in Share</Link>.</p>}
     <div className="h-columns">

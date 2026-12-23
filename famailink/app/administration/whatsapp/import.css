@@ -1,0 +1,32 @@
+.wa-import { max-width:780px; margin:24px auto; line-height:1.5; overflow-wrap:anywhere; }
+.wa-import fieldset { padding:0; margin:0; border:0; min-width:0; }
+.wa-import section {
+  display:grid; gap:14px; background:var(--surface); border:1px solid var(--line);
+  border-radius:18px; margin-top:16px; padding:clamp(14px,3vw,24px); grid-template-columns:minmax(0,1fr);
+}
+.wa-import h1 { margin:14px 0 8px; font-size:clamp(24px,5vw,34px); line-height:1.2; }
+.wa-import h2 { font-size:20px; margin:0; }
+.wa-import p { margin:0; }
+.wa-import small { color:var(--muted); }
+.wa-import a { color:var(--accent-strong); font-weight:650; }
+.wa-import label { display:grid; gap:6px; font-weight:600; }
+.wa-import input:not([type=checkbox]),.wa-import select {
+  font:inherit; font-weight:400; width:100%; min-width:0; padding:10px; border:1px solid var(--line);
+  background:var(--surface); color:var(--ink); border-radius:10px; min-height:44px;
+}
+.wa-import input[type=file] { background:var(--surface-soft); border-style:dashed; }
+.wa-import .wa-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; gap:12px; }
+.wa-import .wa-people,.wa-import .wa-pager { display:flex; gap:8px; flex-wrap:wrap; margin:0; padding:0; align-items:center; }
+.wa-people li { list-style:none; border-radius:16px; padding:5px 12px; background:var(--accent-soft); }
+.wa-pager { justify-content:space-between; }
+.wa-preview,.wa-import details ul { max-height:45dvh; overflow:auto; }
+.wa-preview article { padding:12px; background:var(--surface-soft); border-radius:12px; margin-bottom:8px; }
+.wa-preview p { white-space:pre-wrap; }
+.wa-preview :is(img,video,audio) { display:block; max-width:100%; max-height:35dvh; margin-top:8px; }
+.wa-import .wa-confirm { grid-template-columns:22px 1fr; gap:10px; }
+.wa-confirm input { width:20px; height:20px; }
+.wa-import [role=alert] { color:var(--warn); }
+.wa-import .action-feedback { overflow-wrap:anywhere; }
+@media (max-width:560px) {
+  .wa-import .wa-fields { grid-template-columns:minmax(0,1fr); gap:4px; }
+}

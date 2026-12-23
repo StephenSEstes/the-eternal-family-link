@@ -6,7 +6,7 @@ import { useState } from "react";
 import { NavigationLabel } from "@/components/NavigationLabel";
 
 type FamailinkChromeProps = {
-  active: "home" | "tree" | "conversations" | "administration";
+  active: "home" | "tree" | "conversations" | "coming" | "administration";
   username: string;
   personId: string;
 };
@@ -55,14 +55,14 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
         <Link className={`app-tab${active === "home" ? " is-active" : ""}`} href="/" aria-current={active === "home" ? "page" : undefined}>
           <NavigationLabel>Home</NavigationLabel>
         </Link>
-        <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree">
-          <NavigationLabel>Family Tree</NavigationLabel>
-        </Link>
-        <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations">
+        <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations" aria-current={active === "conversations" ? "page" : undefined}>
           <NavigationLabel>Share</NavigationLabel>
         </Link>
-        <Link className={`app-tab${active === "administration" ? " is-active" : ""}`} href="/administration">
-          <NavigationLabel>Privacy<span className="tab-long"> & Notifications</span></NavigationLabel>
+        <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree" aria-current={active === "tree" ? "page" : undefined}>
+          <NavigationLabel>Family Tree</NavigationLabel>
+        </Link>
+        <Link className={`app-tab${active === "coming" ? " is-active" : ""}`} href="/coming" aria-current={active === "coming" ? "page" : undefined}>
+          <NavigationLabel>Coming</NavigationLabel>
         </Link>
       </nav>
 
@@ -70,6 +70,8 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
         <button
           type="button"
           className="account-trigger"
+          aria-label={`${initialsFromUsername(username)} account menu, Privacy & Notifications and sign out`}
+          title="Account menu · Privacy & Notifications"
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((current) => !current)}
@@ -94,7 +96,7 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
               Build: <strong>{BUILD_LABEL}</strong>
             </p>
             <div className="account-actions">
-              <Link className="secondary-button" href="/administration" onClick={() => setMenuOpen(false)}>
+              <Link className="secondary-button" href="/administration" aria-current={active === "administration" ? "location" : undefined} onClick={() => setMenuOpen(false)}>
                 <NavigationLabel>Privacy & Notifications</NavigationLabel>
               </Link>
               <form action="/api/auth/logout" method="post">

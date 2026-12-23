@@ -48,6 +48,23 @@ it("loads an open thread once, even after updating unread state", async () => {
   expect(host.textContent).toContain("First message");
   expect({ postLoads, receipts }).toEqual({ postLoads: 1, receipts: 1 });
 });
+it("shows imported provenance, loads older messages first and leaves live replies available",async()=>{
+  const original=fetch;
+  vi.stubGlobal("fetch",vi.fn(async(url,opts)=>{
+    if(!url.includes("/posts")) return original(url,opts);
+    const before=url.includes("beforeImport=");
+    return {ok:true,json:async()=>({posts:[{...post,postId:before?"wa-1":"wa-2",
+      createdAt:"2020-04-01T10:10:00Z",authorDisplayName:"Alex",caption:before?"First":"Second"}],
+      older:before?undefined:"wa-2"})};
+  }));
+  await openThread();
+  expect(host.textContent).toContain("Imported from WhatsApp");
+  expect(host.textContent).toContain("2020");
+  await act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes("Load earlier")).click());
+  expect([...host.querySelectorAll(".conversation-post-bubble p")].map(n=>n.textContent)).toEqual(["First","Second"]);
+  expect(host.textContent).not.toContain("Load earlier");
+  expect(host.querySelector('[placeholder="Send a message"]')).toBeTruthy();
+});
 it("refreshes once after an explicit thread mutation", async () => {
   await openThread();
   await act(() => host.querySelector(".conversation-delete-post").click());

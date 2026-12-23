@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionFeedback } from "@/components/ActionFeedback";
+import { InstallFamailink } from "@/components/InstallFamailink";
+import { isAppleMobile, isStandalone } from "@/lib/install";
 
 type PushSupportResponse = {
   supported?: boolean;
@@ -12,16 +14,6 @@ type ControlState = "loading" | "ready" | "enabled" | "unsupported" | "install_r
 
 function normalize(value?: unknown) {
   return String(value ?? "").trim();
-}
-
-function isStandaloneDisplayMode() {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(display-mode: standalone)").matches || Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
-}
-
-function isAppleMobileDevice() {
-  if (typeof navigator === "undefined") return false;
-  return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
 
 function deviceLabelFromUserAgent() {
@@ -61,6 +53,11 @@ export function PushNotificationsControl() {
 
   const refreshState = useCallback(async () => {
     if (typeof window === "undefined") return;
+    if (isAppleMobile() && !isStandalone()) {
+      setState("install_required");
+      setMessage("To receive alerts, install Famailink from Safari and open it from your Home Screen.");
+      return;
+    }
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
       setState("unsupported");
       setMessage("This browser does not support web push notifications.");
@@ -79,12 +76,6 @@ export function PushNotificationsControl() {
       }
 
       setPublicKey(nextPublicKey);
-
-      if (isAppleMobileDevice() && !isStandaloneDisplayMode()) {
-        setState("install_required");
-        setMessage("Install this app to your home screen in Safari first to enable alerts.");
-        return;
-      }
 
       if (Notification.permission === "denied") {
         setState("blocked");
@@ -218,7 +209,7 @@ export function PushNotificationsControl() {
         <ActionFeedback pending={busy ? pendingMessage : state === "loading" ? message : ""} message={message} error={state === "error"} />
       </div>
       <div className="conversation-push-actions">
-        <button
+        {state === "install_required" ? <InstallFamailink /> : <button
           className="secondary-button"
           type="button"
           disabled={busy || (!canEnable && !canDisable)}
@@ -231,7 +222,7 @@ export function PushNotificationsControl() {
           }}
         >
           {busy ? "Working..." : buttonLabel}
-        </button>
+        </button>}
       </div>
     </div>
   );

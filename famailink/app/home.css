@@ -107,6 +107,8 @@
 .family-home .h-detail .h-timing { display:grid; grid-template-columns:1fr 1fr; gap:10px; min-width:0; }
 .family-home .h-blank { padding:20px; border-top:1px solid var(--line); color:var(--muted); }
 .family-home .h-quick { display:none; }
+.family-home .h-quick-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.family-home .h-quick-actions .install-button { margin-top:9px; }
 .family-home .h-follow { display:flex; align-items:center; gap:10px; min-height:44px; font-weight:500; }
 .family-home .h-follow small { margin-left:auto; }
 @media (max-width:890px) {
@@ -121,7 +123,7 @@
  .family-home .h-hero>svg { height:84%; right:-34px; }
  .family-home .h-hero:before { background:linear-gradient(90deg,var(--sky) 24%,transparent 100%); }
  .family-home .h-hero h1 { font-size:26px; }
- .family-home .h-hero p:last-child { display:none; }
+ .family-home .h-hero>p:last-of-type { display:none; }
  .family-home .h-hero .h-date { font-size:11px; }
  .family-home button.h-quick { display:flex; align-items:center; gap:6px; padding:6px 10px; margin-top:9px; font-size:13px; font-weight:600; color:var(--accent-strong); border:0; }
 }

@@ -4,9 +4,27 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
-- [ ] Famailink birthday photo and family connection (2026-12-22)
+- [ ] Famailink account navigation (2026-12-23)
   Priority: High
-  - Released `48b6815` on 2026-12-22. Signed-in Home checks passed for all three upcoming birthdays. Awaiting Steve's confirmation before closing.
+  - Remove the duplicate Privacy & Notifications tab while keeping the account link, sign-out and role checks. Steve requested using the freed space for Coming and moving Share second. Order the shared header Home, Share, Family Tree, Coming on desktop and mobile.
+  - Add a signed-in, read-only /coming page listing recipe sharing and use, family games, a shared family calendar, and phone controls and help. No API or data changes.
+  - Verify tab order, login redirect, Coming content, account menu and settings link in tests. Run lint, type checks and build. After release approval check desktop and phone navigation including settings for members and administrators.
+- [ ] Famailink WhatsApp import pilot (2026-12-23)
+  Priority: High
+  - Steve approved one family group, administrators only. Prototype review deferred. Share currently accepts individual uploads without a transcript parser, and normal publication would attribute every post to the uploader and notify recipients.
+  - Add an admin-only entry in Privacy & Notifications and a protected server page. Select one existing active group the administrator belongs to. Show every recipient and require an explicit audience confirmation. Do not create accounts, add members or grant access through sender matching.
+  - Preview a mobile export locally from a ZIP or text plus attachments. Parse Android/iOS date/time formats, multiline messages and missing media, let the admin check date order and match senders to current members or retain original labels. Report file totals, omissions and size errors before uploading.
+  - Reuse the protected media uploader for referenced files only. Scope upload and verification to admin credentials, group and audience. Publish one marked WhatsApp conversation in a transaction using existing Share tables, preserving chronological order and original names. Reject changed membership, duplicate pilot imports and unrelated media. Suppress historical push and unread counts. Keep live replies available.
+  - Test parsing, archives, admin and audience enforcement, media binding, retries, ordering, preview and error feedback. Check lint, types, tests and production build. After release approval test a disposable group on a deployment with isolated data and storage. Use preview only in production until the family export and audience are confirmed. Confirm completion with Steve.
+- [ ] Install Famailink button and phone setup (2026-12-23)
+  Priority: High
+  - Steve approved implementation and deferred prototype review. Sign-in and Home have no install action. Share can report unsupported push on iOS before explaining the Home Screen requirement.
+  - Capture the browser's single-use install prompt early, reuse the existing manifest and worker, and expose the action on sign-in, Home and the iOS Share installation state. Hide it in standalone mode. Keep notification consent separate.
+  - Provide Android, iPhone/iPad and desktop directions if a prompt is unavailable, dismissed or fails. Guide members to Share after installation. Avoid copying private invite, reset and conversation URLs. Preserve browser warnings. No API, database or sign-in changes.
+  - Test native prompt, manual help, installed and failure states, alert gating and navigation. Run tests, lint, types and production build. After deployment approval, check the production manifest and installation flows on desktop and mobile, then confirm before closing.
+- [x] Famailink birthday photo and family connection (2026-12-22)
+  Priority: High
+  - Released `48b6815` on 2026-12-22. Signed-in Home checks passed for all three upcoming birthdays. Steve confirmed completion on 2026-12-23.
   - Derive one shortest chain of recorded parent, child and spouse links from the viewer through visible Home identities. Keep the subscription, Vitals and block checks. Include only path names and relationship labels for eligible birthdays.
   - Batch permitted profile photo metadata. Prefer People.photo_file_id, then a clearly labeled linked family image. Exclude conversation content. Use the existing authenticated image route on open. No schema changes or family record edits.
   - Keep the profile link, add a mobile-friendly path and photo with loading, initials and missing-path states. Test multi-hop paths, blocks, missing or denied media, image failure and unchanged anniversaries. Run lint, types, tests and build. After deployment approval validate signed-in Home on desktop and mobile and confirm before closing.

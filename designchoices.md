@@ -1,5 +1,15 @@
 # Design Choices
 
+## 2026-12-23
+
+- **Famailink navigation.** Use Home, Share, Family Tree and Coming in that order. Steve requested putting Share second and using the space freed by the duplicate Privacy tab to describe ideas for Famailink. Coming is a signed-in, read-only page. Privacy & Notifications stays under the initials in the upper right. Existing URLs and administrator permissions stay the same.
+
+- **WhatsApp import pilot.** Steve approved administrator-only import for one family group and deferred prototype review. Require active group membership, explicit review of all recipients and a fresh authorization and membership check at publication. A single conversation primary key limits the pilot to one history across the database, including retries. Keep original labels visible and optional sender matches separate from membership.
+- **Reason.** Sending historical posts through the live composer would credit the uploader and alert the family. Preview the export on the device, scope protected media to the admin, export and audience, then publish the conversation, read state and historical posts together without push. Retain normal Share permissions, per-object media checks and live replies.
+
+- **Install Famailink.** Steve approved an install button and deferred prototype review. Offer installation on sign-in and Home, and in Share when Apple mobile devices need a Home Screen app for push. Prepare the existing service worker independently of push consent. Hide the action when the app runs standalone or the browser reports installation.
+- **Reason.** An emailed link can open in a browser without an install prompt. Previously Famailink registered its worker only through Share and could report push as unsupported before explaining installation. Capture the one-use browser prompt before hydration, invoke it only on a tap, and distinguish acceptance from confirmed installation. Give manual steps if necessary. Copy only the site root and preserve browser warnings, existing login rules and separate opt-in alerts.
+
 ## 2026-12-22
 
 - **Famailink birthday details.** Show one shortest path from the viewer to the birthday person using recorded parent, child and spouse links among visible Home identities. A category such as Extended family does not explain the connection. Omit the path if it would require a blocked person. Keep the existing calendar and profile permissions.

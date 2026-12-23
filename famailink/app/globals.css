@@ -130,6 +130,33 @@ textarea {
   background: var(--accent-strong);
 }
 
+.panel.coming-panel {
+  max-width: 680px;
+  margin: clamp(18px, 5vw, 56px) auto;
+  padding: clamp(22px, 5vw, 44px);
+}
+
+.coming-panel .title {
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.coming-panel ul {
+  margin: 22px 0 0;
+  padding-left: 1.25em;
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+.coming-panel li + li { margin-top: 12px; }
+.coming-panel li::marker { color: var(--accent-strong); }
+
+.app-chrome:has(.account-popout) {
+  position: relative;
+  z-index: 20;
+}
+
 .account-menu {
   position: relative;
   justify-self: end;
@@ -930,6 +957,29 @@ textarea {
   font-size: 14px;
   line-height: 1.45;
 }
+
+.login-card > .install-button { width:100%; margin-top:18px; }
+button.install-button, .family-home button.install-button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  padding:8px 12px; min-height:44px; border-radius:10px; background:var(--surface);
+  border:1px solid var(--line); color:var(--accent-strong); font-size:14px; font-weight:650;
+}
+dialog.install-dialog {
+  width:min(440px, calc(100% - 24px)); max-height:90dvh; padding:20px;
+  border:1px solid var(--line); border-radius:16px; background:var(--surface);
+  color:var(--ink); font-size:15px; line-height:1.5; overflow:auto;
+}
+.install-dialog::backdrop { background:rgba(10,25,35,.45); }
+.install-dialog h2 { margin:0; font-size:20px; }
+.install-dialog ol { padding-left:22px; margin:0; }
+.install-dialog li+li { margin-top:8px; }
+.install-dialog > :not(:empty) { margin:14px 0 0; }
+.install-dialog > h2:first-child { margin:0; }
+.install-address { padding:12px; background:var(--surface-soft); border-radius:10px; }
+.install-address span { display:block; overflow-wrap:anywhere; user-select:all; margin-bottom:8px; }
+.install-address small { display:block; }
+.install-actions { display:flex; justify-content:flex-end; gap:10px; }
+.install-dialog button { min-height:44px; }
 
 .modal-overlay {
   position: fixed;
@@ -3275,11 +3325,9 @@ textarea {
   .app-tabs {
     width: 100%;
     display: grid;
-    grid-template-columns: auto auto auto auto;
+    grid-template-columns: repeat(4, auto);
     gap: 2px;
   }
-
-  .app-tab .tab-long { display: none; }
 
   .app-tab {
     font-size: clamp(12px, 3.4vw, 14px);

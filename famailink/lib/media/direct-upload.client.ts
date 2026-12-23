@@ -5,6 +5,9 @@ import { attachmentError } from "./attachment";
 export type DirectUploadJob = { ticket: string; uploadUrl: string; expiresAt: string };
 
 const messages: Record<string, string> = {
+  import_forbidden: "Your administrator or group access changed. Refresh before importing.",
+  audience_changed: "Group membership changed. Refresh and review the audience again.",
+  pilot_exists: "The pilot conversation already exists. Refresh to check its status.",
   invalid_upload_metadata: "This file is empty, unsupported, or larger than the upload limit.",
   invalid_upload_ticket: "This upload no longer matches your account or conversation. Remove the attachment and select it again.",
   upload_ticket_expired: "The upload session expired. Refresh to check whether the file was sent before selecting it again.",
@@ -59,6 +62,7 @@ async function fileDigest(file: File, progress: (message: string) => void) {
 }
 
 export async function sendDirectUpload<T>(input: {
+  importScope?: import("@/lib/whatsapp/transcript").Audience;
   album?: AlbumPosition;
   file: File; caption: string; url: string; job: DirectUploadJob | null;
   onPrepared: (job: DirectUploadJob) => void; onProgress: (message: string) => void;
@@ -66,7 +70,7 @@ export async function sendDirectUpload<T>(input: {
   let job = input.job;
   if (job) {
     input.onProgress("Checking the previous upload…");
-    try { return await request<T>(input.url, { action: "finalize", ticket: job.ticket }); }
+    try { return await request<T>(input.url, { action: "finalize", ticket: job.ticket, importScope: input.importScope }); }
     catch (error) { if (!(error instanceof UploadError) || error.code !== "upload_not_received") throw error; }
     // Only replace an expired grant after the server confirms no bytes arrived.
     if (Date.parse(job.expiresAt) <= Date.now()) job = null;
@@ -77,12 +81,12 @@ export async function sendDirectUpload<T>(input: {
     input.onProgress("Preparing attachment…");
     const digest = await fileDigest(input.file, input.onProgress);
     const sha256 = Array.from(digest, (value) => value.toString(16).padStart(2, "0")).join("");
-    job = await request<DirectUploadJob>(input.url, { action: "prepare", album: input.album, fileName: input.file.name, mimeType: input.file.type || "application/octet-stream", size: input.file.size, sha256, caption: input.caption });
+    job = await request<DirectUploadJob>(input.url, { action: "prepare", importScope: input.importScope, album: input.album, fileName: input.file.name, mimeType: input.file.type || "application/octet-stream", size: input.file.size, sha256, caption: input.caption });
     if (!job?.ticket || !job.uploadUrl) throw new UploadError("upload_finalize_failed");
     input.onPrepared(job);
   }
   input.onProgress("Uploading attachment… 0%");
   await putOriginal(input.file, job.uploadUrl, input.onProgress);
   input.onProgress("Verifying and saving attachment…");
-  return request<T>(input.url, { action: "finalize", ticket: job.ticket });
+  return request<T>(input.url, { action: "finalize", ticket: job.ticket, importScope: input.importScope });
 }

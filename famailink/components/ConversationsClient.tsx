@@ -255,6 +255,9 @@ export function ConversationsClient({
   const [loadingPosts, setLoadingPosts] = useState(Boolean(startConversationId));
   const [loadedCircleId, setLoadedCircleId] = useState("");
   const [loadedThreadId, setLoadedThreadId] = useState("");
+  const [older,setOlder] = useState("");
+  const [paging,setPaging] = useState(false);
+  const historyGeneration = useRef(0);
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [newConversationTitle, setNewConversationTitle] = useState("");
   const [initialMessage, setInitialMessage] = useState("");
@@ -539,6 +542,9 @@ export function ConversationsClient({
 
   useEffect(() => {
     let cancelled = false;
+    historyGeneration.current++;
+    setOlder("");
+    setPaging(false);
     if (!activeThreadId) {
       setPosts([]);
       setLoadingPosts(false);
@@ -548,8 +554,9 @@ export function ConversationsClient({
     void (async () => {
       try {
         const threadUrl = `/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(activeThreadId)}`;
-        const body = await fetchJson<{ posts?: ConversationPost[] }>(`${threadUrl}/posts`);
+        const body = await fetchJson<{ posts?: ConversationPost[]; older?:string }>(`${threadUrl}/posts`);
         if (cancelled) return;
+        setOlder(body.older || "");
         setPosts(Array.isArray(body.posts) ? body.posts : []);
         setLoadedThreadId(activeThreadId);
         setLoadingPosts(false);
@@ -566,6 +573,23 @@ export function ConversationsClient({
     })();
     return () => { cancelled = true; };
   }, [activeThreadId, selectedCircleId, threadRefresh]);
+
+  async function earlierMessages() {
+    if (!older || paging) return;
+    const generation = historyGeneration.current;
+    setPaging(true);
+    try {
+      const url = `/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(activeThreadId)}/posts`;
+      const data = await fetchJson<{posts:ConversationPost[];older?:string}>(url + "?beforeImport=" + encodeURIComponent(older));
+      if (generation !== historyGeneration.current) return;
+      setOlder(data.older || "");
+      setPosts(current => [...data.posts,...current]);
+    } catch {
+      if (generation === historyGeneration.current) setStatus({tone:"error",message:"Couldn’t load earlier messages. Try again."});
+    } finally {
+      if (generation === historyGeneration.current) setPaging(false);
+    }
+  }
 
   useEffect(() => {
     if (activeGroupUnread === null) return;
@@ -1360,6 +1384,8 @@ export function ConversationsClient({
               </div>
 
               <div className="conversation-posts" aria-label="Conversation posts">
+                {older && loadedThreadId === activeThreadId && <button className="secondary-button" type="button"
+                  disabled={paging} onClick={earlierMessages}>{paging ? "Loading earlier messages…" : "Load earlier WhatsApp messages"}</button>}
                 {selectedConversation && loadedThreadId === activeThreadId && !loadingPosts && posts.length === 0 ? <p className="empty-state">No messages yet.</p> : null}
                 {groupedPosts.map((group) => {
                   const first = group[0];
@@ -1370,6 +1396,8 @@ export function ConversationsClient({
                     unreadAnchorKey === `post:${item.postId}` || item.comments.some(comment => unreadAnchorKey === `comment:${comment.commentId}`)
                   ) ?? first;
                   const ownPost = post.authorPersonId === session.personId;
+                  const imported = post.postId.startsWith("wa-");
+                  const matched = imported && selectedCircle?.members.find(m=>m.personId === post.authorPersonId)?.displayName;
                   const postColor = getMemberColor(post.authorPersonId);
                   const postTaggedPeople = post.media?.taggedPeople ?? [];
                   const postTaggedNames = taggedPeopleNames(postTaggedPeople);
@@ -1381,8 +1409,9 @@ export function ConversationsClient({
                     >
                       <div className="conversation-post-bubble" style={memberBubbleStyle(postColor)}>
                         <div className="conversation-post-head">
-                          <strong>{post.authorDisplayName || post.authorPersonId}</strong>
-                          <span>{formatDate(first.createdAt)}</span>
+                          <strong>{post.authorDisplayName || post.authorPersonId}
+                            {matched && matched !== post.authorDisplayName ? " (" + matched + ")" : ""}</strong>
+                          <span>{imported ? "Imported from WhatsApp · " + new Date(post.createdAt).toLocaleString() : formatDate(first.createdAt)}</span>
                         </div>
                         {isAlbum ? (
                           <div className="conversation-album">
@@ -1432,6 +1461,7 @@ export function ConversationsClient({
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img
                                     src={post.media.previewUrl || post.media.originalUrl}
+                                    loading={imported ? "lazy" : undefined}
                                     alt="Shared image"
                                     className="conversation-media-image"
                                   />
@@ -1462,10 +1492,12 @@ export function ConversationsClient({
                                 className="conversation-media-video"
                                 controls
                                 playsInline
-                                preload="metadata"
+                                preload={imported ? "none" : "metadata"}
                               >
                                 <source src={post.media.originalUrl} type={post.media.mimeType || undefined} />
                               </video>
+                            ) : imported && post.media.mediaKind === "audio" && post.media.originalUrl ? (
+                              <audio controls preload="none" src={post.media.originalUrl} style={{maxWidth:"100%"}} />
                             ) : (
                               post.media.originalUrl ? (
                                 <a
