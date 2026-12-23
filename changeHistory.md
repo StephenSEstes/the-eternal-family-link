@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-23 (pending release) — Added AI history builder exports to Coming and prepared private idea and improvement submissions with member history and administrator review. See [release checks and migration](docs/change-summary.md).
+
 - 2026-12-23 (live) — Promoted Famailink `0f38661` with Home, Share, Family Tree, Coming, settings under initials, Install Famailink and admin-only WhatsApp import. All 35 live checks passed. No family history imported. See [release checks](docs/change-summary.md) and [pilot limits](famailink/README.md).
 
 - 2026-12-22 (live) — Promoted Famailink `48b6815`. Home birthdays show a permitted photo and a named family connection. Verified all three upcoming cards. See [release evidence](docs/change-summary.md).

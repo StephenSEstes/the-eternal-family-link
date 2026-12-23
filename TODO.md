@@ -4,6 +4,12 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Famailink Coming ideas and improvements (2026-12-23)
+  Priority: High
+  - Add AI history builder exports as a fifth idea on the signed-in Coming page. Keep the roadmap text separate from submitted suggestions. Verify the list and sign-in behavior.
+  - Steve approved updating the read-only decision and deferred prototype review. Add an Idea or Improvement choice, private message, audience notice, progress, confirmation and retry with the draft intact. Allow members to review their own history and current admins to review all submissions, newest first, in pages.
+  - Add a session-protected /api/suggestions GET and POST. Use server-derived identity, live app grants, private uncached reads and retry-safe IDs. Prepare an additive Oracle table for category, message, author, timestamp and ID, with date indexes. No family feed, messages or emails.
+  - Check unauthenticated and disabled access, author isolation, admin revocation, input limits, pagination, retry safety and UI states. Run the full suite, lint, type checks and build. On release apply and verify the migration before promotion, then verify deployed member and admin views using disposable data.
 - [ ] Famailink account navigation (2026-12-23)
   Priority: High
   - Remove the duplicate Privacy & Notifications tab while keeping the account link, sign-out and role checks. Steve requested using the freed space for Coming and moving Share second. Order the shared header Home, Share, Family Tree, Coming on desktop and mobile.

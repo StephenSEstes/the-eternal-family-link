@@ -10,6 +10,20 @@ Canonical data structure reference for The Eternal Family Link.
   - OCI is the runtime source of truth and naming baseline for this document.
   - "Indexes" below are logical lookup keys and uniqueness rules enforced by app logic.
 
+## Famailink suggestions (2026-12-23, pending migration)
+
+The proposed [suggestions table](../famailink/migrations/2026-12-23-suggestions.sql) stores private Coming feedback outside family conversations. No existing data is copied.
+
+| Column | Meaning |
+| --- | --- |
+| `suggestion_id` | VARCHAR2(36) primary key, UUID for one draft and its retries |
+| `author_person_id` | VARCHAR2(512) required foreign key to `people.person_id`, taken from the session |
+| `suggestion_kind` | VARCHAR2(16) required, `idea` or `improvement` |
+| `message_text` | VARCHAR2(1000 CHAR) required, trimmed plain text |
+| `created_at` | VARCHAR2(24) required, UTC ISO timestamp from the server |
+
+`famailink_suggestions` uses indexes on (author_person_id, created_at, suggestion_id) and (created_at, suggestion_id) for member and administrator history. Only the author and active Famailink administrators can read a submission. Display names come from the current person records.
+
 ## Famailink access additions (2026-12-12; applied during authorized release)
 
 Migration: `famailink/migrations/2026-12-12-access.sql`. These tables must be provisioned before deploying the dependent app; runtime code does not create or grandfather grants automatically.

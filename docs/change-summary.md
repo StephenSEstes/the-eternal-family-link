@@ -13,6 +13,12 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-23 (Coming suggestions, pending release)
+
+- **UI and API.** The signed-in Coming page was a fixed list of four ideas with no way to collect responses. Added AI history builder exports as a planned feature and a private form for ideas and improvements. Members can open their own submissions. Enabled administrators can review all submissions, newest first. No suggestions are emailed, posted to groups or added to the roadmap automatically. See [design choices](../designchoices.md).
+- **Data.** The session supplies the author. The API checks active grants in the data statements, never caches results and accepts identical retries from the same member. Provision the new table and indexes before deployment using the [migration notes](../famailink/migrations/README.md). No live data changes yet. Revert the app and keep records if rollback is needed.
+- **Validation.** All 182 tests, lint, type checks and the production build passed. Tests covered the five-item list, draft retention, retry, private history, administrator demotion and equal-time pagination. The database tests used SQLite with adapted Oracle syntax. After release approval verify Oracle provisioning and check the deployed phone layout and separate member and administrator views with disposable data.
+
 ## 2026-12-23 (Famailink release, live)
 
 - **Production.** Promoted `0f38661` to [Famailink](https://famailink-mvp.vercel.app/) on Vercel (`dpl_EkjeykUbsdeZMwzwXg9pti7hyU12`). Verified both the live alias and the build label. Restore `dpl_FhVJK4F9pyizpu9PTFiD7Z1aXjNA` to roll back. No migration or family import. No design decision change during promotion.

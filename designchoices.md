@@ -2,7 +2,9 @@
 
 ## 2026-12-23
 
-- **Famailink navigation.** Use Home, Share, Family Tree and Coming in that order. Steve requested putting Share second and using the space freed by the duplicate Privacy tab to describe ideas for Famailink. Coming is a signed-in, read-only page. Privacy & Notifications stays under the initials in the upper right. Existing URLs and administrator permissions stay the same.
+- **Famailink navigation.** Use Home, Share, Family Tree and Coming in that order. Steve requested putting Share second and using the space freed by the duplicate Privacy tab to describe ideas for Famailink. Privacy & Notifications stays under the initials in the upper right. Existing URLs and administrator permissions stay the same.
+
+- **Private suggestions on Coming.** Steve approved replacing the read-only page with a fixed list of plans and a private form for ideas and improvements. The list alone gave members no way to contribute. Keep submitted names and messages separate from the list, family posts, alerts and email. Only the author and current Famailink administrators can read a submission. Recheck access for each page of results and use one ID per draft so retries do not duplicate a submission. Prototype review deferred.
 
 - **WhatsApp import pilot.** Steve approved administrator-only import for one family group and deferred prototype review. Require active group membership, explicit review of all recipients and a fresh authorization and membership check at publication. A single conversation primary key limits the pilot to one history across the database, including retries. Keep original labels visible and optional sender matches separate from membership.
 - **Reason.** Sending historical posts through the live composer would credit the uploader and alert the family. Preview the export on the device, scope protected media to the admin, export and audience, then publish the conversation, read state and historical posts together without push. Retain normal Share permissions, per-object media checks and live replies.

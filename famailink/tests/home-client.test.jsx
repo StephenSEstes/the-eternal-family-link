@@ -69,16 +69,64 @@ it("puts Share second and Coming last while keeping privacy in the initials menu
   expect(account.getAttribute("aria-expanded")).toBe("false");
   expect(host.querySelector(".account-popout")).toBeNull();
 });
-it("requires sign-in for Coming and shows only the four ideas without loading family data",async()=>{
+it("requires sign-in for Coming and shows the five planned features",async()=>{
   getSessionFromCookieStore.mockResolvedValueOnce(null);
   await expect(ComingPage()).rejects.toThrow("/login");
   const view=await ComingPage();
   await act(async()=>root.render(view));
   expect(host.querySelector('nav a.is-active[aria-current="page"]').getAttribute("href")).toBe("/coming");
   expect([...host.querySelectorAll("section li")].map(item=>item.textContent)).toEqual([
-    "Sharing and using family recipes","Family games","A shared family calendar","Phone controls and help"
+    "Sharing and using family recipes","Family games","A shared family calendar","Phone controls and help",
+    "AI history builder exports"
   ]);
   expect(fetch).not.toHaveBeenCalled();
+});
+it("shows who can read a suggestion, prevents double sending and retries an intact draft",async()=>{
+  const view=await ComingPage();
+  await act(async()=>root.render(view));
+  expect(host.textContent).toContain("Only you and Famailink administrators");
+  expect(button("Send suggestion").disabled).toBe(true);
+  await click(host.querySelector('input[value="improvement"]'));
+  const box=host.querySelector("textarea");
+  await act(async()=>{
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(box,"Larger photos");
+    box.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  let reject;
+  fetch.mockImplementationOnce((url,opts)=>new Promise((_,fail)=>{writes.push(JSON.parse(opts.body));reject=fail;}));
+  await submit();
+  expect(host.textContent).toContain("Sending your suggestion");
+  expect(button("Send suggestion").disabled).toBe(true);
+  await submit();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async()=>reject(new TypeError("offline")));
+  expect(box.value).toBe("Larger photos");
+  expect(host.querySelector('[role="alert"]').textContent).toContain("draft");
+  await submit();
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0]).toMatchObject({kind:"improvement",message:"Larger photos",id:expect.any(String)});
+  expect(box.value).toBe("");
+  expect(host.textContent).toContain("saved for Famailink administrators");
+});
+it("loads submission history on demand and clears the administrator list on lost access",async()=>{
+  const view=await ComingPage();
+  await act(async()=>root.render(view));
+  fetch.mockResolvedValueOnce(Response.json({admin:true,next:"older",items:[
+    {id:"one",kind:"idea",author:"Pat",message:"<b>Recipes</b>",createdAt:"2026-12-23T01:02:03.123Z"}
+  ]}));
+  await click(button("View submissions"));
+  expect(host.textContent).toContain("All submissions");
+  expect(host.querySelector("article").textContent).toContain("Idea · Pat");
+  expect(host.querySelector("article b")).toBeNull();
+  fetch.mockResolvedValueOnce(new Response(null,{status:403}));
+  await click(button("Older submissions"));
+  expect(fetch).toHaveBeenLastCalledWith("/api/suggestions?before=older",{cache:"no-store"});
+  expect(host.textContent).not.toContain("Pat");
+  expect(host.textContent).toContain("Access unavailable");
+  fetch.mockResolvedValueOnce(Response.json({admin:false,items:[],next:null}));
+  await click(button("View submissions"));
+  expect(host.textContent).toContain("Your submissions");
+  expect(host.textContent).toContain("No suggestions yet");
 });
 it("shows a named connection immediately and keeps it if the private image fails",async()=>{
   data.milestones[0].connection=[{name:"Morgan",relationship:"spouse"},{name:"Alice",relationship:"mother"}];

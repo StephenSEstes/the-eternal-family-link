@@ -1,3 +1,12 @@
+# Coming suggestions rollout
+
+[2026-12-23-suggestions.sql](2026-12-23-suggestions.sql) is pending release. There is no backfill. The app never creates the table at runtime.
+
+1. Before promotion, use the application connection in `lib/oci/client.ts` to confirm the target schema, the `people.person_id` key and any existing suggestion objects. Apply the new table and two indexes in order. Oracle commits each DDL statement independently. If partly provisioned, verify definitions first and create only missing objects.
+2. Verify the primary key, author foreign key, category and text constraints, both indexes and the five columns against the [schema notes](../../docs/data-schema.md). Confirm the new app can query the table before promotion.
+3. On a deployed candidate use disposable members and an administrator. Check sign-in, creation, an identical retry, a second member's empty history, administrator visibility and restricted access after demotion. Confirm no family notifications or posts. Clean up only identified test rows.
+4. To roll back, restore the previous app and retain the table and its submissions.
+
 # Home rollout
 
 Applied [2026-12-20-home.sql](2026-12-20-home.sql) to production on 2026-12-20. Verified the table, constraints and index. No backfill was needed. Group posts use current membership. Birthdays, household dates and subscriptions stay in their existing tables. The steps below describe first-time rollout in a new schema.

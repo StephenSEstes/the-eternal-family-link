@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
+import { Suggestions } from "@/components/Suggestions";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
 
 export const metadata = { title: "Coming · Famailink" };
@@ -19,7 +20,9 @@ export default async function ComingPage() {
           <li>Family games</li>
           <li>A shared family calendar</li>
           <li>Phone controls and help</li>
+          <li>AI history builder exports</li>
         </ul>
+        <Suggestions key={session.personId} />
       </section>
     </main>
   );
