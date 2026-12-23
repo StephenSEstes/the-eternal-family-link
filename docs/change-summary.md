@@ -13,22 +13,28 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
-## 2026-12-23 (Famailink account navigation, pending release)
+## 2026-12-23 (Famailink release, live)
+
+- **Production.** Promoted `0f38661` to [Famailink](https://famailink-mvp.vercel.app/) on Vercel (`dpl_EkjeykUbsdeZMwzwXg9pti7hyU12`). Verified both the live alias and the build label. Restore `dpl_FhVJK4F9pyizpu9PTFiD7Z1aXjNA` to roll back. No migration or family import. No design decision change during promotion.
+- **Deployed checks.** Confirmed staged sign-in, the signed-out Coming redirect and anonymous import denial. All 24 live navigation and access checks passed after waiting for Home to finish loading. Covered a dedicated member login, 320, 390 and 1240 pixel widths, the four ideas, both settings menu paths, Tree, Preferences, Share, and denial of the importer page and API. Eleven additional checks passed for icon sizes, worker registration, phone instructions, clean links and dismissal in Chromium with Pixel 5 and iPhone 13 emulation.
+- **Remaining checks.** Physical phone installation and an administrator import on isolated data and storage remain unverified. No live pilot slot was used. The pilot supports one conversation with no automatic topic sorting.
+
+### Famailink account navigation
 
 - **UI change.** The shared header duplicated Privacy & Notifications in the tabs and initials menu. The first revision removed the duplicate but placed Share third and had no Coming page. The final order is Home, Share, Family Tree and Coming, with four columns on phones. The initials menu retains settings and sign-out. The signed-in page at `/coming` lists ideas for recipes, games, calendars and phone help. See [design choices](../designchoices.md). No changes to roles, data or APIs.
-- **Verification.** All 175 tests, lint, type checking and the production build passed. Verified tab order, active state, login redirect, page content and the initials menu. The compiled app includes the new route and the four-column phone layout. After release check desktop and phone navigation with member and administrator accounts. Restore the previous build to roll back.
+- **Verification.** All 175 tests, lint, type checking and the production build passed. Verified tab order, active state, login redirect, page content and the initials menu. The compiled app includes the new route and the four-column phone layout.
 
-## 2026-12-23 (Famailink WhatsApp import pilot, pending release)
+### Famailink WhatsApp import pilot
 
 - **Code change.** Share accepted individual files but had no way to read exported histories. Posting them as new messages would misattribute senders and trigger alerts. Administrators can now preview a ZIP or text with media, match senders and confirm one existing group's audience. A transaction publishes one marked conversation with historical dates and read state. Older posts load in pages. See [design choices](../designchoices.md) and [pilot notes](../famailink/README.md).
 - **Data and rollback.** No migration or live import. A confirmed import writes private media and Share records. Reverting the build removes the importer but leaves saved data intact. Review unposted finalized media separately if a transfer is abandoned.
 - **Verification.** All 173 tests, lint, TypeScript and the production build passed. Both import routes appeared in the build. A synthetic export preserved 10,000 equal-time messages in order and rejected an extra message. Before using a real export, test on an isolated deployment and database. Verify admin and audience checks, unavailable media, chronological paging, protected files, retry, duplicate prevention, no historical notifications and normal new replies. Keep production validation to preview until the family history and audience are confirmed.
 
-## 2026-12-23 (Install Famailink, pending release)
+### Install Famailink
 
 - **Code change.** Opening a link on a phone gave no in-app installation action. Share alone registered the worker and checked for push APIs before checking Apple installation requirements. Sign-in and Home now offer Install Famailink. Share offers the same help on iPhone and iPad before testing push support.
 - **Behavior.** Use a captured browser prompt once per offer. Provide manual platform instructions, clean link copying and separate alert setup. A dismissal or unavailable browser feature leaves sign-in usable. No authentication, notification permission, API or database changes. See [design choices](../designchoices.md). Prototype review deferred.
-- **Verification.** All 159 tests, lint, TypeScript and the production build passed. The compiled sign-in, Home and Share pages include the prompt listener and install button. The existing live manifest, service worker and three icons were reachable and icon dimensions matched. After release approval, verify a fresh Android Chrome install, iOS Safari Home Screen installation, standalone launch and opt-in alerts. Confirm production sign-in and Home tolerate dismissal. Restore the prior build to roll back.
+- **Verification.** The compiled sign-in, Home and Share pages include the prompt listener and install button. The live manifest, service worker and three icons were reachable and icon dimensions matched. On physical phones verify a fresh Android Chrome install, iOS Safari Home Screen installation, standalone launch and opt-in alerts.
 
 ## 2026-12-22 (Famailink birthday details, live)
 
