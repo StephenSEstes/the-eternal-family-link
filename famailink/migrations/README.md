@@ -1,6 +1,6 @@
 # Coming suggestions rollout
 
-[2026-12-23-suggestions.sql](2026-12-23-suggestions.sql) is pending release. There is no backfill. The app never creates the table at runtime.
+[2026-12-23-suggestions.sql](2026-12-23-suggestions.sql) was applied to production on 2026-12-23. Verified five columns, eight validated constraints and three valid indexes including the primary key. No backfill was needed. The app never creates the table at runtime. The steps below cover a new schema.
 
 1. Before promotion, use the application connection in `lib/oci/client.ts` to confirm the target schema, the `people.person_id` key and any existing suggestion objects. Apply the new table and two indexes in order. Oracle commits each DDL statement independently. If partly provisioned, verify definitions first and create only missing objects.
 2. Verify the primary key, author foreign key, category and text constraints, both indexes and the five columns against the [schema notes](../../docs/data-schema.md). Confirm the new app can query the table before promotion.

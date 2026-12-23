@@ -13,11 +13,12 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
-## 2026-12-23 (Coming suggestions, pending release)
+## 2026-12-23 (Coming suggestions, live)
 
 - **UI and API.** The signed-in Coming page was a fixed list of four ideas with no way to collect responses. Added AI history builder exports as a planned feature and a private form for ideas and improvements. Members can open their own submissions. Enabled administrators can review all submissions, newest first. No suggestions are emailed, posted to groups or added to the roadmap automatically. See [design choices](../designchoices.md).
-- **Data.** The session supplies the author. The API checks active grants in the data statements, never caches results and accepts identical retries from the same member. Provision the new table and indexes before deployment using the [migration notes](../famailink/migrations/README.md). No live data changes yet. Revert the app and keep records if rollback is needed.
-- **Validation.** All 182 tests, lint, type checks and the production build passed. Tests covered the five-item list, draft retention, retry, private history, administrator demotion and equal-time pagination. The database tests used SQLite with adapted Oracle syntax. After release approval verify Oracle provisioning and check the deployed phone layout and separate member and administrator views with disposable data.
+- **Migration.** Applied the [suggestions migration](../famailink/migrations/README.md) to the Famailink production schema before promotion. Confirmed the People key, five columns, eight enabled and validated constraints and three valid indexes including the primary key. No backfill or changes to member permissions.
+- **Release.** Promoted `0d56ee7` to [Coming](https://famailink-mvp.vercel.app/coming) on Vercel (`dpl_6f6a8Jt5TP818UUJYwhY4tgwJ5vT`). Confirmed the public alias and build label. To roll back restore `dpl_EkjeykUbsdeZMwzwXg9pti7hyU12` and retain the records. No design decision change during promotion.
+- **Validation.** All 182 tests, lint, type checks and the production build passed. Staged checks covered page access, creation, identical retry and privacy. All 17 live checks passed in Chromium and the API, including layouts at 320, 390 and 1240 pixels, own history, second-member isolation and anonymous denial. Verified administrator visibility and paging using the app's Oracle queries. Demotion was tested with simulated grants. No live administrator account changes or administrator browser sign-in. Removed all temporary QA submissions and verified their absence.
 
 ## 2026-12-23 (Famailink release, live)
 

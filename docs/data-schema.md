@@ -10,9 +10,9 @@ Canonical data structure reference for The Eternal Family Link.
   - OCI is the runtime source of truth and naming baseline for this document.
   - "Indexes" below are logical lookup keys and uniqueness rules enforced by app logic.
 
-## Famailink suggestions (2026-12-23, pending migration)
+## Famailink suggestions (2026-12-23, applied)
 
-The proposed [suggestions table](../famailink/migrations/2026-12-23-suggestions.sql) stores private Coming feedback outside family conversations. No existing data is copied.
+The [suggestions table](../famailink/migrations/2026-12-23-suggestions.sql) stores private Coming feedback outside family conversations. No existing data was copied.
 
 | Column | Meaning |
 | --- | --- |
