@@ -2,6 +2,9 @@
 
 ## 2026-12-22
 
+- **Famailink birthday details.** Show one shortest path from the viewer to the birthday person using recorded parent, child and spouse links among visible Home identities. A category such as Extended family does not explain the connection. Omit the path if it would require a blocked person. Keep the existing calendar and profile permissions.
+- **Birthday photo.** Prefer the permitted image identified by `People.photo_file_id`. When absent, label a permitted linked image as a family photo because it may show several people. Exclude conversation assets. Use initials when no image is available. Request image bytes only on selection through the existing authenticated media route.
+
 - **Famailink tree and identity.** Steve approved replacing the April category limit on tree navigation. Follow recorded parent and spouse links in either direction within the signed-in member's connected family. Keep existing relationship labels where available and use Extended family for other connected relatives. Name, gender and relationships belong to tree identity. Missing gender uses a neutral avatar. Parents lists and centers the selected person's recorded parents. A spouse of a parent does not automatically become a parent.
 - **Personal details.** Share Vitals within this connected family by default, including when the owner has no matching relationship category for the viewer. Preserve explicit restrictions, lineage choices, person exceptions and blocks on profile content. Keep subscriptions, invitations, group membership, media, stories and conversation permissions separate from expanded navigation.
 - **Reason.** Category filtering removed recorded parents and entire branches. A missing reverse category hid personal details and caused the male avatar to appear when gender was withheld. No schema or family record change is required.

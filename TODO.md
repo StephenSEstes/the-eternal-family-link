@@ -4,6 +4,12 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Famailink birthday photo and family connection (2026-12-22)
+  Priority: High
+  - On Home, select a birthday. Today the dialog has only date, summary and profile link. The calendar omits both photo and family path.
+  - Derive one shortest chain of recorded parent, child and spouse links from the viewer through visible Home identities. Keep the subscription, Vitals and block checks. Include only path names and relationship labels for eligible birthdays.
+  - Batch permitted profile photo metadata. Prefer People.photo_file_id, then a clearly labeled linked family image. Exclude conversation content. Use the existing authenticated image route on open. No schema changes or family record edits.
+  - Keep the profile link, add a mobile-friendly path and photo with loading, initials and missing-path states. Test multi-hop paths, blocks, missing or denied media, image failure and unchanged anniversaries. Run lint, types, tests and build. After deployment approval validate signed-in Home on desktop and mobile and confirm before closing.
 - [ ] Famailink connected tree, navigation and personal details (2026-12-22)
   Priority: High
   - Steve approved connected family navigation, visible name, gender and relationships, and sharing personal details by default. Prototype review deferred. Released `0695aed` on 2026-12-22. All 29 live checks passed. Awaiting Steve's confirmation before closing.

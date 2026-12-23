@@ -1,10 +1,14 @@
 // Static SQL fragments only: callers supply trusted aliases and bind names, never request text.
-export function conversationMediaAudienceSql(asset = "a", viewerBind = "viewerPersonId") {
-  return `(
-    (INSTR(NVL(${asset}.original_object_key, ' '), '/famailink/share/') = 0
+export function nonConversationMediaSql(asset = "a") {
+  return `(INSTR(NVL(${asset}.original_object_key, ' '), '/famailink/share/') = 0
       AND NOT EXISTS (SELECT 1 FROM share_posts source_post
         WHERE TRIM(source_post.file_id) = TRIM(${asset}.file_id)
-          AND TRIM(source_post.family_group_key) = 'famailink-person'))
+          AND TRIM(source_post.family_group_key) = 'famailink-person'))`;
+}
+
+export function conversationMediaAudienceSql(asset = "a", viewerBind = "viewerPersonId") {
+  return `(
+    ${nonConversationMediaSql(asset)}
     OR EXISTS (
       SELECT 1 FROM share_posts source_post
       INNER JOIN share_conversations source_topic ON TRIM(source_topic.conversation_id) = TRIM(source_post.conversation_id)

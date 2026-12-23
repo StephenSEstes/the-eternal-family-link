@@ -13,6 +13,12 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-22 (Famailink birthday details, pending release)
+
+- **Code change.** Selecting a birthday on Home showed a date, summary and profile link. The calendar response had no portrait or named relationship path. Home now derives a shortest path through visible relatives and batches eligible image metadata for upcoming birthdays. The dialog loads the protected image on selection and keeps the path and profile link available if the photo fails.
+- **Privacy.** Keep subscription, Vitals, block and media checks separate. Exclude conversation media and label a linked fallback as a family photo. No migration or data edits. See [design choices](../designchoices.md).
+- **Verification.** All 152 tests passed. A read-only Oracle check matched all 19,184 directed paths to recorded edges. Before viewer permissions, the query found 20 designated headshots and 22 other linked family images. After deployment, check the dialog on desktop and mobile with a headshot, a family photo, unavailable media and multiple generations. Verify anniversaries still open both profile links. Roll back by restoring the prior build.
+
 ## 2026-12-22 (Famailink family tree and personal details, live)
 
 - **Code issue.** Select a child-in-law or a niece or nephew with children in Family Tree. The server limited the graph to named categories, dropping both recorded parents for one visible relative and 52 children across 36 parents in Steve's view. Missing reverse categories hid 42 sets of Vitals. Tree identity depended on Vitals, and the male fallback produced 19 incorrect avatars.

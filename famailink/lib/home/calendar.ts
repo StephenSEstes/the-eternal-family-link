@@ -1,5 +1,10 @@
+import type { ConnectionStep } from "./connections";
+
 export type HomePerson = { id: string; name: string; relation: string; subscribed: boolean };
-export type Profile = HomePerson & { canVitals: boolean; birthDate: string; defaultSubscribed: boolean };
+export type Profile = HomePerson & {
+  canVitals: boolean; canMedia: boolean; birthDate: string; defaultSubscribed: boolean;
+  connection?: ConnectionStep[];
+};
 export type Couple = { first: string; second: string; date: string };
 export type HomeGroup = { id: string; name: string; size: number };
 export type GroupItem = {
@@ -8,6 +13,8 @@ export type GroupItem = {
 export type Milestone = {
   kind: "birthday" | "anniversary"; date: string; title: string; info: string;
   people: { id: string; name: string }[];
+  connection?: ConnectionStep[];
+  photo?: { url: string; headshot: boolean };
 };
 export type HomeData = {
   today: string; viewerName: string; people: HomePerson[]; milestones: Milestone[];
@@ -52,7 +59,7 @@ export function milestonesFor(today: string, viewer: string, profiles: Profile[]
     if (!next) continue;
     const age = !deceased.has(person.id) && next.years > 0 ? `Turns ${next.years}` : "";
     rows.push({ kind: "birthday", title: `${person.name}’s birthday`, date: next.date,
-      info: [person.relation, age].filter(Boolean).join(" · "), people: [link(person)] });
+      info: [person.relation, age].filter(Boolean).join(" · "), people: [link(person)], connection: person.connection });
   }
   const seen = new Set<string>();
   for (const pair of couples) {

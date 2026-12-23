@@ -81,6 +81,27 @@
 .family-home .h-body { white-space:pre-wrap; }
 .family-home .h-entry,.family-home .h-note,.family-home .h-detail { overflow-wrap:anywhere; }
 .family-home .h-detail { margin-top:18px; display:grid; gap:12px; }
+.family-home .h-birthday-summary { display:flex; gap:16px; align-items:center; }
+.family-home .h-birthday-summary small:empty { display:none; }
+.family-home .h-portrait {
+  position:relative; display:grid; place-items:center; flex:none; width:clamp(90px,28vw,144px);
+  aspect-ratio:1; overflow:hidden; border-radius:16px; color:var(--h-rose);
+  background:color-mix(in srgb,var(--h-rose) 10%,var(--surface)); font-size:28px; font-weight:600;
+}
+.family-home .h-portrait img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+.family-home .h-connection { border-top:1px solid var(--line); padding-top:14px; margin-top:4px; }
+.family-home .h-connection h3 { margin:0 0 12px; font-size:16px; }
+.family-home .h-connection ol { list-style:none; padding:0; margin:0; }
+.family-home .h-connection li { position:relative; padding-left:26px; display:grid; line-height:1.4; }
+.family-home .h-connection li+li { padding-top:12px; }
+.family-home .h-connection li+li::before {
+  content:""; position:absolute; left:6px; top:-10px; bottom:10px; border-left:2px solid var(--line);
+}
+.family-home .h-connection li::after {
+  content:""; position:absolute; left:2px; bottom:6px; width:10px; height:10px; border-radius:50%;
+  background:var(--accent-strong); box-shadow:0 0 0 3px var(--surface);
+}
+.family-home .h-connection li:last-child::after { background:var(--h-rose); }
 .family-home .h-detail label { min-width:0; font-size:14px; }
 .family-home .h-detail label:not(.h-follow)>* { width:100%; }
 .family-home .h-detail .h-timing { display:grid; grid-template-columns:1fr 1fr; gap:10px; min-width:0; }

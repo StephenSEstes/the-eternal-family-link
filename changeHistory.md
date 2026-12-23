@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-22 (pending release) — Famailink Home birthday details show a permitted photo and how the relative connects to the viewer. See [verification and release checks](docs/change-summary.md).
+
 - 2026-12-22 (live) — Promoted Famailink `0695aed`. Tree navigation follows recorded family connections. Gender remains visible and Vitals default to shared with connected family. All 29 live checks passed. See [release evidence](docs/change-summary.md).
 
 - 2026-12-20 (live) — Applied the Home migration and promoted Famailink `ba292c6`. Sign-in now opens Home. All 28 live checks passed on the final run. See [release evidence](docs/change-summary.md).

@@ -32,6 +32,7 @@ import type {
 } from "@/lib/access/types";
 import { RELATIONSHIP_LABELS, type LineageSide, type RelationshipCategory } from "@/lib/model/relationships";
 import type { Profile } from "@/lib/home/calendar";
+import { familyConnections } from "@/lib/home/connections";
 
 type HitMap = Map<RelationshipCategory, Set<LineageSide>>;
 
@@ -418,7 +419,12 @@ export async function homeProfiles(viewerPersonId: string): Promise<Profile[]> {
       subscribed: preview.subscription.isSubscribed,
       defaultSubscribed: evaluateSubscriptionDefault(state.subscriptionDefaults, hits).allowed,
       canVitals, birthDate: canVitals ? person.birthDate : "",
+      canMedia: preview.sharing.scopes.media.allowed,
     });
+  }
+  const connection = familyConnections(viewerPersonId, state.graph, new Set(rows.map(p => p.id)));
+  for (const p of rows) {
+    if (p.subscribed && p.birthDate) p.connection = connection(p.id);
   }
   return rows;
 }

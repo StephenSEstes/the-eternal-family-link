@@ -3,6 +3,8 @@ import oracledb from "oracledb";
 import { withConnection } from "@/lib/oci/client";
 import { homeProfiles } from "@/lib/access/preview";
 import { saveSubscriptionChanges } from "@/lib/access/store";
+import { nonConversationMediaSql } from "@/lib/media/audience";
+import { mediaObjectUrl } from "@/lib/oci/object-storage";
 import { addDays, milestonesFor, type GroupItem, type HomeData, type HomeGroup, type parseItem } from "./calendar";
 
 const format = { outFormat: oracledb.OUT_FORMAT_OBJECT };
@@ -32,7 +34,41 @@ async function readCalendar(viewer: string, today: string) {
        WHERE LOWER(TRIM(entity_type)) = 'person'
          AND (LOWER(TRIM(attribute_type)) IN ('death','died') OR LOWER(TRIM(attribute_type_category)) = 'death')`, {}, format);
     const couples = (pairs.rows as Row[]).map(r => ({ first: r.FIRST_ID ?? "", second: r.SECOND_ID ?? "", date: r.WEDDING ?? "" }));
-    return milestonesFor(today, viewer, profiles, couples, new Set((deaths.rows as Row[]).map(r => r.PERSON_ID ?? "")));
+    const dates = milestonesFor(today, viewer, profiles, couples, new Set((deaths.rows as Row[]).map(r => r.PERSON_ID ?? "")));
+    const allowed = new Set(profiles.filter(p => p.canMedia).map(p => p.id));
+    const birthdays = new Map(dates.filter(m => m.kind === "birthday" && allowed.has(m.people[0].id))
+      .map(m => [m.people[0].id, m]));
+    if (!birthdays.size) return dates;
+
+    // One metadata lookup for eligible birthdays. Load the protected image
+    // only when its dialog opens, and never use a group post as a portrait.
+    const binds = Object.fromEntries([...birthdays.keys()].map((id, i) => [`person${i}`, id]));
+    try {
+      const photos = await connection.execute(
+        `SELECT person_id, object_key, headshot FROM (
+           SELECT TRIM(p.person_id) AS person_id,
+             COALESCE(TRIM(a.thumbnail_object_key), TRIM(a.original_object_key)) AS object_key,
+             CASE WHEN TRIM(a.file_id) = TRIM(p.photo_file_id) THEN 'Y' ELSE 'N' END AS headshot,
+             ROW_NUMBER() OVER (PARTITION BY p.person_id ORDER BY
+               CASE WHEN TRIM(a.file_id) = TRIM(p.photo_file_id) THEN 0 ELSE 1 END,
+               a.photo_date DESC NULLS LAST, a.created_at DESC NULLS LAST, a.media_id) AS photo_rank
+           FROM people p JOIN media_links l ON TRIM(l.entity_id) = TRIM(p.person_id)
+           JOIN media_assets a ON TRIM(a.media_id) = TRIM(l.media_id)
+           WHERE TRIM(p.person_id) IN (${Object.keys(binds).map(key => ":" + key).join(",")})
+             AND LOWER(TRIM(l.entity_type)) = 'person'
+             AND LOWER(TRIM(NVL(l.usage_type,'media'))) <> 'share'
+             AND LOWER(TRIM(a.media_kind)) = 'image'
+             AND COALESCE(TRIM(a.thumbnail_object_key), TRIM(a.original_object_key)) IS NOT NULL
+             AND ${nonConversationMediaSql()}
+         ) WHERE photo_rank = 1`, binds, format);
+      for (const row of photos.rows as Row[]) {
+        const birthday = birthdays.get(row.PERSON_ID!);
+        if (birthday && row.OBJECT_KEY) birthday.photo = { url: mediaObjectUrl(row.OBJECT_KEY), headshot: row.HEADSHOT === "Y" };
+      }
+    } catch (error) {
+      console.error("Birthday photos unavailable", (error as { code?: string }).code);
+    }
+    return dates;
   });
   return { viewerName, people, milestones };
 }

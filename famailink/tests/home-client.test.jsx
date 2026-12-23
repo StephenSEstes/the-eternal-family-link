@@ -8,7 +8,7 @@ import { getSessionFromCookieStore } from "@/lib/auth/session";
 vi.mock("@/lib/auth/session",()=>({ getSessionFromCookieStore: vi.fn() }));
 vi.mock("next/navigation",()=>({ redirect: url => { throw Error(url); } }));
 vi.mock("next/link",()=>({ default: ({children,href})=><a href={href}>{children}</a>,useLinkStatus:()=>({pending:false}) }));
-vi.mock("next/image",()=>({ default:()=>null }));
+vi.mock("next/image",()=>({ default:({src,alt,onError,onLoad})=><img src={src} alt={alt} onError={onError} onLoad={onLoad}/> }));
 let host, root, data, writes;
 const click = async el=>{ await act(async()=>{el.click();}); };
 const button = name=>[...host.querySelectorAll("button")].find(b=>b.textContent.trim()===name);
@@ -47,6 +47,33 @@ it("guards the default screen and loads Home for a signed-in member with a profi
   expect(host.querySelector('nav a[href="/"]').textContent).toContain("Home");
   await click(host.querySelector(".h-entry"));
   expect(host.querySelector("dialog a").getAttribute("href")).toBe("/tree?personId=a");
+  expect(host.querySelector("dialog").textContent).toContain("No photo available");
+  expect(host.querySelector("dialog img")).toBeNull();
+});
+it("shows a named connection immediately and keeps it if the private image fails",async()=>{
+  data.milestones[0].connection=[{name:"Morgan",relationship:"spouse"},{name:"Alice",relationship:"mother"}];
+  data.milestones[0].photo={url:"/api/media/object?key=portrait",headshot:true};
+  await render();
+  expect(host.querySelector(".h-portrait")).toBeNull();
+  await click(host.querySelector(".h-entry"));
+  const dialog=host.querySelector("dialog"), img=dialog.querySelector("img");
+  expect(img.getAttribute("src")).toBe("/api/media/object?key=portrait");
+  expect(dialog.textContent).toContain("Loading photo");
+  await act(async()=>img.dispatchEvent(new Event("error")));
+  expect(dialog.querySelector("img")).toBeNull();
+  expect(dialog.textContent).toContain("No photo available");
+  expect([...dialog.querySelectorAll("li")].map(li=>li.textContent)).toEqual(["You","Your spouseMorgan","Morgan’s motherAlice"]);
+});
+it("labels a family image and leaves the anniversary dialog alone",async()=>{
+  data.milestones[0].photo={url:"/api/media/object?key=family",headshot:false};
+  data.milestones.push({...data.milestones[0],title:"Anniversary",kind:"anniversary"});
+  await render();
+  await click(host.querySelector(".h-entry"));
+  await act(async()=>host.querySelector("dialog img").dispatchEvent(new Event("load")));
+  expect(host.querySelector("dialog").textContent).toContain("Family photo");
+  await click(host.querySelector('[aria-label="Close"]'));
+  await click(host.querySelectorAll(".h-entry")[1]);
+  expect(host.querySelector("dialog img,dialog ol")).toBeNull();
 });
 it("keeps a failed event draft and reuses its id on retry",async()=>{
   await render();await click(button("Add event"));

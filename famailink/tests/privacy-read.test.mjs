@@ -38,6 +38,12 @@ describe("current profile authorization", () => {
     const profiles = await homeProfiles("bob");
     expect(profiles.some(p => p.id === "unrelated")).toBe(false);
     expect(profiles.find(p => p.id === "alice")).toMatchObject({ subscribed:true, birthDate:"1980-01-02" });
+    expect(profiles.find(p => p.id === "alice").connection).toEqual([
+      { name:"parent", relationship:"mother" }, { name:"alice", relationship:"daughter" },
+    ]);
+    listBlockedPersonIds.mockResolvedValue(["parent"]);
+    expect((await homeProfiles("bob")).find(p => p.id === "alice").connection).toEqual([]);
+    listBlockedPersonIds.mockResolvedValue([]);
     listAllSharePersonExceptions.mockResolvedValue([{ownerPersonId:"alice",targetPersonId:"bob",effect:"deny",shareVitals:false}]);
     expect((await homeProfiles("bob")).find(p => p.id === "alice")).toMatchObject({ subscribed:true, canVitals:false, birthDate:"" });
     listBlockedPersonIds.mockResolvedValue(["alice"]);

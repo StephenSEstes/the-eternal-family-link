@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ActionFeedback } from "./ActionFeedback";
 import { FamailinkChrome } from "./FamailinkChrome";
@@ -87,9 +88,42 @@ function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => voi
   </>;
 }
 
+function BirthdayDetails({ item }: { item: Milestone }) {
+  const { photo, connection } = item;
+  const name = item.people[0].name;
+  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
+  const initials = name.split(/\s+/).filter(Boolean).map(part => part[0]).slice(0, 2).join("");
+  const showPhoto = photo && status !== "failed";
+  return <>
+    <div className="h-birthday-summary">
+      <div className="h-portrait">
+        {status !== "loaded" && <span aria-hidden="true">{initials}</span>}
+        {showPhoto && <Image unoptimized loading="eager" width={144} height={144}
+          src={photo.url} alt={photo.headshot ? name : `From ${name}’s family photos`}
+          onLoad={() => setStatus("loaded")} onError={() => setStatus("failed")} />}
+      </div>
+      <div><strong>{longDate(item.date)}</strong><p>{item.info}</p>
+        <small role="status">{!showPhoto ? "No photo available" : status === "loading" ? "Loading photo…"
+          : photo.headshot ? "" : "Family photo"}</small>
+      </div>
+    </div>
+    <section className="h-connection">
+      <h3>How you’re connected</h3>
+      {connection?.length ? <ol>
+        <li><strong>You</strong></li>
+        {connection.map((step, index) => <li key={index}>
+          <small>{index ? `${connection[index - 1].name}’s` : "Your"} {step.relationship}</small>
+          <strong>{step.name}</strong>
+        </li>)}
+      </ol> : <p>The family path is unavailable.</p>}
+    </section>
+  </>;
+}
+
 function Details({ item, data }: { item: Detail; data: HomeData }) {
   if ("people" in item) return <div className="h-detail">
-    <strong>{longDate(item.date)}</strong><p>{item.info}</p>
+    {item.kind === "birthday" ? <BirthdayDetails key={item.people[0].id} item={item} />
+      : <><strong>{longDate(item.date)}</strong><p>{item.info}</p></>}
     <div className="h-links">{item.people.map(p => <Link className="secondary-button" key={p.id}
       href={`/tree?personId=${encodeURIComponent(p.id)}`}><NavigationLabel>View {p.name}’s profile</NavigationLabel></Link>)}</div>
   </div>;

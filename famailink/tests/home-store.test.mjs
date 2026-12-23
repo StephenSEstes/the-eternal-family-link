@@ -35,6 +35,35 @@ beforeEach(()=>{
   }}));
 });
 afterEach(()=>db.close());
+it("prefers the canonical headshot, excludes conversation images and respects separate media grants",async()=>{
+  const relative={id:"alice",name:"Alice",birthDate:"1980-01-02",subscribed:true,canVitals:true,canMedia:true,
+    connection:[{name:"Alice",relationship:"mother"}]};
+  homeProfiles.mockResolvedValue([relative]);
+  db.exec(`ALTER TABLE people ADD COLUMN photo_file_id TEXT;
+    INSERT INTO people(person_id,photo_file_id) VALUES ('alice','portrait');
+    CREATE TABLE media_assets(media_id TEXT,file_id TEXT,media_kind TEXT,thumbnail_object_key TEXT,
+      original_object_key TEXT,photo_date TEXT,created_at TEXT);
+    CREATE TABLE media_links(media_id TEXT,entity_id TEXT,entity_type TEXT,usage_type TEXT);
+    CREATE TABLE share_posts(file_id TEXT,family_group_key TEXT);
+    INSERT INTO media_assets VALUES
+      ('1','portrait','image','head shot','full','2019',NULL),
+      ('2','family','image',NULL,'family','2020',NULL),
+      ('3','group','image','group','private','2021',NULL),
+      ('4','orphan','image','orphan','efl-media/famailink/share/file','2022',NULL),
+      ('5','movie','video','film','clip','2023',NULL);
+    INSERT INTO media_links SELECT media_id,'alice','person','photo' FROM media_assets;
+    INSERT INTO share_posts VALUES ('group','famailink-person');`);
+  const result=await read();
+  expect(result.milestones[0]).toMatchObject({connection:relative.connection,photo:{headshot:true,url:"/api/media/object?key=head%20shot"}});
+  expect(JSON.stringify(result.people)).not.toMatch(/connection|photo|canMedia/);
+  db.exec("UPDATE people SET photo_file_id=NULL");
+  expect((await read()).milestones[0].photo).toEqual({headshot:false,url:"/api/media/object?key=family"});
+  relative.canMedia=false;
+  expect((await read()).milestones[0].photo).toBeUndefined();
+  relative.canMedia=true;
+  relative.canVitals=false;
+  expect((await read()).milestones).toEqual([]);
+});
 it("returns only authorized groups and posts, without raw private dates",async()=>{
   expect((await read()).groups).toEqual([{id:"g",name:"My family",size:2}]);
   expect(await publishHomeItem("author",base)).toBe(true);
