@@ -6,7 +6,7 @@ I will update this list as we add, complete, or remove work.
 ## Active
 - [ ] Famailink connected tree, navigation and personal details (2026-12-22)
   Priority: High
-  - Steve approved connected family navigation, visible name, gender and relationships, and sharing personal details by default. Prototype review deferred. No deployment or data changes in this phase.
+  - Steve approved connected family navigation, visible name, gender and relationships, and sharing personal details by default. Prototype review deferred. Released `0695aed` on 2026-12-22. All 29 live checks passed. Awaiting Steve's confirmation before closing.
   - Reproduce from Steve's tree. Category filtering shows only 85 of 139 connected people, drops both parents for one relative and hides children for 36 parents. Missing reverse categories suppress 42 sets of Vitals. The male fallback misrepresents 19 people.
   - Derive connected relatives from recorded parent and spouse edges. Use the full component for the tree, access maps, per-person controls and privacy choices. Preserve existing group and invite eligibility. Default missing reverse categories to shared Vitals within this component only. Enforce person exceptions, saved rules, blocks and existing media, story and conversation boundaries. Keep gender in tree identity when Vitals are restricted.
   - Align the map and focus chips with direct relationships, including one-parent households. Show selected parents and correct avatars. Use a neutral fallback for missing gender. Document decisions and prototype drift.
