@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-24 (pending) — Photo Memories and subscriber-only Home announcements. See [migration, design and verification](docs/change-summary.md). No deployment yet.
+- 2026-12-24 (live) — Released [Photo Memories and subscriber announcements](https://famailink-mvp.vercel.app/) in `fc13291`. Verified manual face tagging and recipient privacy. Oracle Vision rejected automatic analysis at its service limit. See [release checks and follow-up](docs/change-summary.md).
 
 - 2026-12-24 (live) — Released [Famailink Share](https://famailink-mvp.vercel.app/conversations) and Settings under the Home initials. Final build `a8d2fc1` includes local timestamp and Oracle connection corrections. Verified two signed-in sessions and removed the temporary test data. See [checks and remaining phone validation](docs/change-summary.md).
 
