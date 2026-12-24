@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-24 — Promoted Famailink `4c97436` with compact Share conversations, photo details, automatic updates, Settings under Home initials and push retries. Added a follow-up for inbox times across time zones. See [release checks](docs/change-summary.md).
+- 2026-12-24 — Promoted Famailink Share and Settings (`4c97436`) and corrected local timestamps (`2858784`). Added a single retry for a dropped Oracle connection before database work begins. See [release checks](docs/change-summary.md).
 
 - 2026-12-23 (live) — Applied the Oracle suggestions migration and promoted Famailink `0d56ee7`. Coming lists AI history builder exports and accepts private ideas and improvements. All 17 live checks passed. See [release checks and migration](docs/change-summary.md).
 

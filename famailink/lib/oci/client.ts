@@ -95,7 +95,14 @@ async function getPool() {
 
 export async function withConnection<T>(work: (connection: any) => Promise<T>) {
   const pool = await getPool();
-  const connection = await pool.getConnection();
+  // A new connection can drop during the Oracle handshake. Retry only checkout,
+  // before the caller can run SQL or commit a message.
+  const connection = await pool.getConnection().catch(async (error: unknown) => {
+    const failure = error as { code?: string; isRecoverable?: boolean } | null;
+    if (!failure?.isRecoverable || (failure.code !== "NJS-500" && failure.code !== "NJS-521")) throw error;
+    await new Promise(resolve => setTimeout(resolve, 200));
+    return pool.getConnection();
+  });
   try {
     return await work(connection);
   } finally {
