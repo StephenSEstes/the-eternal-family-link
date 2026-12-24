@@ -1,7 +1,8 @@
+import { validReview } from "@/lib/media/memories";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { replaceConversationPostTags } from "@/lib/conversations/store";
-import { actorFromSession, isRecord, jsonError, normalize, readStringArray } from "@/lib/conversations/route-helpers";
+import { actorFromSession, isRecord, normalize, readStringArray } from "@/lib/conversations/route-helpers";
 
 type RouteContext = {
   params: Promise<{ circleId: string; conversationId: string; postId: string }>;
@@ -18,6 +19,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     || typeof payload.label !== "string" || typeof payload.description !== "string" || typeof payload.photoDate !== "string") {
     return NextResponse.json({ error: "A complete photo details form is required. Reopen the photo and try again." }, { status: 400 });
   }
+  const ids=readStringArray(payload.personIds);
+  const review=payload.review;
+  if(ids.length>500||payload.label.length>512||payload.description.length>12000||
+    (review!==undefined&&!validReview(review,ids,payload.photoDate.trim()))) {
+    return NextResponse.json({error:"Invalid photo details. Check the date and people."},{status:400});
+  }
   const { circleId, conversationId, postId } = await context.params;
   try {
     const result = await replaceConversationPostTags({
@@ -25,13 +32,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       circleId,
       conversationId,
       postId,
-      personIds: readStringArray(payload.personIds),
+      personIds: ids, review,
       label: normalize(payload.label),
       description: normalize(payload.description),
       photoDate: normalize(payload.photoDate),
     });
     return NextResponse.json(result);
   } catch (error) {
-    return jsonError(error, "update_post_tags_failed", 400);
+    if(error instanceof Error && error.message==="stale_photo")return NextResponse.json({error:"This photo changed. Reopen it to review the latest details."},{status:409});
+    return NextResponse.json({error:"Unable to save. Check access and try again."},{status:400});
   }
 }

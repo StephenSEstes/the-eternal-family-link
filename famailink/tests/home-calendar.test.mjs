@@ -42,5 +42,5 @@ it("accepts only bounded event data or a nonempty announcement", () => {
     {date:"2026-12-32"},{time:"24:00"},{text:".".repeat(501)},{kind:"announcement"},{kind:"unknown"}]) {
     expect(parseItem({...item,...invalid},today)).toBeNull();
   }
-  expect(parseItem({...item,kind:"announcement",text:"News"},today).date).toBe("");
+  expect(parseItem({...item,kind:"announcement",text:"News"},today)).toBeNull();
 });

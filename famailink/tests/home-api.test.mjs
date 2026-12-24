@@ -20,7 +20,7 @@ function request(method, body, zone = "UTC") {
   }), { nextUrl });
 }
 const notice = { id: "12345678-1234-4321-9234-123456789abc", kind: "announcement",
-  title: "Welcome", text: "Come join us", groupId: "group", authorPersonId: "other" };
+  title: "Welcome", text: "Come join us", selection:{side:"everyone",scope:"all",spouses:false,roles:[],add:[],exclude:[]},recipientIds:["a"],authorPersonId:"other" };
 
 describe("signed-in Home", () => {
   beforeEach(() => {
@@ -57,9 +57,9 @@ describe("signed-in Home", () => {
     expect((await POST(request("POST", { ...notice, kind: "event", date: "2025-02-31" }))).status).toBe(400);
     expect(publishHomeItem).not.toHaveBeenCalled();
     publishHomeItem.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    expect((await POST(request("POST", notice))).status).toBe(404);
+    expect((await POST(request("POST", notice))).status).toBe(409);
     expect((await POST(request("POST", notice))).status).toBe(200);
-    expect(publishHomeItem).toHaveBeenCalledWith("viewer", expect.objectContaining({ groupId: "group" }));
+    expect(publishHomeItem).toHaveBeenCalledWith("viewer", expect.objectContaining({ recipientIds:["a"] }));
     expect(publishHomeItem.mock.calls[0][1]).not.toHaveProperty("authorPersonId");
   });
 

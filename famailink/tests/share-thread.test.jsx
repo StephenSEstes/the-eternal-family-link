@@ -93,9 +93,9 @@ it("keeps an original-only photo visible and available for tagging", async () =>
   expect(host.querySelector(".conversation-image-frame img")?.getAttribute("src")).toBe("/sample.jpg");
   expect(host.querySelectorAll("textarea")).toHaveLength(1);
   await act(()=>host.querySelector(".album-tile").click());
-  expect(host.textContent).toContain("Link people & add photo details");
+  expect(host.textContent).toContain("Photo Memories");
   await act(()=>host.querySelector(".photo-links button").click());
-  expect(host.querySelector('[aria-label="Tag people in photo"]')).toBeTruthy();
+  expect(host.querySelector('[aria-label="Photo Memories"]')).toBeTruthy();
 });
 it.each([true, false])("only clears thread and group badges for an acknowledged read (%s)", async (ok) => {
   receiptOk = ok;

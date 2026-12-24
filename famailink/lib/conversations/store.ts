@@ -1,4 +1,7 @@
 import { findUploadPostId, lockUploadPublication } from "@/lib/conversations/upload-publication";
+import type { Review } from "@/lib/media/memories";
+import { photoDateLabel } from "@/lib/media/memories";
+import { photoPeople } from "@/lib/media/memories.server";
 import { albumOf } from "@/lib/media/album";
 import { PILOT_ID } from "@/lib/whatsapp/transcript";
 import "server-only";
@@ -432,7 +435,7 @@ function buildMediaObject(row: Record<string, unknown>, directObjectUrlFactory: 
     mediaKind: getCell(row, "MEDIA_KIND"),
     label: getCell(row, "MEDIA_LABEL") || getCell(row, "FILE_NAME"),
     description: getCell(row, "MEDIA_DESCRIPTION"),
-    photoDate: getCell(row, "MEDIA_PHOTO_DATE"),
+    photoDate: photoDateLabel(getCell(row, "MEDIA_PHOTO_DATE"),getCell(row,"DATE_PRECISION")),
     sourceProvider: getCell(row, "SOURCE_PROVIDER"),
     mimeType: getCell(row, "MIME_TYPE"),
     fileName: getCell(row, "FILE_NAME"),
@@ -1614,6 +1617,7 @@ export async function listConversationPosts(input: {
          a.label AS media_label,
          a.description AS media_description,
          a.photo_date AS media_photo_date,
+         (SELECT v.date_precision FROM famailink_photo_reviews v WHERE v.file_id=a.file_id) AS date_precision,
          a.source_provider,
          a.mime_type,
          a.file_name,
@@ -1686,6 +1690,7 @@ export async function replaceConversationPostTags(input: {
   label?: string;
   description?: string;
   photoDate?: string;
+  review?: Review;
 }): Promise<ConversationPostTagUpdate> {
   const actorPersonId = normalize(input.actor.personId);
   const postId = normalize(input.postId);
@@ -1694,6 +1699,7 @@ export async function replaceConversationPostTags(input: {
   const description = normalize(input.description);
   const photoDate = normalize(input.photoDate);
   if (!actorPersonId || !postId) throw new Error("post_not_found");
+  const allowed=new Set((await photoPeople(actorPersonId,input.circleId)).map(person=>person.personId));
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
@@ -1733,6 +1739,28 @@ export async function replaceConversationPostTags(input: {
       throw new Error("image_post_required");
     }
 
+    // Serialize reviews with the original asset. Never let an older whole-form
+    // replacement silently discard another family member's face placements.
+    await connection.execute("SELECT media_id FROM media_assets WHERE media_id=:mediaId FOR UPDATE",{mediaId});
+    const current=await connection.execute("SELECT revision FROM famailink_photo_reviews WHERE file_id=:fileId",{fileId},OUT_FORMAT);
+    const revision=Number(current.rows?.[0]?.REVISION??0);
+    if(revision!==(input.review?.revision??0))throw new Error("stale_photo");
+    const existing=await listTaggedPeopleByFileId(connection,[fileId]);
+    const retained=new Set((existing.get(fileId)??[]).map(p=>p.personId));
+    if(requestedPersonIds.some(id=>!allowed.has(id)&&!retained.has(id))||
+       input.review?.faces.some(f=>!allowed.has(f.personId)&&!retained.has(f.personId)))throw new Error("tagged_person_not_found");
+    if(input.review){
+      const {precision,source,faces}=input.review;
+      const fields={fileId,precisionValue:precision,dateSource:source};
+      if(revision)await connection.execute(`UPDATE famailink_photo_reviews SET date_precision=:precisionValue,
+        date_source=:dateSource,revision=revision+1 WHERE file_id=:fileId`,fields);
+      else await connection.execute(`INSERT INTO famailink_photo_reviews(file_id,date_precision,date_source)
+        VALUES (:fileId,:precisionValue,:dateSource)`,fields);
+      await connection.execute("DELETE FROM famailink_photo_faces WHERE file_id=:fileId",{fileId});
+      for(const f of faces)await connection.execute(`INSERT INTO famailink_photo_faces
+        (file_id,person_id,center_x,center_y,face_width,face_height) VALUES (:fileId,:personId,:x,:y,:w,:h)`,
+        {fileId,personId:f.personId,x:f.x,y:f.y,w:f.width,h:f.height});
+    }
     const savedPeople: ConversationTaggedPerson[] = [];
     if (requestedPersonIds.length) {
       const peopleBinds: Record<string, unknown> = {};
@@ -1853,7 +1881,7 @@ export async function replaceConversationPostTags(input: {
       media: {
         label,
         description,
-        photoDate,
+        photoDate:photoDateLabel(photoDate,input.review?.precision),
       },
     };
   });

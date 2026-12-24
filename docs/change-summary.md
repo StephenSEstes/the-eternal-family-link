@@ -13,6 +13,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-24 (Photo Memories and Home announcement audiences, pending)
+
+- **Cause and reproduction.** Open a Share album and link people. The original form could save only photo-wide names and a full date. Home required a Share group even for an announcement to siblings. The old form, validator, mandatory thread ID and membership join all assumed a group. These are code and schema changes. No family record repair is required.
+- **Decisions.** Steve approved the separate face review and subscriber-only audiences in [design choices](../designchoices.md). Photo Memories retains confirmed regions, date precision and evidence, supports manual taps and optional OCI suggestions, and links confirmed names without changing access. Family questions use the existing reply action. Home freezes the reviewed recipients, rechecks access and subscriptions, and keeps old group announcements and events separate.
+- **Release order.** Apply [the migration](../famailink/migrations/2026-12-24-memories-announcements.sql) once before the new routes receive traffic. Confirm earlier rows retain their thread IDs and group audience. Verify OCI Vision access with a disposable image. Camera metadata and scene detection run only on request. Name comparison uses up to three reviewed photos from the same topic. No face vectors are saved.
+- **Verify on deployment.** With disposable accounts, check group and topic access loss, old group reads, unpublished exclusions, subscription changes, frozen recipient lists and identical retries. On phones, check portrait rotation, missed faces, rejection, manual taps, concurrent saves, partial dates, linked profiles, a question and its reply, and that original bytes remain unchanged. Check author-only recipient names and no announcement alerts.
+- **Rollback.** Restore the previous app release while retaining migrated rows and tables. Earlier Home reads ignore threadless announcements. Preserve new data and reconcile any edits made by the older tag editor before resuming.
+
 ## 2026-12-24 (Famailink Share and Settings, live)
 
 - **Production.** Promoted `a8d2fc1` (`dpl_FqaWfaXeF8HdUFHwRe2HdPmMArky`) to [Famailink Share](https://famailink-mvp.vercel.app/conversations). The immediately preceding build was `2858784`. All 194 tests, lint, TypeScript and production build passed. Vercel assigned the production alias to the same build that passed repeated staged sign-in, Share, Settings and topic checks. No design decision change.

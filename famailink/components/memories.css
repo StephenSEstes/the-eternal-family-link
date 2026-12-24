@@ -1,0 +1,192 @@
+@import "./share.css";
+
+.share-dialog[aria-label="Photo Memories"] {
+  width: min(900px, calc(100% - 20px));
+  max-width: none;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.pm-panel {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--text);
+}
+.pm-panel .action-feedback {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: white;
+}
+.pm-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  gap: 16px;
+}
+.pm-body section,
+.pm-panel .pm-picker {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  align-content: start;
+}
+.pm-panel small,
+.pm-panel .pm-caption {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.pm-panel label {
+  display: grid;
+  font-size: 14px;
+  gap: 4px;
+  font-weight: 600;
+  min-width: 0;
+}
+.pm-panel :is(input:not([type="checkbox"]), textarea, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  background: white;
+  padding: 10px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 400;
+  font-size: 16px;
+}
+.pm-panel label.pm-check {
+  display: flex;
+  font-weight: 400;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+.pm-panel .pm-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.pm-panel summary {
+  color: var(--accent-strong);
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pm-panel .pm-image {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface-soft);
+}
+.pm-panel .pm-image .pm-tap {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  cursor: crosshair;
+}
+.pm-panel .pm-tap img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  border-radius: 0;
+}
+.pm-panel .pm-image .pm-spot {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  padding: 0;
+  border: 2px solid white;
+  border-radius: 30%;
+  box-shadow: 0 1px 6px #0005;
+  color: white;
+}
+.pm-panel .pm-image .pm-spot[aria-pressed="true"] {
+  outline: 3px solid var(--accent-strong);
+  z-index: 1;
+}
+.pm-panel .pm-spot span {
+  background: #193748ef;
+  padding: 4px 8px;
+  border-radius: 18px;
+  color: white;
+  white-space: nowrap;
+  max-width: 110px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateY(65%);
+}
+.pm-panel .pm-spot .pm-confirmed {
+  background: #086b71;
+}
+.pm-bar,
+.pm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  justify-content: space-between;
+}
+.pm-tags {
+  justify-content: start;
+}
+.pm-panel .pm-picker {
+  background: var(--surface-soft);
+  border-radius: 14px;
+  padding: 10px;
+}
+.pm-panel .pm-list {
+  display: grid;
+  max-height: 190px;
+  overflow: auto;
+  gap: 5px;
+}
+.pm-panel .pm-crop {
+  width: 80px;
+  height: 80px;
+  border-radius: 14px;
+  background-repeat: no-repeat;
+}
+.pm-panel .pm-list button {
+  justify-content: start;
+}
+.pm-panel .pm-actions {
+  position: sticky;
+  z-index: 2;
+  bottom: -16px;
+  background: white;
+  border-top: 1px solid var(--line);
+  padding-block: 8px;
+}
+.pm-panel .pm-caption { margin: 0; }
+.pm-panel :is(input, textarea, select, summary, button) { scroll-margin-block: 60px 80px; }
+.pm-panel .pm-actions button {
+  flex: auto;
+}
+@media (min-width: 760px) {
+  .pm-body {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 420px) {
+  .share-dialog[aria-label="Photo Memories"] {
+    padding: 12px;
+  }
+  .pm-panel .pm-actions {
+    bottom: -12px;
+  }
+}

@@ -1,4 +1,5 @@
 import "server-only";
+import { photoDateLabel } from "@/lib/media/memories";
 
 import oracledb from "oracledb";
 import { mediaObjectUrl } from "@/lib/oci/object-storage";
@@ -740,6 +741,7 @@ async function listPersonMediaForIds(personIds: string[], viewerPersonId: string
               a.label,
               a.description,
               a.photo_date,
+              (SELECT v.date_precision FROM famailink_photo_reviews v WHERE v.file_id=a.file_id) AS date_precision,
               a.created_at,
               a.source_provider,
               a.original_object_key,
@@ -792,7 +794,7 @@ async function listPersonMediaForIds(personIds: string[], viewerPersonId: string
         mediaKind,
         label: getCell(row, "LABEL"),
         description: getCell(row, "DESCRIPTION"),
-        photoDate: getCell(row, "PHOTO_DATE"),
+        photoDate: photoDateLabel(getCell(row,"PHOTO_DATE"),getCell(row,"DATE_PRECISION")),
         fileName: getCell(row, "FILE_NAME"),
         mimeType,
         sourceProvider,

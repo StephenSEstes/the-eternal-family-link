@@ -213,7 +213,7 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
         {media.description && <p>{media.description}</p>}
         {media.mediaKind==="image" && <div className="photo-links">
           {media.taggedPeople?.map(person => <Link key={person.personId} href={`/tree?personId=${encodeURIComponent(person.personId)}`}>{person.displayName}</Link>)}
-          <button disabled={busy} onClick={() => tag(viewed)}>{media.taggedPeople?.length ? "Edit links & details" : "Link people & add photo details"}</button>
+          <button disabled={busy} onClick={() => tag(viewed)}>Photo Memories</button>
         </div>}
         <div className="viewer-actions">
           <button disabled={busy} onClick={() => { setViewId(""); reply(viewed); }}><Icon name="reply" size={18} />Reply</button>

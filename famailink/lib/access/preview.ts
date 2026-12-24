@@ -75,7 +75,7 @@ function sideMatches(selection: DefaultLineageSelection, sides: Set<LineageSide>
   return sides.has(selection);
 }
 
-function evaluateSubscriptionDefault(
+export function evaluateSubscriptionDefault(
   rules: SubscriptionDefaultRule[],
   targetHits: HitMap | undefined,
 ): PreviewScopeResult {

@@ -1,3 +1,4 @@
+import { announcementDirectory } from "@/lib/home/announcements.server";
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { runViewerRecompute } from "@/lib/access/recompute";
@@ -19,6 +20,7 @@ async function home(request: NextRequest) {
     return respond({ error: "invalid_zone" }, 400);
   }
   try {
+    if (request.method === "GET" && request.nextUrl.searchParams.get("audience")==="1") return respond(await announcementDirectory(viewer));
     if (request.method === "GET") return respond(await readHome(viewer, today));
     if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
       return respond({ error: "invalid_content_type" }, 415);
@@ -36,7 +38,7 @@ async function home(request: NextRequest) {
     }
     const item = parseItem(body, today);
     if (!item) return respond({ error: "invalid_item" }, 400);
-    if (!await publishHomeItem(viewer, item)) return respond({ error: "group_unavailable" }, 404);
+    if (!await publishHomeItem(viewer, item)) return item.kind==="announcement"?respond({error:"audience_changed"},409):respond({ error: "group_unavailable" }, 404);
     return respond({ ok: true });
   } catch (error) {
     console.error("Home request failed", (error as { code?: string }).code);

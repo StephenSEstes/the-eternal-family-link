@@ -1,0 +1,198 @@
+import "server-only";
+import sharp from "sharp";
+import exifr from "exifr";
+import { composeRequest, DefaultRequestSigner, FetchHttpClient } from "oci-common";
+import { AIServiceVisionClient } from "oci-aivision";
+import { getOciAuthenticationProvider } from "@/lib/oci/auth";
+import { readOciUploadObject } from "@/lib/oci/object-storage";
+import { captureDate, type Region, type Suggestions } from "./memories";
+import { photoPeople, referencePhotos } from "./memories.server";
+
+type Row = Record<string, string>;
+type Detection = {
+  boundingPolygon?: { normalizedVertices?: { x: number; y: number }[] };
+  embeddings?: number[];
+};
+type Label = { name: string; confidence: number };
+type Insight = { detectedFaces?: Detection[]; labels?: Label[]; imageObjects?: Label[]; errors?: unknown[] };
+async function vision(bytes: Buffer, match = false): Promise<Insight> {
+  const region = process.env.OCI_REGION?.trim();
+  const compartmentId =
+    process.env.OCI_VISION_COMPARTMENT_OCID?.trim() || process.env.OCI_TENANCY_OCID?.trim();
+  if (!region || !compartmentId) throw Error("vision_config");
+  const { provider } = getOciAuthenticationProvider();
+  const httpClient = new FetchHttpClient(new DefaultRequestSigner(provider), undefined, {
+    signal: AbortSignal.timeout(8500),
+  });
+  const service = new AIServiceVisionClient({ httpClient });
+  service.regionId = region;
+  const features = match
+    ? [{ featureType: "FACE_EMBEDDING", maxResults: 20, shouldReturnLandmarks: true }]
+    : [
+        { featureType: "FACE_DETECTION", maxResults: 20 },
+        { featureType: "IMAGE_CLASSIFICATION", maxResults: 8 },
+        { featureType: "OBJECT_DETECTION", maxResults: 8 },
+      ];
+  const request = await composeRequest({
+    method: "POST",
+    baseEndpoint: service.endpoint,
+    path: "/actions/analyzeImage",
+    defaultHeaders: {},
+    headerParams: { "Content-Type": "application/json" },
+    bodyContent: JSON.stringify({
+      compartmentId,
+      image: { source: "INLINE", data: bytes.toString("base64") },
+      features,
+    }),
+  });
+  const response = await httpClient.send(request);
+  if (!response.ok) throw Error("vision_unavailable");
+  return response.json();
+}
+async function original(row: Row) {
+  const size = Number(row.FILE_SIZE_BYTES);
+  if (!Number.isSafeInteger(size) || size <= 0 || size > 40 * 1024 * 1024) throw Error("invalid_photo_size");
+  const data = await readOciUploadObject(row.ORIGINAL_OBJECT_KEY, size);
+  if (!data) throw Error("photo_unavailable");
+  return data;
+}
+const prepare = (data: Buffer) =>
+  sharp(data, { limitInputPixels: 80000000 })
+    .rotate()
+    .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 82 })
+    .toBuffer();
+
+export function region(face: Detection): Region | null {
+  const points = face.boundingPolygon?.normalizedVertices;
+  if (!points?.length) return null;
+  const xs = points.map((p) => p.x ?? 0),
+    ys = points.map((p) => p.y ?? 0);
+  const left = Math.max(0, Math.min(...xs)),
+    top = Math.max(0, Math.min(...ys));
+  const width = Math.min(1, Math.max(...xs)) - left,
+    height = Math.min(1, Math.max(...ys)) - top;
+  return width > 0 && height > 0 ? { x: left + width / 2, y: top + height / 2, width, height } : null;
+}
+export function similarity(a: number[], b: number[]) {
+  if (!a.length || a.length !== b.length) return 0;
+  const dot = (x: number[], y: number[]) => x.reduce((sum, v, i) => sum + v * y[i], 0);
+  return dot(a, b) / Math.sqrt(dot(a, a) * dot(b, b)) || 0;
+}
+function at(box: Region, faces: Detection[]) {
+  const inside = faces.filter((f) => {
+    const r = region(f);
+    return (
+      r &&
+      f.embeddings?.length &&
+      Math.abs(r.x - box.x) < box.width / 2 &&
+      Math.abs(r.y - box.y) < box.height / 2
+    );
+  });
+  return inside.length === 1 ? inside[0].embeddings : undefined;
+}
+async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Suggestions["faces"]) {
+  const [people, refs] = await Promise.all([
+    photoPeople(viewer, row.THREAD_ID),
+    referencePhotos(viewer, row),
+  ]);
+  const allowed = new Set(people.map((p) => p.personId));
+  const candidates = new Map<string, number[]>();
+  const files = new Set<string>();
+  // Embeddings live only for this request. Do not use unrelated profiles or another topic.
+  for (const ref of refs) {
+    if (files.size >= 3) break;
+    if (files.has(ref.FILE_ID) || !allowed.has(ref.PERSON_ID)) continue;
+    files.add(ref.FILE_ID);
+    const detected = (await vision(await prepare(await original(ref)), true)).detectedFaces ?? [];
+    for (const sample of refs.filter((r) => r.FILE_ID === ref.FILE_ID && allowed.has(r.PERSON_ID))) {
+      const vector = at(
+        {
+          x: Number(sample.CENTER_X),
+          y: Number(sample.CENTER_Y),
+          width: Number(sample.FACE_WIDTH),
+          height: Number(sample.FACE_HEIGHT),
+        },
+        detected,
+      );
+      if (vector) candidates.set(sample.PERSON_ID, vector);
+    }
+  }
+  if (!candidates.size) return;
+  const found = (await vision(bytes, true)).detectedFaces ?? [];
+  for (const face of faces) {
+    const vector = at(face, found);
+    if (!vector) continue;
+    const scores = Array.from(candidates, ([id, v]) => ({ id, score: similarity(v, vector) })).sort(
+      (a, b) => b.score - a.score,
+    );
+    if (
+      scores[0].score >= 0.72 &&
+      scores[0].score - (scores[1]?.score ?? 0) > 0.08 &&
+      !faces.some((f) => f.suggestion === scores[0].id)
+    )
+      face.suggestion = scores[0].id;
+  }
+}
+
+export async function analyzeMemory(viewer: string, row: Row, match: boolean): Promise<Suggestions> {
+  const data = await original(row);
+  const exif = await exifr.parse(data, { pick: ["DateTimeOriginal"], reviveValues: false }).catch(() => null);
+  const result: Suggestions = {
+    ...captureDate(exif?.DateTimeOriginal, row.FILE_NAME || ""),
+    faces: [],
+    label: "",
+    description: "",
+    notice: "",
+  };
+  try {
+    const bytes = await prepare(data);
+    const scene = await vision(bytes);
+    for (const face of scene.detectedFaces ?? []) {
+      const r = region(face);
+      if (r) result.faces.push(r);
+    }
+    const labels = [
+      ...new Set(
+        [...(scene.labels ?? []), ...(scene.imageObjects ?? [])]
+          .filter(
+            (l) =>
+              l.confidence >= 0.8 &&
+              l.name &&
+              !/^(people|person|man|woman|human|face|male|female|photo|photograph|image|portrait)$/i.test(
+                l.name,
+              ),
+          )
+          .map((l) => l.name.toLowerCase()),
+      ),
+    ].slice(0, 3);
+    const count = result.faces.length;
+    const subject = count > 1 ? count + " people" : count === 1 ? "One person" : "A scene";
+    result.label = labels.length
+      ? labels[0][0].toUpperCase() + labels[0].slice(1)
+      : count > 1
+        ? "Group photo"
+        : count
+          ? "Portrait"
+          : "";
+    result.description = labels.length
+      ? subject + " with " + new Intl.ListFormat("en").format(labels) + "."
+      : count
+        ? subject + " in the photo."
+        : "";
+    if (scene.errors?.length)
+      result.notice = "Some suggestions are unavailable. Tap the photo to identify anyone missed.";
+    if (match && count) {
+      try {
+        await matchNames(viewer, row, bytes, result.faces);
+        if (!result.faces.some((f) => f.suggestion))
+          result.notice = "No clear name matches in the reviewed photos in this conversation.";
+      } catch {
+        result.notice = "Name matching is unavailable. Tap a face to identify it.";
+      }
+    }
+  } catch {
+    result.notice = "Vision is unavailable. Tap the photo to identify people manually.";
+  }
+  return result;
+}

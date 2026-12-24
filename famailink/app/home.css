@@ -111,6 +111,12 @@
 .family-home .h-quick-actions .install-button { margin-top:9px; }
 .family-home .h-follow { display:flex; align-items:center; gap:10px; min-height:44px; font-weight:500; }
 .family-home .h-follow small { margin-left:auto; }
+.family-home .announcement-picker { display:grid; gap:12px; min-width:0; }
+.family-home .announcement-picker summary { padding:10px 0; color:var(--accent-strong); font-weight:650; cursor:pointer; }
+.family-home .announcement-excluded { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.family-home .announcement-person { display:flex; align-items:center; gap:10px; justify-content:space-between; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.family-home .announcement-picker .h-follow { display:flex; align-items:center; gap:9px; }
+.family-home .announcement-picker input[type=checkbox] { width:20px; height:20px; flex:none; }
 @media (max-width:890px) {
  .family-home .h-head { padding:15px; }
  .family-home .h-columns { grid-template-columns:minmax(0,1.45fr) minmax(284px,1fr); gap:12px; }

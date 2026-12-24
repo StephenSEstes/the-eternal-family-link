@@ -1,4 +1,5 @@
 import "server-only";
+import { personalAnnouncements, publishAnnouncement } from "./announcements.server";
 import oracledb from "oracledb";
 import { withConnection } from "@/lib/oci/client";
 import { homeProfiles } from "@/lib/access/preview";
@@ -110,10 +111,14 @@ async function readGroups(viewer: string, today: string) {
 
 export async function readHome(viewer: string, today: string): Promise<HomeData> {
   const [calendar, groups] = await Promise.all([readCalendar(viewer, today), readGroups(viewer, today)]);
-  return { today, ...calendar, ...groups };
+  const notices = await personalAnnouncements(viewer,calendar.people);
+  const items = [...groups.items.filter(i=>i.kind==="event"), ...[...notices,...groups.items.filter(i=>i.kind==="announcement")]
+    .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,20)];
+  return { today, ...calendar, ...groups, items };
 }
 
 export async function publishHomeItem(viewer: string, item: Item) {
+  if(item.kind==="announcement")return item.selection && item.recipientIds ? publishAnnouncement(viewer,item) : false;
   return withConnection(async connection => {
     try {
       const result = await connection.execute(

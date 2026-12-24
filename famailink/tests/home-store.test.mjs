@@ -20,6 +20,11 @@ beforeEach(()=>{
     CREATE TABLE share_thread_members(thread_id TEXT,person_id TEXT,is_active TEXT,group_display_name TEXT);
     CREATE TABLE famailink_home_items(item_id TEXT PRIMARY KEY,thread_id TEXT,author_person_id TEXT,item_kind TEXT,
       title TEXT,body_text TEXT,event_day TEXT,event_time TEXT,location_label TEXT,created_at TEXT);
+    CREATE TABLE famailink_announcement_recipients(item_id TEXT,person_id TEXT, PRIMARY KEY(item_id,person_id));
+    ALTER TABLE famailink_home_items ADD COLUMN audience_type TEXT DEFAULT 'group';
+    CREATE TABLE famailink_app_access(person_id TEXT,is_enabled TEXT);
+    CREATE TABLE user_access(person_id TEXT,is_enabled TEXT);
+    CREATE TABLE famailink_person_blocks(blocker_person_id TEXT,blocked_person_id TEXT);
     INSERT INTO people VALUES ('author','Rose',NULL,NULL);
     INSERT INTO share_threads VALUES ('g','famailink-person','person_group','active','Family');
     INSERT INTO share_thread_members VALUES ('g','author','TRUE',NULL),('g','member','TRUE','My family');`);
@@ -67,7 +72,8 @@ it("prefers the canonical headshot, excludes conversation images and respects se
 it("returns only authorized groups and posts, without raw private dates",async()=>{
   expect((await read()).groups).toEqual([{id:"g",name:"My family",size:2}]);
   expect(await publishHomeItem("author",base)).toBe(true);
-  expect(await publishHomeItem("author",note)).toBe(true);
+  expect(await publishHomeItem("author",note)).toBe(false);
+  db.prepare("INSERT INTO famailink_home_items (item_id,thread_id,author_person_id,item_kind,title,body_text,created_at) VALUES (?, 'g','author','announcement','News','Updated','2026-12-20')").run(note.id);
   const result=await read();
   expect(result.items).toHaveLength(2);
   expect(result.items.find(i=>i.kind==="announcement")).toMatchObject({title:"News",author:"Rose",text:"Updated"});
@@ -79,16 +85,16 @@ it("returns only authorized groups and posts, without raw private dates",async()
 it.each(["UPDATE share_thread_members SET is_active='FALSE' WHERE person_id='member'",
  "UPDATE share_threads SET thread_status='archived'", "UPDATE share_threads SET family_group_key='legacy'",
  "UPDATE share_threads SET audience_type='other'"])("revokes both reads and writes on %s",async(sql)=>{
-  await publishHomeItem("author",note);
+  db.prepare("INSERT INTO famailink_home_items (item_id,thread_id,author_person_id,item_kind,title,body_text,created_at) VALUES (?, 'g','author','announcement','News','Updated','2026-12-20')").run(note.id);
   db.exec(sql);
   expect(await read()).toMatchObject({items:[],groups:[]});
   expect(await publishHomeItem("member",base)).toBe(false);
 });
 it("confirms identical retries only for the original member",async()=>{
-  expect(await publishHomeItem("author",note)).toBe(true);
-  expect(await publishHomeItem("author",note)).toBe(true);
-  expect(await publishHomeItem("member",note)).toBe(false);
-  expect(await publishHomeItem("author",{...note,title:"different"})).toBe(false);
+  expect(await publishHomeItem("author",base)).toBe(true);
+  expect(await publishHomeItem("author",base)).toBe(true);
+  expect(await publishHomeItem("member",base)).toBe(false);
+  expect(await publishHomeItem("author",{...base,title:"different"})).toBe(false);
   expect((await read()).items).toHaveLength(1);
 });
 it("updates just the requested person's subscription and restores defaults without touching sharing",async()=>{

@@ -1,5 +1,6 @@
 "use client";
 
+import { MemoryButton } from "./PhotoMemories";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -907,7 +908,7 @@ function mediaTitle(media: PersonMediaItem) {
 }
 
 function mediaDate(media: PersonMediaItem) {
-  return normalize(media.photoDate) || normalize(media.createdAt);
+  return normalize(media.photoDate) || (media.createdAt ? "Added "+media.createdAt.slice(0,10) : "");
 }
 
 function isImageMedia(media: PersonMediaItem) {
@@ -940,6 +941,7 @@ function MediaTab({ content }: { content: PersonContent }) {
               <h3>{title}</h3>
               {date ? <p className="person-media-date">{date}</p> : null}
               {media.description ? <p className="person-media-description">{media.description}</p> : null}
+              {imagePreview && media.familyGroupKey==="famailink-person" && <MemoryButton fileId={media.fileId}/>}
             </div>
           </article>
         );

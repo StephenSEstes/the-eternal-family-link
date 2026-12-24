@@ -29,6 +29,7 @@ beforeEach(()=>{
     milestones:[{title:"Alice’s birthday",kind:"birthday",people:[{id:"a",name:"Alice"}],date:"2026-12-20",info:"Turns 30"}]};
   writes=[];
   vi.stubGlobal("fetch",vi.fn(async(url,opts)=>{
+    if(url.includes("audience=1"))return {ok:true,json:async()=>({sides:[{id:"mine",name:"My family"}],people:[{id:"a",name:"Alice",paths:[{side:"mine",role:"sibling"}]}]})};
     if(opts.method) writes.push(JSON.parse(opts.body));
     return {ok:true,json:async()=>opts.method?{ok:true}:data};
   }));
@@ -176,13 +177,13 @@ it("submits only changed update preferences and renders a refreshed calendar",as
   expect(writes[0].changes).toEqual([{id:"a",subscribed:false}]);
   expect(host.textContent).toContain("No upcoming dates");
 });
-it("shows load failure, retries and posts to the selected group",async()=>{
+it("shows load failure, retries and posts to subscribers without a group",async()=>{
   fetch.mockRejectedValueOnce(Error("unavailable"));await render();
   await click(button("Try again"));
   await click(button("Post"));
   const f=host.querySelector("form");
-  f.elements.title.value="News";f.elements.groupId.value="family";f.elements.text.value="Welcome!";
+  f.elements.title.value="News";expect(f.elements.groupId).toBeUndefined();f.elements.text.value="Welcome!";
   await submit();
-  expect(writes[0]).toMatchObject({groupId:"family",kind:"announcement",text:"Welcome!"});
+  expect(writes[0]).toMatchObject({recipientIds:["a"],kind:"announcement",text:"Welcome!"});
   expect(host.textContent).toContain("Announcement posted.");
 });

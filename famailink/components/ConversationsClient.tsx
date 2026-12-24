@@ -3,6 +3,7 @@
 
 import { type CSSProperties, type ChangeEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
+import { PhotoMemories } from "./PhotoMemories";
 import { ShareSettings } from "./ShareSettings";
 import { ShareThread, quoteText } from "./ShareThread";
 import { ShareDialog, Icon, shortTime, initials } from "./ShareUI";
@@ -91,7 +92,7 @@ type ManagementDialog =
   | { kind: "group-name"; circle: ConversationCircle; value: string }
   | { kind: "conversation-name"; conversation: CircleConversation; value: string }
   | { kind: "delete-conversation"; conversation: CircleConversation };
-type TagDialog = { postId: string; selectedPersonIds: string[]; search: string; label: string; photoDate: string; description: string };
+type TagDialog = { postId:string; fileId:string };
 type MemberColor = {
   chipBg: string;
   chipBorder: string;
@@ -313,21 +314,6 @@ export function ConversationsClient({
   const canCreateGroup = composerRecipientIds.length > 0;
   const canSendPost = Boolean(normalize(postDraft) || attachments.length);
   const hasFailures = attachments.some(item => item.error);
-  const activeTagPost = useMemo(() => posts.find((post) => post.postId === tagDialog?.postId) ?? null, [posts, tagDialog?.postId]);
-  const selectedTagPeople = useMemo(
-    () => (tagDialog?.selectedPersonIds ?? []).map((personId) => peopleById.get(personId)).filter((person): person is PersonOption => Boolean(person)),
-    [peopleById, tagDialog?.selectedPersonIds],
-  );
-  const filteredTagPeople = useMemo(() => {
-    if (!tagDialog) return [];
-    const query = normalize(tagDialog.search).toLowerCase();
-    const selected = new Set(tagDialog.selectedPersonIds);
-    if (!query) return (selectedCircle?.members ?? []).filter(m=>peopleById.has(m.personId) && !selected.has(m.personId));
-    return people
-      .filter((person) => !selected.has(person.personId))
-      .filter((person) => person.displayName.toLowerCase().includes(query) || person.personId.toLowerCase().includes(query))
-      .slice(0, 24);
-  }, [people, peopleById, selectedCircle, tagDialog]);
   const memberColorByPersonId = useMemo(() => {
     const map = new Map<string, MemberColor>();
     threadMembers.forEach((member, index) => map.set(member.personId, MEMBER_COLORS[index % MEMBER_COLORS.length]));
@@ -933,70 +919,8 @@ export function ConversationsClient({
     }
   }
 
-  function openTagDialog(post: ConversationPost) {
-    if (!post.media || post.media.mediaKind !== "image") return;
-    setTagDialog({
-      postId: post.postId,
-      selectedPersonIds: (post.media.taggedPeople ?? []).map((person) => person.personId),
-      search: "",
-      label: post.media.label || "",
-      photoDate: post.media.photoDate || "",
-      description: post.media.description || "",
-    });
-  }
-
-  function addTagPerson(personId: string) {
-    setTagDialog((current) => current && !current.selectedPersonIds.includes(personId)
-      ? { ...current, selectedPersonIds: [...current.selectedPersonIds, personId], search: "" }
-      : current);
-  }
-
-  function removeTagPerson(personId: string) {
-    setTagDialog((current) => current
-      ? { ...current, selectedPersonIds: current.selectedPersonIds.filter((id) => id !== personId) }
-      : current);
-  }
-
-  async function savePostTags() {
-    if (!selectedCircle || !selectedConversation || !tagDialog) return;
-    const postId = tagDialog.postId;
-    if (!beginAction("Saving photo details…")) return;
-    try {
-      const body = await fetchJson<{
-        taggedPeople?: TaggedPerson[];
-        media?: Pick<ConversationPostMedia, "label" | "description" | "photoDate">;
-      }>(
-        `/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts/${encodeURIComponent(postId)}/tags`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            personIds: tagDialog.selectedPersonIds,
-            label: tagDialog.label,
-            photoDate: tagDialog.photoDate,
-            description: tagDialog.description,
-          }),
-        },
-      );
-      const taggedPeople = Array.isArray(body.taggedPeople) ? body.taggedPeople : [];
-      setPosts((current) => current.map((post) => post.postId === postId && post.media
-        ? {
-          ...post,
-          media: {
-            ...post.media,
-            taggedPeople,
-            label: body.media?.label ?? post.media.label,
-            description: body.media?.description ?? post.media.description,
-            photoDate: body.media?.photoDate ?? post.media.photoDate,
-          },
-        }
-        : post));
-      setTagDialog(null);
-      setStatus({ tone: "info", message: "Photo details and people saved." });
-    } catch (error) {
-      setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to save photo tags." });
-    } finally {
-      finishAction();
-    }
+  function openTagDialog(post:ConversationPost) {
+    if(post.media?.mediaKind==="image")setTagDialog({postId:post.postId,fileId:post.media.fileId});
   }
 
   async function saveGroupName() {
@@ -1432,107 +1356,10 @@ export function ConversationsClient({
         </div>
       ) : null}
 
-      {tagDialog ? (
-        <div className="conversation-modal-backdrop" role="presentation">
-          <div className="conversation-modal" role="dialog" aria-modal="true" aria-label="Tag people in photo">
-            {actionFeedback}
-            <div className="conversation-modal-head">
-              <div>
-                <h2>Photo details</h2>
-                <p className="conversation-meta">Link people without changing who can see this photo.</p>
-              </div>
-              <button type="button" className="account-close" aria-label="Close tag modal" onClick={() => setTagDialog(null)}>
-                x
-              </button>
-            </div>
-
-            {activeTagPost?.media && (activeTagPost.media.previewUrl || activeTagPost.media.originalUrl) ? (
-              <div className="conversation-tag-preview">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={activeTagPost.media.previewUrl || activeTagPost.media.originalUrl} alt="Photo being tagged" />
-                <div className="conversation-tag-chip-list">
-                  {selectedTagPeople.map((person) => (
-                    <span key={person.personId} className="conversation-chip">
-                      <span>{person.displayName}</span>
-                      <button type="button" aria-label={`Remove ${person.displayName}`} onClick={() => removeTagPerson(person.personId)}>
-                        x
-                      </button>
-                    </span>
-                  ))}
-                  {selectedTagPeople.length === 0 ? <p className="empty-state">No people tagged yet.</p> : null}
-                </div>
-              </div>
-            ) : null}
-            {!normalize(tagDialog.search) && filteredTagPeople.length>0 && <div className="share-suggestions">
-              <strong>In this group</strong>
-              {filteredTagPeople.map(person=><button type="button" key={person.personId} disabled={busy} onClick={()=>addTagPerson(person.personId)}>
-                <Icon name="plus" size={15} />{person.displayName}
-              </button>)}
-            </div>}
-            <div className="conversation-tag-fields">
-              <label className="field">
-                <span className="field-label">Title</span>
-                <input
-                  className="input"
-                  value={tagDialog.label}
-                  onChange={(event) => setTagDialog({ ...tagDialog, label: event.target.value })}
-                  placeholder="Photo title"
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Date</span>
-                <input
-                  className="input"
-                  type="date"
-                  value={tagDialog.photoDate}
-                  onChange={(event) => setTagDialog({ ...tagDialog, photoDate: event.target.value })}
-                />
-              </label>
-              <label className="field conversation-tag-description">
-                <span className="field-label">Description</span>
-                <textarea
-                  className="input conversation-description-input"
-                  value={tagDialog.description}
-                  onChange={(event) => setTagDialog({ ...tagDialog, description: event.target.value })}
-                  placeholder="Optional context"
-                />
-              </label>
-            </div>
-
-            <label className="field">
-              <span className="field-label">Search people</span>
-              <input
-                className="input"
-                type="search"
-                value={tagDialog.search}
-                onChange={(event) => setTagDialog({ ...tagDialog, search: event.target.value })}
-                placeholder="Type a name"
-              />
-            </label>
-
-            <div className="conversation-people-results">
-              {normalize(tagDialog.search) && filteredTagPeople.length === 0 ? <p className="empty-state">No untagged people match that search.</p> : null}
-              {normalize(tagDialog.search) && filteredTagPeople.map((person) => (
-                <div key={person.personId} className="conversation-person-row">
-                  <span>{person.displayName}</span>
-                  <button className="secondary-button" type="button" onClick={() => addTagPerson(person.personId)}>
-                    Add
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="conversation-modal-actions">
-              <button className="secondary-button" type="button" disabled={busy} onClick={() => setTagDialog(null)}>
-                Cancel
-              </button>
-              <button className="primary-button" type="button" disabled={busy} onClick={() => void savePostTags()}>
-                Save details
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {tagDialog && <PhotoMemories {...tagDialog} close={()=>setTagDialog(null)} saved={result=>{
+        setPosts(current=>current.map(post=>post.postId===tagDialog.postId&&post.media
+          ? {...post,media:{...post.media,...result.media,taggedPeople:result.taggedPeople}} : post));
+      }}/>}
 
       {managementDialog ? (
         <div className="conversation-modal-backdrop" role="presentation">

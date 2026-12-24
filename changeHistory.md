@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-24 (pending) — Photo Memories and subscriber-only Home announcements. See [migration, design and verification](docs/change-summary.md). No deployment yet.
+
 - 2026-12-24 (live) — Released [Famailink Share](https://famailink-mvp.vercel.app/conversations) and Settings under the Home initials. Final build `a8d2fc1` includes local timestamp and Oracle connection corrections. Verified two signed-in sessions and removed the temporary test data. See [checks and remaining phone validation](docs/change-summary.md).
 
 - 2026-12-23 (live) — Applied the Oracle suggestions migration and promoted Famailink `0d56ee7`. Coming lists AI history builder exports and accepts private ideas and improvements. All 17 live checks passed. See [release checks and migration](docs/change-summary.md).

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AnnouncementAudience, useAudience } from "./AnnouncementAudience";
+import { MemoryButton } from "./PhotoMemories";
 import { ActionFeedback } from "./ActionFeedback";
 import { FamailinkChrome } from "./FamailinkChrome";
 import { InstallFamailink } from "./InstallFamailink";
@@ -51,9 +53,10 @@ function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => voi
           news.current?.scrollIntoView({ block: "start" });
         }}><HomeIcon kind="speaker" /> Announcements ({notices.length})</button>
         <InstallFamailink />
+        {!!groups.length && <MemoryButton/>}
       </div>
     </div>
-    {!groups.length && <p className="h-tip">To add events and announcements, <Link href="/conversations">join or create a group in Share</Link>.</p>}
+    {!groups.length && <p className="h-tip">To add events, <Link href="/conversations">join or create a group in Share</Link>.</p>}
     <div className="h-columns">
       <section className="h-panel" aria-label="Upcoming dates">
         <div className="h-head">
@@ -72,7 +75,7 @@ function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => voi
       </section>
 
       <section ref={news} tabIndex={-1} className="h-panel" aria-label="Announcements">
-        <div className="h-head"><h2>Announcements</h2><button aria-label="Post announcement" disabled={!groups.length}
+        <div className="h-head"><h2>Announcements</h2><button aria-label="Post announcement"
           onClick={() => show("announcement")}><HomeIcon kind="plus" />Post</button></div>
         {notices.map(n => {
           const day = todayInZone(zone(), new Date(n.createdAt));
@@ -81,12 +84,12 @@ function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => voi
           return <button className="h-note" key={n.id} onClick={() => show(n)}>
             <span className="h-by">
               <span aria-hidden="true" className="h-symbol">{n.author.split(/\s+/).slice(0,2).map(w => w[0]).join("").toUpperCase()}</span>
-              <span>{n.author}<small>{groupName(data,n.groupId)} · {stamp}</small></span><HomeIcon kind="next" />
+              <span>{n.author}<small>{groupName(data,n.groupId) || "Family announcement"} · {stamp}</small></span><HomeIcon kind="next" />
             </span>
             <strong>{n.title}</strong><span className="h-body">{n.text}</span>
           </button>;
         })}
-        {!notices.length && <p className="h-blank">No announcements yet. Post a note to a family group.</p>}
+        {!notices.length && <p className="h-blank">No announcements yet. Post a note to your subscribers.</p>}
       </section>
     </div>
   </>;
@@ -133,8 +136,9 @@ function Details({ item, data }: { item: Detail; data: HomeData }) {
   </div>;
   return <div className="h-detail">
     {item.kind === "event" && <><strong>{longDate(item.date)}</strong><p>{eventInfo(item)}</p></>}
-    <small>{groupName(data,item.groupId)} · {item.author} · {new Date(item.createdAt).toLocaleDateString()}</small>
+    <small>{groupName(data,item.groupId) || "Family announcement"} · {item.author} · {new Date(item.createdAt).toLocaleDateString()}</small>
     <p className="h-body">{item.text}</p>
+    {item.kind==="announcement" && item.recipients && <details><summary>Recipients at posting ({item.recipients.length})</summary><p>{item.recipients.join(", ")}</p></details>}
   </div>;
 }
 
@@ -150,7 +154,9 @@ function HomeDialog({ panel, data, close, saved }: {
   const follow = panel === "subscriptions";
   const isEvent = panel === "event";
   const title = typeof panel === "object" ? panel.title : follow ? "Your subscriptions" : isEvent ? "Add event" : "Post announcement";
-  const label = follow ? "Save changes" : title;
+  const audience=useAudience(panel==="announcement");
+  const count=audience.selected.length;
+  const label = follow ? "Save changes" : isEvent ? title : "Post to "+count+(count===1?" person":" people");
   useEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -168,11 +174,12 @@ function HomeDialog({ panel, data, close, saved }: {
     if (!follow && (!String(form.get("title")).trim() || (!isEvent && !String(form.get("text")).trim()))) {
       setError("Complete the required fields before saving."); return;
     }
+    if(panel==="announcement"&&!count)return;
     lock.current = true;
     setError("");
     setPending(follow ? "Saving subscriptions…" : isEvent ? "Adding event…" : "Posting announcement…");
     try {
-      const payload = follow ? { changes } : { ...Object.fromEntries(form), kind: panel };
+      const payload = follow ? { changes } : { ...Object.fromEntries(form), kind: panel, ...(panel==="announcement"?{selection:audience.selection,recipientIds:audience.selected.map(p=>p.id)}:{}) };
       const body = JSON.stringify(payload);
       if (request.current?.body !== body) request.current = { body, id: crypto.randomUUID() };
       const response = await fetch(endpoint(), {
@@ -180,8 +187,9 @@ function HomeDialog({ panel, data, close, saved }: {
         body: JSON.stringify({ ...payload, id: request.current.id }),
       });
       if (response.status === 401) throw new Error("Your session ended. Sign in again to save.");
+      if (response.status === 409) { audience.reload(); throw new Error("Your audience changed. Review the refreshed recipients before posting."); }
       if (response.status === 404) throw new Error("This group is no longer available. Choose a current group.");
-      if (response.status === 400) throw new Error(follow ? "Your family list changed. Reopen Home and try again." : "Check the date, group and required fields.");
+      if (response.status === 400) throw new Error(follow ? "Your family list changed. Reopen Home and try again." : isEvent?"Check the date, group and required fields.":"Check the headline, announcement and audience.");
       if (!response.ok || !(await response.json()).ok) throw new Error("Save could not be confirmed. Retry with the same details.");
       saved(follow ? "Subscriptions updated." : isEvent ? "Event added." : "Announcement posted.");
     } catch (err) {
@@ -205,13 +213,13 @@ function HomeDialog({ panel, data, close, saved }: {
               </label>)}
               {!data.people.length && <p>No relatives available.</p>}
             </div>
-            <small>These are your Family Tree update preferences. Events and announcements follow group membership.</small>
+            <small>Following someone also lets you receive their new announcements. Group events stay separate.</small>
           </> : <>
             <label>{isEvent ? "Event name" : "Headline"}<input name="title" required maxLength={80} /></label>
-            <label>Share with<select name="groupId" required defaultValue="">
+            {isEvent && <label>Share with<select name="groupId" required defaultValue="">
               <option value="">Choose a family group</option>
               {data.groups.map(g => <option key={g.id} value={g.id}>{g.name} ({g.size})</option>)}
-            </select></label>
+            </select></label>}
             {isEvent && <>
               <div className="h-timing">
                 <label>Date<input name="date" type="date" required min={data.today} max={addDays(data.today,29)} defaultValue={addDays(data.today,1)} /></label>
@@ -220,13 +228,14 @@ function HomeDialog({ panel, data, close, saved }: {
               <label>Location (optional)<input name="location" maxLength={90} /></label>
             </>}
             <label>{isEvent ? "Details (optional)" : "Announcement"}<textarea name="text" maxLength={500} required={!isEvent} /></label>
-            <small>Only members of the selected group can see this.{isEvent ? " Times are local to the event location." : ""}</small>
+            {isEvent ? <small>Only members of the selected group can see this. Times are local to the event location.</small> : <AnnouncementAudience value={audience}/>}
+
           </>}
         </fieldset>
         <ActionFeedback pending={pending} message={error} error />
         <div className="h-links">
           <button type="button" disabled={!!pending} onClick={close}>Cancel</button>
-          <button className="primary-button" disabled={!!pending}>{pending || label}</button>
+          <button className="primary-button" disabled={!!pending||(panel==="announcement"&&!count)}>{pending || label}</button>
         </div>
       </form>}
   </dialog>;

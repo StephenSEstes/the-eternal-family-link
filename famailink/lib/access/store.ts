@@ -360,27 +360,30 @@ export async function listSubscriptionDefaults(viewerPersonId: string): Promise<
       { viewerPersonId: normalize(viewerPersonId) },
       OUT_FORMAT,
       );
-      const rows = (result.rows ?? []) as Record<string, unknown>[];
-      return mergeWithSystemSubscriptionDefaults(
-        normalize(viewerPersonId),
-        normalizeSubscriptionDefaults(
-          rows.map((row) => ({
-            ruleId: getCell(row, "RULE_ID"),
-            viewerPersonId: getCell(row, "VIEWER_PERSON_ID"),
-            relationshipCategory: getCell(row, "RELATIONSHIP_CATEGORY") as RelationshipCategory,
-            lineageSelection: normalizeStoredLineageSelection(
-              getCell(row, "RELATIONSHIP_CATEGORY") as RelationshipCategory,
-              getCell(row, "LINEAGE_SIDE"),
-            ),
-            isSubscribed: asBool(getCell(row, "IS_SUBSCRIBED")),
-            isActive: asBool(getCell(row, "IS_ACTIVE")),
-            createdAt: getCell(row, "CREATED_AT"),
-            updatedAt: getCell(row, "UPDATED_AT"),
-          })),
+    return subscriptionRules(viewerPersonId,result.rows ?? []);
+  });
+}
+
+export function subscriptionRules(viewerPersonId:string, rows:Record<string, unknown>[]) {
+  return mergeWithSystemSubscriptionDefaults(
+    normalize(viewerPersonId),
+    normalizeSubscriptionDefaults(
+      rows.map((row) => ({
+        ruleId: getCell(row, "RULE_ID"),
+        viewerPersonId: getCell(row, "VIEWER_PERSON_ID"),
+        relationshipCategory: getCell(row, "RELATIONSHIP_CATEGORY") as RelationshipCategory,
+        lineageSelection: normalizeStoredLineageSelection(
+          getCell(row, "RELATIONSHIP_CATEGORY") as RelationshipCategory,
+          getCell(row, "LINEAGE_SIDE"),
         ),
-      );
-    });
-  }
+        isSubscribed: asBool(getCell(row, "IS_SUBSCRIBED")),
+        isActive: asBool(getCell(row, "IS_ACTIVE")),
+        createdAt: getCell(row, "CREATED_AT"),
+        updatedAt: getCell(row, "UPDATED_AT"),
+      })),
+    ),
+  );
+}
 
 export async function replaceSubscriptionDefaults(
   viewerPersonId: string,

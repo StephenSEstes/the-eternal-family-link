@@ -1,3 +1,4 @@
+import { parseSelection } from "./audience";
 import type { ConnectionStep } from "./connections";
 
 export type HomePerson = { id: string; name: string; relation: string; subscribed: boolean };
@@ -9,7 +10,7 @@ export type Couple = { first: string; second: string; date: string };
 export type HomeGroup = { id: string; name: string; size: number };
 export type GroupItem = {
   id: string; groupId: string; title: string; text: string; author: string; createdAt: string;
-} & ({ kind: "event"; date: string; time: string; location: string } | { kind: "announcement" });
+} & ({ kind: "event"; date: string; time: string; location: string } | { kind: "announcement"; recipients?: string[] });
 export type Milestone = {
   kind: "birthday" | "anniversary"; date: string; title: string; info: string;
   people: { id: string; name: string }[];
@@ -82,11 +83,17 @@ export function parseItem(body: Record<string, unknown>, today: string) {
   const field = (key: string) => typeof body[key] === "string" ? body[key].trim() : "";
   const groupId = field("groupId"), title = field("title"), text = field("text");
   if (typeof id !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
-    || !groupId || groupId.length > 128 || !title || title.length > 80 || text.length > 500) return null;
+    || groupId.length > 128 || !title || title.length > 80 || text.length > 500) return null;
   const base = { id, groupId, title, text };
-  if (kind === "announcement" && text) return { ...base, kind, date: "", time: "", location: "" };
+  if (kind === "announcement" && text && !groupId) {
+    const selection=parseSelection(body.selection);
+    const ids=body.recipientIds;
+    if(!selection||!Array.isArray(ids)||!ids.length||ids.length>5000||new Set(ids).size!==ids.length||
+      ids.some(id=>typeof id!=="string"||!id||id.length>512))return null;
+    return { ...base, kind:"announcement" as const, selection, recipientIds:ids as string[], date:"", time:"", location:"" };
+  }
   const date = field("date"), time = field("time"), location = field("location");
-  if (kind !== "event" || !validDay(date) || date < today || date > addDays(today, 29)
+  if (kind !== "event" || !groupId || !validDay(date) || date < today || date > addDays(today, 29)
     || (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) || location.length > 90) return null;
-  return { ...base, kind, date, time, location };
+  return { ...base, kind:"event" as const, date, time, location };
 }
