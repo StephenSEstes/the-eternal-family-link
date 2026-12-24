@@ -13,6 +13,13 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-24 (Famailink Vision spending safeguards, pending)
+
+- **Cause.** Repeated Analyze photo requests and optional comparisons previously went directly to Vision after photo authorization. No shared limit prevented concurrent sessions from incurring charges. This is an application safeguard. The Phoenix service-limit rejection is an independent OCI issue.
+- **Changes.** [Design decisions](../designchoices.md) cover a shared monthly ceiling, daily allowances, manual fallback and Settings approvals through the administrator-only usage route. The Oracle tenancy has monthly actual-spend alerts at $1, $5 and $10. These alerts cannot stop spending.
+- **Release.** Apply [the counter migration](../famailink/migrations/2026-12-24-vision-budget.sql) before promotion. Set FAMAILINK_VISION_MONTHLY_LIMIT to an integer from 0 to 4500 to lower the cap, including zero to pause. The cap counts Famailink feature attempts from migration onward. Review other tenancy usage separately.
+- **Verify.** Check anonymous and non-admin denial, per-member limits, duplicate approvals, monthly rollover, comparison costs and editing without automatic suggestions. Verify the database remains Always Free and test Vision with a disposable image. Rollback to the prior release removes application enforcement. Retain counters and pause analysis before any such rollback.
+
 ## 2026-12-24 (Photo Memories and Home announcement audiences, live)
 
 - **Production.** Promoted the staged Next.js build of `fc13291` (`dpl_EYSdFjkiG3XX8MjWvymAy9h65DvT`) and verified the [Famailink production alias](https://famailink-mvp.vercel.app/). The previous build was `a8d2fc1`. All 212 tests, lint, type checks and the production build passed. No design decision change during deployment.

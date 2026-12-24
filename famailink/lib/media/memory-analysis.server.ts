@@ -7,6 +7,7 @@ import { getOciAuthenticationProvider } from "@/lib/oci/auth";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
 import { captureDate, type Region, type Suggestions } from "./memories";
 import { photoPeople, referencePhotos } from "./memories.server";
+import { reserveVision } from "./vision-budget.server";
 
 type Row = Record<string, string>;
 type Detection = {
@@ -15,7 +16,8 @@ type Detection = {
 };
 type Label = { name: string; confidence: number };
 type Insight = { detectedFaces?: Detection[]; labels?: Label[]; imageObjects?: Label[]; errors?: unknown[] };
-async function vision(bytes: Buffer, match = false): Promise<Insight> {
+class VisionLimit extends Error {}
+async function vision(viewer: string, bytes: Buffer, match = false): Promise<Insight> {
   const region = process.env.OCI_REGION?.trim();
   const compartmentId =
     process.env.OCI_VISION_COMPARTMENT_OCID?.trim() || process.env.OCI_TENANCY_OCID?.trim();
@@ -45,6 +47,12 @@ async function vision(bytes: Buffer, match = false): Promise<Insight> {
       features,
     }),
   });
+  const permission = await reserveVision(viewer, features.length, !match);
+  if (permission !== "ok") {
+    throw new VisionLimit(permission === "daily"
+      ? "You’ve reached today’s analysis limit. Ask an administrator for 25 more or wait until midnight UTC. You can still tag people manually."
+      : "The monthly photo analysis limit has been reached. You can still tag people manually.");
+  }
   const response = await httpClient.send(request);
   if (!response.ok) throw Error("vision_unavailable");
   return response.json();
@@ -104,7 +112,7 @@ async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Sugges
     if (files.size >= 3) break;
     if (files.has(ref.FILE_ID) || !allowed.has(ref.PERSON_ID)) continue;
     files.add(ref.FILE_ID);
-    const detected = (await vision(await prepare(await original(ref)), true)).detectedFaces ?? [];
+    const detected = (await vision(viewer, await prepare(await original(ref)), true)).detectedFaces ?? [];
     for (const sample of refs.filter((r) => r.FILE_ID === ref.FILE_ID && allowed.has(r.PERSON_ID))) {
       const vector = at(
         {
@@ -119,7 +127,7 @@ async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Sugges
     }
   }
   if (!candidates.size) return;
-  const found = (await vision(bytes, true)).detectedFaces ?? [];
+  const found = (await vision(viewer, bytes, true)).detectedFaces ?? [];
   for (const face of faces) {
     const vector = at(face, found);
     if (!vector) continue;
@@ -147,7 +155,7 @@ export async function analyzeMemory(viewer: string, row: Row, match: boolean): P
   };
   try {
     const bytes = await prepare(data);
-    const scene = await vision(bytes);
+    const scene = await vision(viewer, bytes);
     for (const face of scene.detectedFaces ?? []) {
       const r = region(face);
       if (r) result.faces.push(r);
@@ -187,12 +195,12 @@ export async function analyzeMemory(viewer: string, row: Row, match: boolean): P
         await matchNames(viewer, row, bytes, result.faces);
         if (!result.faces.some((f) => f.suggestion))
           result.notice = "No clear name matches in the reviewed photos in this conversation.";
-      } catch {
-        result.notice = "Name matching is unavailable. Tap a face to identify it.";
+      } catch (error) {
+        result.notice = error instanceof VisionLimit ? error.message : "Name matching is unavailable. Tap a face to identify it.";
       }
     }
-  } catch {
-    result.notice = "Vision is unavailable. Tap the photo to identify people manually.";
+  } catch (error) {
+    result.notice = error instanceof VisionLimit ? error.message : "Vision is unavailable. Tap the photo to identify people manually.";
   }
   return result;
 }

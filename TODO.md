@@ -4,13 +4,22 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
-- [ ] Famailink Photo Memories and subscriber announcements (2026-12-24)
+- [ ] Famailink Oracle spending safeguards (2026-12-24)
   Priority: High
-  - Steve approved both reviewed prototypes, the decision updates and storage changes. Baseline: Share saves a list of people and an exact date only. Home requires a group in the composer, validator, query and thread_id constraint. Relationship categories alone conflate siblings’ spouses and spouses’ siblings. These are application and schema limitations. No family data repair.
-  - Phase 1. Add a migration for person-addressed Home announcements and unique indexed recipient snapshots, preserving legacy groups and events. Derive family sides from separate parent/descendant paths for the author and named spouses. Load live incoming subscriptions with exceptions, enabled grants and mutual blocks. Provide a private audience API and Home controls for family side, presets, custom relationships, spouses, additions, persistent exclusions and recipient review. Reject changed audiences at publication. Commit content and recipients atomically with exact retry checking. Recheck subscription and access on read, show recipients only to the author and preserve the latest 20 announcements. No automatic alerts.
-  - Phase 2. Store normalized photo regions, confirmed identities and date precision/source for the canonical file. Protect reads, optional analysis and transactional tag replacement with active post, group and topic membership. Reuse media links, original bytes, private delivery and profile permissions. Offer OCI face detection and scene suggestions, opt-in matching with reviewed references, camera-date evidence and manual fallbacks. Never infer capture date from upload time. Keep suggestions separate from confirmed data.
-  - Phase 3. Open Photo Memories from Share, Home and linked Tree media. Tap an actual image region, choose or change a person, review suggestions, retain unplaced tags, edit date and caption and ask via an explicit group reply. Handle missing data, slow or failed analysis and saves, stale state and retry. Preserve originals, album isolation and sharing.
-  - Verify family paths, subscription direction and revocation, exclusions and retries, old Home visibility, photo permissions, coordinate bounds, partial dates, review and draft retention with focused tests, full suite, lint, typecheck and production build. Before release, apply migration to an approved environment and verify group legacy reads, author and recipient isolation, revocation, phone taps, analysis, original integrity and cross-member replies on a deployment. Complete after Steve confirms. No release or real messages during implementation.
+  - Steve requested Pay As You Go for the tenancy while retaining the Always Free database. Verify Oracle account and instance status separately. Use the verified Oracle account email for monthly actual spending alerts at $1, $5 and $10 across the tenancy. Never convert the database to paid. Test Phoenix Vision with the disposable prototype image and check the limits response.
+  - Baseline. Photo Memories accepts one authorized image at a time but has no shared counter. Repeated requests and optional reference comparisons can incur charges before budget alerts arrive. The Phoenix service-limit rejection is a separate account issue.
+  - Add a migration for a shared monthly counter and per-member UTC daily analysis totals and approvals. Reserve feature operations under an Oracle row lock before each Vision call. Include reference comparisons, keep failed attempts counted, and prevent calls on accounting failure. Default to 4,500 operations per month with a configurable lower cap or zero. Leave manual review, date extraction and photo access intact.
+  - Require current administrator approval in Settings for each extra 25 attempts after 25 per member per UTC day. Check current grants and exact day and allowance on the server. Extra attempts cannot raise the monthly limit. No bulk upload endpoint or automated photo scans.
+  - Verify boundaries, overlap, rollover, approvals, outages and metadata fallback in tests. Run lint, typecheck, full suite and build. Apply migration before deploying the code with release approval. Verify deployed account isolation, manual review, blocked analysis and photo suggestions with disposable data. Record outstanding account or deployment work separately.
+
+- [ ] Restore automatic suggestions in Famailink Photo Memories
+  Priority: High
+  - In Phoenix (`us-phoenix-1`), Analyze photo falls back to manual entry. An isolated signed AnalyzeImage request on 2026-12-24 at 16:09 UTC returned HTTP 400 for `sync-transactions-per-second-count`. The tenancy reports a free trial with a past end date. The Limits API did not list this specific limit. Confirm eligibility and the effective rate with Oracle before considering a paid upgrade.
+  - After access is available, use disposable images to verify detection, suggested descriptions, camera dates and optional matching within the same topic. Verify that suggestions require confirmation and raw face vectors stay private. See [release checks](docs/change-summary.md).
+
+- [ ] Verify Photo Memories on physical phones and across two test accounts
+  Priority: High
+  - Check portrait rotation, saved tags, linked profiles and original bytes on a phone. In an isolated group, verify a question and reply with two test members. The deployed browser check opened the question editor without sending a message.
 
 - [ ] Famailink Share conversations, settings and delivery (2026-12-24)
   Priority: High
@@ -1484,6 +1493,11 @@ I will update this list as we add, complete, or remove work.
 - [ ] Add deployment and ops hardening tasks
 
 ## Completed
+- [x] Famailink subscriber announcements (2026-12-24)
+  - Steve confirmed completion. Released in `fc13291`. Verified recipient review, exclusions, duplicate submissions, subscription revocation and author-only recipient names. Existing group announcements retain their audience.
+- [x] Famailink manual photo tagging (2026-12-24)
+  - Steve confirmed completion. Released in `fc13291`. Verified a direct face tap, saved person link, estimated year, stale edit protection, access revocation and unchanged original bytes. See [release checks](docs/change-summary.md).
+
 - [x] Unit 1 greenfield lab app / Famailink MVP (isolated, no legacy feature imports)
   Priority: High (#0)
   Status: Completed/deployed 2026-04-21

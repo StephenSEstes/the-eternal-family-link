@@ -3,6 +3,8 @@ import sharp from "sharp";
 import { analyzeMemory } from "@/lib/media/memory-analysis.server";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
 import { photoPeople, referencePhotos } from "@/lib/media/memories.server";
+import { reserveVision } from "@/lib/media/vision-budget.server";
+vi.mock("@/lib/media/vision-budget.server", () => ({ reserveVision: vi.fn(async () => "ok") }));
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock("@/lib/oci/object-storage", () => ({ readOciUploadObject: vi.fn() }));
@@ -44,5 +46,17 @@ it("requires opt-in for name suggestions and strips metadata and embeddings from
   expect((await sharp(Buffer.from(request.image.data,"base64")).metadata()).exif).toBeUndefined();
   const review=await analyzeMemory("me",row,true);
   expect(review.faces[0]).toMatchObject({x:.5,y:.5,suggestion:"sam"});
+  expect(reserveVision.mock.calls).toEqual([["me",3,true],["me",3,true],["me",1,false],["me",1,false]]);
   expect(JSON.stringify(review)).not.toMatch(/embeddings|private-compartment/);
+});
+
+it.each(["monthly","daily","outage"])("keeps camera dates and sends nothing on %s",async(reason)=>{
+  vi.stubEnv("OCI_REGION","region");vi.stubEnv("OCI_VISION_COMPARTMENT_OCID","private-compartment");
+  readOciUploadObject.mockResolvedValue(await fixture());
+  if(reason==="outage")reserveVision.mockRejectedValueOnce(Error("offline"));
+  else reserveVision.mockResolvedValueOnce(reason);
+  const result=await analyzeMemory("me",row,true);
+  expect(result.date).toBe("1987-07-04");
+  expect(result.notice).toMatch(reason==="outage"?/unavailable/:reason==="daily"?/administrator/:/monthly/);
+  expect(send).not.toHaveBeenCalled();
 });

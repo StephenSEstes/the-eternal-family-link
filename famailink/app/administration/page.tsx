@@ -4,6 +4,7 @@ import { buildAccessCatalog } from "@/lib/access/preview";
 import { listConversationCirclesForPerson } from "@/lib/conversations/store";
 import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
 import { ShareSettings } from "@/components/ShareSettings";
+import { VisionUsage } from "@/components/VisionUsage";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
@@ -39,6 +40,7 @@ export default async function AdministrationPage() {
       </section>
 
       <PrivacyAccessControls choices={choices} blocked={blocked} accounts={accounts} viewerPersonId={session.personId} />
+      {inviteAdmin && <VisionUsage accounts={accounts} />}
       <section className="admin-option-grid">
         <Link className="admin-option-card" href="/rules-tree">
           <span className="admin-option-kicker">Default Rules</span>
