@@ -13,12 +13,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
-## 2026-12-24 (Famailink Vision spending safeguards, pending)
+## 2026-12-24 (Famailink Vision spending safeguards, live)
+
+- **Production.** Promoted `2250279` (`dpl_PZixxjs3L4B9azGXJ345X9iP3tJa`) to [Famailink](https://famailink-mvp.vercel.app/administration) after lint, type checks, build and all 219 tests passed. Verified the production alias. No design decision change during deployment.
 
 - **Cause.** Repeated Analyze photo requests and optional comparisons previously went directly to Vision after photo authorization. No shared limit prevented concurrent sessions from incurring charges. This is an application safeguard. The Phoenix service-limit rejection is an independent OCI issue.
 - **Changes.** [Design decisions](../designchoices.md) cover a shared monthly ceiling, daily allowances, manual fallback and Settings approvals through the administrator-only usage route. The Oracle tenancy has monthly actual-spend alerts at $1, $5 and $10. These alerts cannot stop spending.
-- **Release.** Apply [the counter migration](../famailink/migrations/2026-12-24-vision-budget.sql) before promotion. Set FAMAILINK_VISION_MONTHLY_LIMIT to an integer from 0 to 4500 to lower the cap, including zero to pause. The cap counts Famailink feature attempts from migration onward. Review other tenancy usage separately.
-- **Verify.** Check anonymous and non-admin denial, per-member limits, duplicate approvals, monthly rollover, comparison costs and editing without automatic suggestions. Verify the database remains Always Free and test Vision with a disposable image. Rollback to the prior release removes application enforcement. Retain counters and pause analysis before any such rollback.
+- **Release.** Applied [the counter migration](../famailink/migrations/2026-12-24-vision-budget.sql) before promotion. Set FAMAILINK_VISION_MONTHLY_LIMIT to an integer from 0 to 4500 to lower the cap, including zero to pause. The cap counts Famailink feature attempts from migration onward. Review other tenancy usage separately.
+- **Checks.** Verified the Always Free instance, two valid tables and both limits with rolled-back SQL checks. Staged and live tests rejected anonymous usage reads, non-admin reads and approvals. At 25 attempts the test member retained manual review without sending a Vision request. An allowed sample request reserved three operations and received the manual fallback. The direct Phoenix probe still reported the synchronous transaction limit before account upgrade. Removed all 18 fixture rows and the sample object. Preserved the three monthly operations. Logs showed a Node URL deprecation warning. The admin approval flow passed simulated tests at phone and desktop sizes. A live admin grant remains untested. Reverting to the prior build would remove enforcement.
 
 ## 2026-12-24 (Photo Memories and Home announcement audiences, live)
 
