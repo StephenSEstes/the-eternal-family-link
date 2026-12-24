@@ -249,6 +249,7 @@ export function ConversationsClient({
   const [managementDialog, setManagementDialog] = useState<ManagementDialog | null>(null);
   const [tagDialog, setTagDialog] = useState<TagDialog | null>(null);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const [localTimeReady, setLocalTimeReady] = useState(false);
   const [mediaSourceMenuOpen, setMediaSourceMenuOpen] = useState(false);
   const filePickerRef = useRef<HTMLInputElement | null>(null);
   const libraryPickerRef = useRef<HTMLInputElement | null>(null);
@@ -574,6 +575,8 @@ export function ConversationsClient({
   }, [selectedCircleId, selectedConversationId]);
   useEffect(() => { setNewTopicOpen(false); setNewConversationTitle(""); setInitialMessage(""); }, [selectedCircleId]);
   useEffect(() => {
+    // The server and the phone can be on different calendar days at first render.
+    setLocalTimeReady(true);
     const update = () => setIsMobileDevice(detectMobileDevice());
     update();
     window.addEventListener("resize", update);
@@ -1136,7 +1139,7 @@ export function ConversationsClient({
           <div className="inbox-meta">
             <button className="inbox-members" aria-haspopup="dialog" aria-label={`${circle.members.length} members in ${circle.title}`}
               onClick={()=>setMemberGroup(circle.circleId)}><Icon name="members" size={17} />{circle.members.length} {circle.members.length===1?"member":"members"}</button>
-            <time dateTime={circle.lastActivityAt}>{formatDate(circle.lastActivityAt)}</time>
+            <time dateTime={circle.lastActivityAt}>{localTimeReady ? formatDate(circle.lastActivityAt) : null}</time>
           </div>
         </div>)}
       </section> : <section className={`fl-chat${selectedConversationId ? "" : " group-view"}`} aria-label={selectedCircle?.title}>

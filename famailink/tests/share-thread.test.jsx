@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConversationsClient } from "@/components/ConversationsClient";
 
@@ -43,6 +44,19 @@ async function openThread() {
   await act(() => root.render(<ConversationsClient session={{ personId: "me" }} initialCircles={[circle]}
     initialCircleId="g" initialConversationId="t" people={[]} relationshipOptions={[]} />));
 }
+it("waits for the viewer's time zone to display group activity", async () => {
+  const lastActivityAt = "2026-12-24T03:34:00.000Z";
+  const inbox = <ConversationsClient session={{ personId: "me" }}
+    initialCircles={[{ ...circle, lastActivityAt }]} people={[]} relationshipOptions={[]} />;
+  const initial = document.createElement("div");
+  initial.innerHTML = renderToString(inbox);
+  expect(initial.querySelector(".inbox-meta time")?.dateTime).toBe(lastActivityAt);
+  expect(initial.querySelector(".inbox-meta time")?.textContent).toBe("");
+  await act(() => root.render(inbox));
+  expect(host.querySelector(".inbox-meta time")?.textContent).toBe(
+    new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(lastActivityAt)),
+  );
+});
 it("loads an open thread once, even after updating unread state", async () => {
   await openThread();
   expect(host.textContent).toContain("First message");

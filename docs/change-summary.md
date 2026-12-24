@@ -13,13 +13,13 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
-## 2026-12-24 (Famailink Share and Settings, release candidate)
+## 2026-12-24 (Famailink Share and Settings)
 
 - **Cause.** Open Share, a group and a topic with photos. The old thread repeated reply forms and management actions, and it placed replies under individual posts. Activity from another member could require a refresh. The client had no live change listener, and failed notifications could wait for another send. These were UI and delivery code issues. No data repair or schema change.
 - **Changes.** Added compact unread rows, member dialogs and group options. The thread shows senders and replies in time order with one composer, smaller albums and people links in photo details. Home initials open Settings, including device alerts, previews, a test alert and muted groups. See [design choices](../designchoices.md).
 - **Delivery.** Signed-in views refresh on change or reconnect. Chat follows new arrivals at the bottom and preserves the reader's position higher up. Sending reads back the saved item. Background delivery reserves pending work, checks eligibility, sends concurrently within limits and retries transient failures. A protected daily job checks for remaining eligible work.
-- **Local checks.** Passed all 190 tests, lint, TypeScript, the service worker syntax check and the production build. Reviewed mobile and desktop layouts with sample data. No deployment, real alerts or live database changes.
-- **On release.** Added `CRON_SECRET` to the Famailink production project for scheduled retries. Verify Oracle queries, unread counts, scrolling, notification links, hidden previews, mute, retries, revoked access and opening original photos. Check background delivery on two physical devices.
+- **First release.** Passed all 190 tests, lint, TypeScript, the service worker syntax check and the production build. Configured `CRON_SECRET` for production. Promoted `4c97436` (`dpl_9N8KkFtMTPgojyRdQeLaGj8jAF4d`) after two regular test accounts verified sign-in, sender and unread queries, a partial receipt, the update stream, photo links and original bytes. The prior deployment was `dpl_6f6a8Jt5TP818UUJYwhY4tgwJ5vT`.
+- **Time zone correction.** Loading Share with a group in Denver reproduced React error 418 because the server rendered Dec 24 at 3:34 AM and the phone rendered Dec 23 at 8:34 PM for the same instant. UTC reproduced no error. Keep the machine-readable timestamp and format the visible label only after the browser mounts. Added a regression test for the initial markup and localized display. Verify both time zones on the deployed build. No design decision change.
 
 ## 2026-12-23 (Coming suggestions, live)
 

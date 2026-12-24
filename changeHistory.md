@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-24 (release candidate) — Rebuilt Famailink Share around compact conversations, photo details and automatic updates. Settings opens from the Home initials. Added device alert controls and push retries. See [checks and release follow-up](docs/change-summary.md).
+- 2026-12-24 — Promoted Famailink `4c97436` with compact Share conversations, photo details, automatic updates, Settings under Home initials and push retries. Added a follow-up for inbox times across time zones. See [release checks](docs/change-summary.md).
 
 - 2026-12-23 (live) — Applied the Oracle suggestions migration and promoted Famailink `0d56ee7`. Coming lists AI history builder exports and accepts private ideas and improvements. All 17 live checks passed. See [release checks and migration](docs/change-summary.md).
 
