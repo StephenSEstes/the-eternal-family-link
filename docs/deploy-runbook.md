@@ -33,6 +33,8 @@ Optional for real Famailink Share push delivery:
 - `FAMAILINK_WEB_PUSH_PRIVATE_KEY`
 - `FAMAILINK_WEB_PUSH_SUBJECT`
 
+The daily Share delivery retry job at `/api/push/retry` requires `CRON_SECRET` in the Famailink production project. Store this as a sensitive variable. Confirm that unauthenticated requests return 401 and check the scheduled invocation in Vercel. A manual authorized invocation can deliver pending notifications.
+
 ### Pre-Deploy
 
 - From repo root:
@@ -74,7 +76,8 @@ Expected result:
   - `/invite/[token]` accepts local credentials and lands the invited user in Famailink
 - if Share push-notification changes were part of the release:
   - `/api/push/public-key` returns `supported: true` when VAPID env vars are configured
-  - a signed-in Famailink user can enable notifications for the current device from `Share`
+  - a signed-in Famailink user can enable notifications for the current device from Home → initials → Settings or Share options
+  - unread counts update in a second signed-in session and scrolling up preserves the reader's place
   - a new Group conversation/post/comment notifies another subscribed Group member on a real device
 - if access/default changes were part of the release:
   - save one preference

@@ -1,0 +1,5 @@
+{
+  "crons": [
+    { "path": "/api/push/retry", "schedule": "15 13 * * *" }
+  ]
+}

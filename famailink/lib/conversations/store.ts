@@ -64,6 +64,8 @@ export type CircleConversation = {
   lastActivityAt: string;
   unreadCount: number;
   memberLastReadAt: string;
+  previewAuthorId: string;
+  previewAuthorName: string;
   previewText: string;
   previewCreatedAt: string;
   previewMediaKind: string;
@@ -407,6 +409,8 @@ function mapConversation(row: Record<string, unknown>, directObjectUrlFactory?: 
     lastActivityAt: getCell(row, "LAST_ACTIVITY_AT") || getCell(row, "UPDATED_AT") || getCell(row, "CREATED_AT"),
     unreadCount: getNumber(row, "UNREAD_COUNT"),
     memberLastReadAt: getCell(row, "MEMBER_LAST_READ_AT"),
+    previewAuthorId: getCell(row, "PREVIEW_AUTHOR_ID"),
+    previewAuthorName: getCell(row, "PREVIEW_AUTHOR_NAME"),
     previewText: getCell(row, "PREVIEW_TEXT"),
     previewCreatedAt: getCell(row, "PREVIEW_CREATED_AT"),
     previewMediaKind: getCell(row, "PREVIEW_MEDIA_KIND"),
@@ -573,8 +577,12 @@ export async function listConversationCirclesForPerson(personId: string): Promis
            INNER JOIN share_conversation_members cm
              ON TRIM(cm.conversation_id) = TRIM(NVL(p.conversation_id, ''))
             AND TRIM(cm.person_id) = :personId
-           WHERE TRIM(p.thread_id) = TRIM(t.thread_id)
-             AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
+           INNER JOIN share_conversations c ON c.conversation_id=cm.conversation_id AND c.thread_id=p.thread_id
+            WHERE TRIM(p.thread_id) = TRIM(t.thread_id)
+              AND LOWER(TRIM(NVL(cm.is_active,'TRUE'))) <> 'false'
+              AND LOWER(TRIM(NVL(c.conversation_status,'active'))) <> 'archived'
+              AND NVL(p.author_person_id,'-') <> :personId
+              AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
              AND (
                NULLIF(TRIM(cm.last_read_at), '') IS NULL
                OR TRIM(p.created_at) > TRIM(cm.last_read_at)
@@ -588,8 +596,13 @@ export async function listConversationCirclesForPerson(personId: string): Promis
            INNER JOIN share_conversation_members cm
              ON TRIM(cm.conversation_id) = TRIM(NVL(p.conversation_id, ''))
             AND TRIM(cm.person_id) = :personId
-           WHERE TRIM(sc.thread_id) = TRIM(t.thread_id)
-             AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
+           INNER JOIN share_conversations c ON c.conversation_id=cm.conversation_id AND c.thread_id=p.thread_id
+            WHERE TRIM(sc.thread_id) = TRIM(t.thread_id)
+              AND LOWER(TRIM(NVL(cm.is_active,'TRUE'))) <> 'false'
+              AND LOWER(TRIM(NVL(c.conversation_status,'active'))) <> 'archived'
+              AND NVL(sc.author_person_id,'-') <> :personId
+              AND LOWER(TRIM(NVL(p.post_status,'active'))) <> 'deleted'
+              AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
              AND (
                NULLIF(TRIM(cm.last_read_at), '') IS NULL
                OR TRIM(sc.created_at) > TRIM(cm.last_read_at)
@@ -978,7 +991,25 @@ export async function listCircleConversations(input: {
     await ensureShareTables(connection);
     const directObjectUrlFactory = await getOciDirectObjectUrlFactory().catch(() => null);
     const result = await connection.execute(
-      `SELECT
+      `WITH activity AS (
+         SELECT p.conversation_id, p.post_id AS activity_id, p.author_person_id, p.author_display_name,
+                p.created_at, p.file_id, DBMS_LOB.SUBSTR(p.caption_text,220,1) AS preview_text
+         FROM share_posts p
+         WHERE p.thread_id=:circleId AND LOWER(TRIM(NVL(p.post_status,'active'))) <> 'deleted'
+         UNION ALL
+         SELECT p.conversation_id, sc.comment_id, sc.author_person_id, sc.author_display_name,
+                sc.created_at, NULL, DBMS_LOB.SUBSTR(sc.comment_text,220,1)
+         FROM share_post_comments sc JOIN share_posts p ON p.post_id=sc.post_id AND p.thread_id=sc.thread_id
+         WHERE p.thread_id=:circleId AND LOWER(TRIM(NVL(p.post_status,'active'))) <> 'deleted'
+           AND LOWER(TRIM(NVL(sc.comment_status,'active'))) <> 'deleted'
+       ), ranked AS (
+         SELECT a.*, ROW_NUMBER() OVER (PARTITION BY a.conversation_id ORDER BY a.created_at DESC,a.activity_id DESC) AS rn,
+           SUM(CASE WHEN NVL(a.author_person_id,'-')<>:personId AND (m.last_read_at IS NULL OR a.created_at>m.last_read_at)
+             THEN 1 ELSE 0 END) OVER (PARTITION BY a.conversation_id) AS unread_count
+         FROM activity a JOIN share_conversation_members m ON m.conversation_id=a.conversation_id
+         WHERE m.person_id=:personId AND m.thread_id=:circleId AND LOWER(TRIM(NVL(m.is_active,'TRUE'))) <> 'false'
+       )
+       SELECT
          c.conversation_id,
          c.thread_id,
          c.title,
@@ -989,239 +1020,17 @@ export async function listCircleConversations(input: {
          c.updated_at,
          c.last_activity_at,
          cm.last_read_at AS member_last_read_at,
-         (
-           SELECT COUNT(*)
-           FROM share_posts p
-           WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-             AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-             AND (
-               NULLIF(TRIM(cm.last_read_at), '') IS NULL
-               OR TRIM(p.created_at) > TRIM(cm.last_read_at)
-             )
-         ) +
-         (
-           SELECT COUNT(*)
-           FROM share_post_comments sc
-           INNER JOIN share_posts p
-             ON TRIM(p.post_id) = TRIM(sc.post_id)
-           WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-             AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
-             AND (
-               NULLIF(TRIM(cm.last_read_at), '') IS NULL
-               OR TRIM(sc.created_at) > TRIM(cm.last_read_at)
-             )
-         ) AS unread_count
-         ,
-         COALESCE(
-           (
-             SELECT activity_text
-             FROM (
-               SELECT
-                 NULLIF(TRIM(DBMS_LOB.SUBSTR(p.caption_text, 220, 1)), '') AS activity_text,
-                 p.created_at AS activity_created_at,
-                 0 AS activity_order
-               FROM share_posts p
-               WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-                 AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-               UNION ALL
-               SELECT
-                 DBMS_LOB.SUBSTR(sc.comment_text, 220, 1) AS activity_text,
-                 sc.created_at AS activity_created_at,
-                 1 AS activity_order
-               FROM share_post_comments sc
-               INNER JOIN share_posts p
-                 ON TRIM(p.post_id) = TRIM(sc.post_id)
-               WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-                 AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
-             ) activity
-             WHERE NULLIF(TRIM(activity_text), '') IS NOT NULL
-               AND (
-                 NULLIF(TRIM(cm.last_read_at), '') IS NULL
-                 OR TRIM(activity_created_at) > TRIM(cm.last_read_at)
-               )
-             ORDER BY activity_created_at ASC, activity_order ASC
-             FETCH FIRST 1 ROWS ONLY
-           ),
-           (
-             SELECT activity_text
-             FROM (
-               SELECT
-                 NULLIF(TRIM(DBMS_LOB.SUBSTR(p.caption_text, 220, 1)), '') AS activity_text,
-                 p.created_at AS activity_created_at,
-                 0 AS activity_order
-               FROM share_posts p
-               WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-                 AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-               UNION ALL
-               SELECT
-                 DBMS_LOB.SUBSTR(sc.comment_text, 220, 1) AS activity_text,
-                 sc.created_at AS activity_created_at,
-                 1 AS activity_order
-               FROM share_post_comments sc
-               INNER JOIN share_posts p
-                 ON TRIM(p.post_id) = TRIM(sc.post_id)
-               WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-                 AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
-             ) activity
-             WHERE NULLIF(TRIM(activity_text), '') IS NOT NULL
-             ORDER BY activity_created_at DESC, activity_order DESC
-             FETCH FIRST 1 ROWS ONLY
-           ),
-           ''
-         ) AS preview_text,
-         COALESCE(
-           (
-             SELECT activity_created_at
-             FROM (
-               SELECT
-                 NULLIF(TRIM(DBMS_LOB.SUBSTR(p.caption_text, 220, 1)), '') AS activity_text,
-                 p.created_at AS activity_created_at,
-                 0 AS activity_order
-               FROM share_posts p
-               WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-                 AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-               UNION ALL
-               SELECT
-                 DBMS_LOB.SUBSTR(sc.comment_text, 220, 1) AS activity_text,
-                 sc.created_at AS activity_created_at,
-                 1 AS activity_order
-               FROM share_post_comments sc
-               INNER JOIN share_posts p
-                 ON TRIM(p.post_id) = TRIM(sc.post_id)
-               WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-                 AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
-             ) activity
-             WHERE NULLIF(TRIM(activity_text), '') IS NOT NULL
-               AND (
-                 NULLIF(TRIM(cm.last_read_at), '') IS NULL
-                 OR TRIM(activity_created_at) > TRIM(cm.last_read_at)
-               )
-             ORDER BY activity_created_at ASC, activity_order ASC
-             FETCH FIRST 1 ROWS ONLY
-           ),
-           (
-             SELECT activity_created_at
-             FROM (
-               SELECT
-                 NULLIF(TRIM(DBMS_LOB.SUBSTR(p.caption_text, 220, 1)), '') AS activity_text,
-                 p.created_at AS activity_created_at,
-                 0 AS activity_order
-               FROM share_posts p
-               WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-                 AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-               UNION ALL
-               SELECT
-                 DBMS_LOB.SUBSTR(sc.comment_text, 220, 1) AS activity_text,
-                 sc.created_at AS activity_created_at,
-                 1 AS activity_order
-               FROM share_post_comments sc
-               INNER JOIN share_posts p
-                 ON TRIM(p.post_id) = TRIM(sc.post_id)
-               WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-                 AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
-             ) activity
-             WHERE NULLIF(TRIM(activity_text), '') IS NOT NULL
-             ORDER BY activity_created_at DESC, activity_order DESC
-             FETCH FIRST 1 ROWS ONLY
-           ),
-           ''
-        ) AS preview_created_at,
-        COALESCE(
-          (
-            SELECT a.media_kind
-            FROM share_posts p
-            INNER JOIN media_assets a
-              ON TRIM(a.file_id) = TRIM(p.file_id)
-            WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-              AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-              AND LOWER(TRIM(NVL(a.media_kind, ''))) = 'image'
-              AND NULLIF(TRIM(a.thumbnail_object_key), '') IS NOT NULL
-              AND (
-                NULLIF(TRIM(cm.last_read_at), '') IS NULL
-                OR TRIM(p.created_at) > TRIM(cm.last_read_at)
-              )
-            ORDER BY p.created_at ASC, p.post_id ASC
-            FETCH FIRST 1 ROWS ONLY
-          ),
-          (
-            SELECT a.media_kind
-            FROM share_posts p
-            INNER JOIN media_assets a
-              ON TRIM(a.file_id) = TRIM(p.file_id)
-            WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-              AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-              AND LOWER(TRIM(NVL(a.media_kind, ''))) = 'image'
-              AND NULLIF(TRIM(a.thumbnail_object_key), '') IS NOT NULL
-            ORDER BY p.created_at DESC, p.post_id DESC
-            FETCH FIRST 1 ROWS ONLY
-          ),
-          ''
-        ) AS preview_media_kind,
-        COALESCE(
-          (
-            SELECT a.thumbnail_object_key
-            FROM share_posts p
-            INNER JOIN media_assets a
-              ON TRIM(a.file_id) = TRIM(p.file_id)
-            WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-              AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-              AND LOWER(TRIM(NVL(a.media_kind, ''))) = 'image'
-              AND NULLIF(TRIM(a.thumbnail_object_key), '') IS NOT NULL
-              AND (
-                NULLIF(TRIM(cm.last_read_at), '') IS NULL
-                OR TRIM(p.created_at) > TRIM(cm.last_read_at)
-              )
-            ORDER BY p.created_at ASC, p.post_id ASC
-            FETCH FIRST 1 ROWS ONLY
-          ),
-          (
-            SELECT a.thumbnail_object_key
-            FROM share_posts p
-            INNER JOIN media_assets a
-              ON TRIM(a.file_id) = TRIM(p.file_id)
-            WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-              AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-              AND LOWER(TRIM(NVL(a.media_kind, ''))) = 'image'
-              AND NULLIF(TRIM(a.thumbnail_object_key), '') IS NOT NULL
-            ORDER BY p.created_at DESC, p.post_id DESC
-            FETCH FIRST 1 ROWS ONLY
-          ),
-          ''
-        ) AS preview_thumbnail_object_key,
-        COALESCE(
-          (
-            SELECT a.original_object_key
-            FROM share_posts p
-            INNER JOIN media_assets a
-              ON TRIM(a.file_id) = TRIM(p.file_id)
-            WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-              AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-              AND LOWER(TRIM(NVL(a.media_kind, ''))) = 'image'
-              AND NULLIF(TRIM(a.thumbnail_object_key), '') IS NOT NULL
-              AND (
-                NULLIF(TRIM(cm.last_read_at), '') IS NULL
-                OR TRIM(p.created_at) > TRIM(cm.last_read_at)
-              )
-            ORDER BY p.created_at ASC, p.post_id ASC
-            FETCH FIRST 1 ROWS ONLY
-          ),
-          (
-            SELECT a.original_object_key
-            FROM share_posts p
-            INNER JOIN media_assets a
-              ON TRIM(a.file_id) = TRIM(p.file_id)
-            WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
-              AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-              AND LOWER(TRIM(NVL(a.media_kind, ''))) = 'image'
-              AND NULLIF(TRIM(a.thumbnail_object_key), '') IS NOT NULL
-            ORDER BY p.created_at DESC, p.post_id DESC
-            FETCH FIRST 1 ROWS ONLY
-          ),
-          ''
-        ) AS preview_original_object_key
-      FROM share_conversation_members cm
-       INNER JOIN share_conversations c
-         ON TRIM(c.conversation_id) = TRIM(cm.conversation_id)
+         NVL(r.unread_count,0) AS unread_count,
+         r.preview_text, r.created_at AS preview_created_at,
+         r.author_person_id AS preview_author_id, r.author_display_name AS preview_author_name,
+         a.media_kind AS preview_media_kind, a.thumbnail_object_key AS preview_thumbnail_object_key,
+         a.original_object_key AS preview_original_object_key
+       FROM share_conversation_members cm
+       INNER JOIN share_conversations c ON c.conversation_id=cm.conversation_id AND c.thread_id=cm.thread_id
+       INNER JOIN share_thread_members tm ON tm.thread_id=c.thread_id AND tm.person_id=cm.person_id
+         AND LOWER(TRIM(NVL(tm.is_active,'TRUE'))) <> 'false'
+       LEFT JOIN ranked r ON r.conversation_id=c.conversation_id AND r.rn=1
+       LEFT JOIN media_assets a ON a.file_id=r.file_id
        WHERE TRIM(cm.thread_id) = :circleId
          AND TRIM(cm.person_id) = :personId
          AND LOWER(TRIM(NVL(cm.is_active, 'TRUE'))) <> 'false'
@@ -1703,6 +1512,10 @@ async function getConversationForPerson(connection: DbConnection, input: { circl
     : null;
 }
 
+export async function getNotificationConversation(input: {circleId:string; conversationId:string; personId:string}) {
+  return withConnection(connection=>getConversationForPerson(connection as DbConnection,input));
+}
+
 export async function canAccessConversation(input: { circleId: string; conversationId: string; personId: string }) {
   return withConnection(async (connection) => Boolean(await getConversationForPerson(connection as DbConnection, input)));
 }
@@ -1744,6 +1557,9 @@ export async function listConversationPosts(input: {
   personId: string;
   beforeImport?: string;
   onlyPost?: string;
+  since?: string;
+  albumPath?: string;
+  albumAuthor?: string;
 }): Promise<ConversationPost[]> {
   const viewerPersonId = normalize(input.personId);
   return withConnection(async (rawConnection) => {
@@ -1763,6 +1579,15 @@ export async function listConversationPosts(input: {
     if (input.onlyPost) {
       filter = "AND p.post_id = :onlyPost";
       filterBinds.onlyPost = input.onlyPost;
+    } else if (input.albumPath && input.albumAuthor) {
+      filter = "AND p.author_person_id=:albumAuthor AND INSTR(a.original_object_key,:albumPath)=1";
+      filterBinds.albumPath=input.albumPath;
+      filterBinds.albumAuthor=input.albumAuthor;
+    } else if (input.since) {
+      // Include replies to older messages, including imported messages outside the last history page.
+      filter = `AND (p.created_at >= :since OR EXISTS (
+        SELECT 1 FROM share_post_comments sc WHERE sc.post_id=p.post_id AND sc.created_at>=:since))`;
+      filterBinds.since = input.since;
     } else if (conversation.conversationId === PILOT_ID) {
       if (input.beforeImport) filterBinds.beforeImport = input.beforeImport;
       filter = `AND (${input.beforeImport ? "" : "p.post_id NOT LIKE 'wa-%' OR "}p.post_id IN (
@@ -2020,6 +1845,8 @@ export async function replaceConversationPostTags(input: {
       );
     }
 
+    await connection.execute("UPDATE share_conversations SET updated_at=:stamp WHERE conversation_id=:id AND thread_id=:groupId",
+      {stamp:nowIso(),id:input.conversationId,groupId:input.circleId});
     await connection.commit();
     return {
       taggedPeople: savedPeople,
@@ -2039,7 +1866,7 @@ export async function findConversationUploadPost(input: { fileId: string; circle
     return findUploadPostId(connection, input, OUT_FORMAT);
   });
   if (!postId) return null;
-  const posts = await listConversationPosts(input);
+  const posts = await listConversationPosts({...input, onlyPost:postId});
   const post = posts.find((item) => item.postId === postId);
   if (!post) throw new Error("conversation_not_found_or_not_member");
   return post;
@@ -2110,14 +1937,18 @@ export async function createConversationPost(input: {
     }
     return { postId, replayed };
   });
-  const posts = await listConversationPosts({ circleId: input.circleId, conversationId: input.conversationId, personId: input.actor.personId });
-  const created = posts.find((post) => post.postId === published.postId);
+  const scope = {circleId:input.circleId, conversationId:input.conversationId, personId:input.actor.personId};
+  const [created] = await listConversationPosts({...scope, onlyPost:published.postId});
   if (!created) throw new Error("created_post_not_found");
   if (published.replayed) return { ...created, replayed: true };
   const album = albumOf(created);
-  // The authorized list is in publication order, even if an earlier selection was retried later.
-  if (album && posts.find((post) => albumOf(post)?.key === album.key)?.postId !== created.postId) {
-    return { ...created, albumContinuation: true };
+  if (album) {
+    // Compare only this album's publication order. A retry can have a lower selection index.
+    const items=await listConversationPosts({...scope,albumPath:created.media!.originalObjectKey.split("/").slice(0,-3).join("/")+"/",
+      albumAuthor:input.actor.personId});
+    if (items.find(post=>albumOf(post)?.key===album.key)?.postId!==created.postId) {
+      return { ...created, albumContinuation: true };
+    }
   }
   return created;
 }
@@ -2168,8 +1999,10 @@ export async function deleteConversationPost(input: {
          AND TRIM(thread_id) = :circleId
          AND TRIM(conversation_id) = :conversationId`,
       { updatedAt: deletedAt, postId, circleId: conversation.circleId, conversationId: conversation.conversationId },
-      { autoCommit: true },
+      { autoCommit: false },
     );
+    await connection.execute("UPDATE share_conversations SET updated_at=:stamp WHERE conversation_id=:id AND thread_id=:groupId",
+      {stamp:deletedAt,id:conversation.conversationId,groupId:conversation.circleId},{autoCommit:true});
     return true;
   });
 }
@@ -2337,8 +2170,10 @@ export async function deleteConversationComment(input: {
          AND TRIM(post_id) = :postId
          AND TRIM(thread_id) = :circleId`,
       { updatedAt: deletedAt, deletedAt, commentId, postId, circleId: conversation.circleId },
-      { autoCommit: true },
+      { autoCommit: false },
     );
+    await connection.execute("UPDATE share_conversations SET updated_at=:stamp WHERE conversation_id=:id AND thread_id=:groupId",
+      {stamp:deletedAt,id:conversation.conversationId,groupId:conversation.circleId},{autoCommit:true});
     return true;
   });
 }
@@ -2347,6 +2182,7 @@ export async function markConversationRead(input: {
   circleId: string;
   conversationId: string;
   personId: string;
+  through?: string;
 }) {
   const viewerPersonId = normalize(input.personId);
   return withConnection(async (rawConnection) => {
@@ -2358,10 +2194,11 @@ export async function markConversationRead(input: {
       personId: viewerPersonId,
     });
     if (!conversation) return false;
-    const readAt = nowIso();
+    const now = nowIso();
+    const readAt = input.through && input.through < now ? input.through : now;
     const result = await connection.execute(
       `UPDATE share_conversation_members
-       SET last_read_at = :readAt
+       SET last_read_at = CASE WHEN last_read_at IS NULL OR last_read_at < :readAt THEN :readAt ELSE last_read_at END
        WHERE TRIM(conversation_id) = :conversationId
          AND TRIM(person_id) = :personId`,
       { readAt, conversationId: conversation.conversationId, personId: viewerPersonId },

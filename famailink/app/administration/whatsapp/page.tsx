@@ -20,7 +20,7 @@ export default async function ImportPage() {
   return <main className="shell">
     <FamailinkChrome active="administration" username={session.username} personId={session.personId} />
     <section className="wa-import">
-      <Link href="/administration">← Privacy &amp; Notifications</Link>
+      <Link href="/administration">← Settings</Link>
       <h1>Import from WhatsApp</h1>
       {pilot ? <section>
         <h2>The pilot import is complete</h2>

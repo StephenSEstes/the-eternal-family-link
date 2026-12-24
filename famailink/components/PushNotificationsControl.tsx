@@ -49,6 +49,39 @@ export function PushNotificationsControl() {
   const [publicKey, setPublicKey] = useState("");
   const [failedAction, setFailedAction] = useState<"enable" | "disable" | null>(null);
   const [pendingMessage, setPendingMessage] = useState("");
+  const [preview, setPreview] = useState<boolean | null>(null);
+  const [feedback,setFeedback] = useState("");
+  const [preferenceError,setPreferenceError] = useState("");
+  useEffect(()=>{
+    if (state!=="enabled" || !("caches" in window)) return;
+    void caches.open("famailink-alerts").then(cache=>cache.match("/hide-share-previews"))
+      .then(hidden=>setPreview(!hidden)).catch(()=>setPreferenceError("Couldn’t check device preview settings."));
+  },[state]);
+  async function updateDevice(show?:boolean) {
+    if (actionLock.current) return;
+    actionLock.current=true;
+    setBusy(true); setPreferenceError(""); setFeedback("");
+    setPendingMessage(show===undefined?"Sending test notification…":"Saving preview setting…");
+    try {
+      if (show===undefined) {
+        const worker=await registerServiceWorker();
+        const subscription=await worker.pushManager.getSubscription();
+        if (!subscription) throw Error();
+        const response=await fetch("/api/push/test",{method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({endpoint:subscription.endpoint})});
+        if (!response.ok) throw Error();
+        setFeedback("Test accepted by the push service. Check this device for the notification.");
+      } else {
+        const cache=await caches.open("famailink-alerts");
+        if (show) await cache.delete("/hide-share-previews");
+        else await cache.put("/hide-share-previews",new Response("hidden"));
+        setPreview(show);
+        setFeedback(show?"Message previews are on.":"Future alerts will hide names and messages.");
+      }
+    } catch {
+      setPreferenceError(show===undefined?"Couldn’t send the test. Check alerts and try again.":"Couldn’t save previews. Try again.");
+    } finally { setBusy(false); setPendingMessage(""); actionLock.current=false; }
+  }
   const actionLock = useRef(false);
 
   const refreshState = useCallback(async () => {
@@ -223,6 +256,12 @@ export function PushNotificationsControl() {
         >
           {busy ? "Working..." : buttonLabel}
         </button>}
+        {state==="enabled" && <>
+          <button type="button" className="secondary-button" disabled={busy} onClick={()=>void updateDevice()}>Send test notification</button>
+          {preview!==null && <label><input type="checkbox" checked={preview} disabled={busy}
+            onChange={e=>void updateDevice(e.target.checked)} />Show message previews on this device</label>}
+          {!busy && (feedback || preferenceError) && <ActionFeedback message={preferenceError || feedback} error={!!preferenceError} />}
+        </>}
       </div>
     </div>
   );

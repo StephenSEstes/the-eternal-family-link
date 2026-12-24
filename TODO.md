@@ -4,6 +4,14 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Famailink Share conversations, settings and delivery (2026-12-24)
+  Priority: High
+  - Reproduce by opening Share, a group and a thread. Inline management, notification setup and one reply form per post obscure the conversation. A second member's messages require a refresh. The sample still has a Privacy tab. Check the current Share renderer, read receipts, send readback, background dispatcher and service worker.
+  - Match the approved phone proposal at the existing three navigation levels. Use compact unread rows, a read-only people dialog, menu actions and a single line explaining topics. Keep Add Group, access controls and deep links. Use one bottom composer with isolated drafts, chronological attributed replies, compact albums and a per-photo viewer with group member links and existing media permissions. Preserve imports, upload retry and original bytes.
+  - Keep Home, Share, Family Tree and Coming. Open Settings from the account initials. Preserve sharing and administration permissions. Provide device opt-in, message preview preference, a self-test and muted groups. Reuse settings from Share options. Update the sample preview and note simulation limits.
+  - Connect visible signed-in views to authorized change signals, refresh unread badges, merge new posts and replies, protect scroll position and mark only viewed items read. Handle reconnect, access loss, slow or failed updates and switching topics. Use current membership and database records. Limit send readback to the saved post where possible. Keep notifications asynchronous, recheck recipient access and blocks, bound parallel delivery, and retry pending work even in a quiet group.
+  - Verify with focused regression tests, full Famailink suite, lint, TypeScript and production build. Review phone and desktop with fictional data. Before release check real two-device updates, background alert, deep link, mute, retry scheduler, revoked access and latency on an approved deployment. No deploy or real alerts during design review.
+
 - [ ] Famailink Coming ideas and improvements (2026-12-23)
   Priority: High
   - Add AI history builder exports as a fifth idea on the signed-in Coming page. Keep the roadmap text separate from submitted suggestions. Verify the list and sign-in behavior.

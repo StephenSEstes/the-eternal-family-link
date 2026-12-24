@@ -1,3 +1,25 @@
+.nav-unread {
+  display:inline-grid; place-items:center; flex:none; min-width:18px; height:18px; padding-inline:4px;
+  margin-left:4px; font-size:11px; font-weight:700; line-height:1; border-radius:20px; background:#087575; color:white;
+}
+.app-tab.is-active .nav-unread { color:#07595d; background:white; }
+.app-tabs .app-tab:has(.nav-unread) {
+  display:flex; align-items:center; justify-content:center; white-space:nowrap;
+}
+.share-settings { display:grid; gap:12px; margin:14px 0; width:min(100%,650px); min-width:0; }
+.share-settings .conversation-push-card { display:grid; gap:10px; }
+.share-settings .conversation-push-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.share-settings .conversation-push-actions label { display:flex; align-items:center; gap:7px; padding:8px 0; width:100%; }
+.share-settings details summary { padding:10px 0; font-weight:600; cursor:pointer; }
+.share-settings details > div { display:flex; gap:8px; align-items:center; justify-content:space-between; overflow-wrap:anywhere; }
+@media (max-width:440px) {
+  .app-tabs:has(.nav-unread) .app-tab { padding-inline:2px; }
+  .app-tabs .nav-unread { margin-left:3px; font-size:10px; }
+}
+@media(max-width:350px) {
+  .app-tabs:has(.nav-unread) .app-tab { font-size:11px; }
+}
+
 :root {
   color-scheme: light;
   --bg: #f3f8fb;

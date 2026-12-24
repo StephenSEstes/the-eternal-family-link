@@ -28,9 +28,19 @@ self.addEventListener("push", (event) => {
     payload = fallback;
   }
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
+  event.waitUntil(Promise.all([
+    self.clients.matchAll({type:"window",includeUncontrolled:true}).then(windows => {
+      for (const client of windows) client.postMessage({type:"famailink-share"});
+    }),
+    (async () => {
+      let preview = false;
+      try {
+        const cache = await caches.open("famailink-alerts");
+        preview = !(await cache.match("/hide-share-previews"));
+      } catch { /* Use generic text when the setting cannot be read. */ }
+      const show = preview || payload.tag === "famailink-test";
+      return self.registration.showNotification(show ? payload.title : fallback.title, {
+      body: show ? payload.body : fallback.body,
       icon: "/android-chrome-192x192.png",
       badge: "/favicon-32x32.png",
       tag: payload.tag,
@@ -38,8 +48,9 @@ self.addEventListener("push", (event) => {
         url: payload.url,
         notificationId: payload.notificationId,
       },
-    }),
-  );
+      });
+    })(),
+  ]));
 });
 
 self.addEventListener("notificationclick", (event) => {

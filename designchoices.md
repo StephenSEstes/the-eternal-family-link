@@ -1,5 +1,12 @@
 # Design Choices
 
+## 2026-12-24
+
+- **Famailink Share and Settings.** Steve requested a close implementation of the reviewed phone proposal. Keep Home, Share, Family Tree and Coming. Settings opens from the upper-right account initials and retains the existing permissions and administrator routes. Share options provides a shortcut to device alerts. The group menu owns mute, access and management. Member counts and colored initials open a read-only list.
+- **Reading and sending.** Keep one level visible at a time. Group rows show unread totals, topic rows show the latest sender and activity, and a single bottom composer serves messages and replies. Show replies in time order with a jump to the source. Preserve text and pending selections per conversation in memory. Show compact album thumbnails with one detail view per attachment. Linking people does not extend access.
+- **Updates and delivery.** A visible client listens for an opaque change signal and requests authorized data through existing endpoints. An open chat follows the newest messages only at the bottom. Receipt timestamps advance to the latest displayed activity when the viewer reaches the bottom. Counts exclude own activity and deleted or archived content. Keep phone alerts opt-in and asynchronous. Reserve due outbox entries before bounded concurrent delivery. Recheck membership, mute, blocks and source validity on each retry. A browser-local setting can hide previews. Test notifications target only that member’s registered device.
+- **Why.** Repeated controls and large inline images made the conversation hard to follow. The prior client required manual refresh, and transient delivery errors could wait for another write. The short foreground connection checks versions without keeping a database connection open between checks. Background work attempts a quick retry, with later recovery through new activity or an authenticated daily sweep. No new user tables or third-party chat service are required.
+
 ## 2026-12-23
 
 - **Famailink navigation.** Use Home, Share, Family Tree and Coming in that order. Steve requested putting Share second and using the space freed by the duplicate Privacy tab to describe ideas for Famailink. Privacy & Notifications stays under the initials in the upper right. Existing URLs and administrator permissions stay the same.

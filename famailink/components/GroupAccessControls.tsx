@@ -44,8 +44,8 @@ export function GroupAccessControls({ circle, personId, onChanged }: Props) {
     }
     finally { actionLock.current = false; setBusy(false); }
   }
-  return <details className="conversation-modal-section">
-    <summary>Group access and notifications</summary>
+  return <section className="conversation-modal-section">
+    <h3>Group access and notifications</h3>
     <p className="conversation-meta">Photos stay within this group and their conversation. Tagging someone does not invite them.</p>
     <ActionFeedback pending={busy ? message : ""} message={error || message} error={Boolean(error)} />
     <button className="secondary-button" type="button" disabled={busy} onClick={() => void change(muted ? "unmute" : "mute")}>{muted ? "Unmute group" : "Mute group"}</button>{" "}
@@ -55,5 +55,5 @@ export function GroupAccessControls({ circle, personId, onChanged }: Props) {
       <button className="secondary-button" type="button" disabled={busy} onClick={() => void change("remove", member)}>Remove {member.displayName}</button>{" "}
       <button className="secondary-button" type="button" disabled={busy} onClick={() => void change("transfer", member)}>Make {member.displayName} owner</button>
     </li>)}</ul> : null}
-  </details>;
+  </section>;
 }

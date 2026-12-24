@@ -3,6 +3,7 @@ import { listAppAccounts } from "@/lib/access/accounts";
 import { buildAccessCatalog } from "@/lib/access/preview";
 import { listConversationCirclesForPerson } from "@/lib/conversations/store";
 import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
+import { ShareSettings } from "@/components/ShareSettings";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
@@ -28,10 +29,11 @@ export default async function AdministrationPage() {
       <section className="masthead admin-masthead">
         <div>
           <p className="eyebrow">Your account</p>
-          <h1 className="title">Privacy & Notifications</h1>
+          <h1 className="title">Settings</h1>
+          <ShareSettings circles={circles.map(({circleId,title,mutedUntil})=>({circleId,title,mutedUntil}))} />
           <p className="lead">
             Your connected family can see your name, gender and relationships. Personal details are shared by default.
-            Change your relationship rules here or open a relative in Family Tree to restrict what you share with that person.
+            Change your sharing rules here or open a relative in Family Tree to restrict what you share with that person.
           </p>
         </div>
       </section>

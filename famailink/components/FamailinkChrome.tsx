@@ -4,11 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { NavigationLabel } from "@/components/NavigationLabel";
+import { useShareUpdates } from "./useShareUpdates";
 
 type FamailinkChromeProps = {
   active: "home" | "tree" | "conversations" | "coming" | "administration";
   username: string;
   personId: string;
+  unread?: number;
 };
 
 const APP_VERSION = "0.1.0";
@@ -38,8 +40,17 @@ export function BrandMark() {
   );
 }
 
-export function FamailinkChrome({ active, username, personId }: FamailinkChromeProps) {
+export function FamailinkChrome({ active, username, personId, unread }: FamailinkChromeProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [count,setCount] = useState(0);
+  useShareUpdates(unread===undefined ? personId : "", async () => {
+    const response = await fetch("/api/conversations/circles",{cache:"no-store"});
+    if (!response.ok) { setCount(0); return false; }
+    const data = await response.json() as {circles:{unreadCount:number}[]};
+    setCount(data.circles.reduce((sum,c)=>sum+c.unreadCount,0));
+    return true;
+  });
+  const total = unread ?? count;
 
   return (
     <header className="app-chrome">
@@ -57,6 +68,7 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
         </Link>
         <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations" aria-current={active === "conversations" ? "page" : undefined}>
           <NavigationLabel>Share</NavigationLabel>
+          {total>0 && <span className="nav-unread" aria-label={total+" unread messages"}>{total>99?"99+":total}</span>}
         </Link>
         <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree" aria-current={active === "tree" ? "page" : undefined}>
           <NavigationLabel>Family Tree</NavigationLabel>
@@ -70,8 +82,8 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
         <button
           type="button"
           className="account-trigger"
-          aria-label={`${initialsFromUsername(username)} account menu, Privacy & Notifications and sign out`}
-          title="Account menu · Privacy & Notifications"
+          aria-label={`${initialsFromUsername(username)} account menu, Settings and sign out`}
+          title="Account menu · Settings"
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((current) => !current)}
@@ -97,7 +109,7 @@ export function FamailinkChrome({ active, username, personId }: FamailinkChromeP
             </p>
             <div className="account-actions">
               <Link className="secondary-button" href="/administration" aria-current={active === "administration" ? "location" : undefined} onClick={() => setMenuOpen(false)}>
-                <NavigationLabel>Privacy & Notifications</NavigationLabel>
+                <NavigationLabel>Settings</NavigationLabel>
               </Link>
               <form action="/api/auth/logout" method="post">
                 <button className="secondary-button" type="submit">

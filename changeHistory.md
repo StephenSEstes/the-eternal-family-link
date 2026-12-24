@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-24 (release candidate) — Rebuilt Famailink Share around compact conversations, photo details and automatic updates. Settings opens from the Home initials. Added device alert controls and push retries. See [checks and release follow-up](docs/change-summary.md).
+
 - 2026-12-23 (live) — Applied the Oracle suggestions migration and promoted Famailink `0d56ee7`. Coming lists AI history builder exports and accepts private ideas and improvements. All 17 live checks passed. See [release checks and migration](docs/change-summary.md).
 
 - 2026-12-23 (live) — Promoted Famailink `0f38661` with Home, Share, Family Tree, Coming, settings under initials, Install Famailink and admin-only WhatsApp import. All 35 live checks passed. No family history imported. See [release checks](docs/change-summary.md) and [pilot limits](famailink/README.md).

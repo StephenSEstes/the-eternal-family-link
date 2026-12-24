@@ -63,7 +63,7 @@ it("puts Share second and Coming last while keeping privacy in the initials menu
   await click(account);
   expect(account.getAttribute("aria-expanded")).toBe("true");
   const menu=host.querySelector(".account-popout");
-  expect(menu.querySelector('a[href="/administration"]').textContent).toBe("Privacy & Notifications");
+  expect(menu.querySelector('a[href="/administration"]').textContent).toBe("Settings");
   expect(menu.querySelector('form[action="/api/auth/logout"]')).toBeTruthy();
   await click(menu.querySelector('[aria-label="Close account menu"]'));
   expect(account.getAttribute("aria-expanded")).toBe("false");

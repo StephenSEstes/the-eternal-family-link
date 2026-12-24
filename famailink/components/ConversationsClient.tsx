@@ -1,12 +1,17 @@
+/* eslint-disable @next/next/no-img-element -- Private media URLs require the signed-in viewer. */
 "use client";
 
-import { type CSSProperties, type ChangeEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ChangeEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
-import { PushNotificationsControl } from "@/components/PushNotificationsControl";
+import { ShareSettings } from "./ShareSettings";
+import { ShareThread, quoteText } from "./ShareThread";
+import { ShareDialog, Icon, shortTime, initials } from "./ShareUI";
+import { useShareUpdates } from "./useShareUpdates";
+import "./share.css";
 import { sendDirectUpload } from "@/lib/media/direct-upload.client";
 import { AttachmentTray } from "@/components/AttachmentTray";
 import { attachmentError, type Attachment } from "@/lib/media/attachment";
-import { groupMediaPosts, MAX_ATTACHMENTS } from "@/lib/media/album";
+import { MAX_ATTACHMENTS } from "@/lib/media/album";
 import { ActionFeedback } from "@/components/ActionFeedback";
 import { GroupAccessControls } from "@/components/GroupAccessControls";
 
@@ -31,6 +36,9 @@ type CircleConversation = {
   lastActivityAt: string;
   unreadCount: number;
   memberLastReadAt?: string;
+  updatedAt?: string;
+  previewAuthorName: string;
+  previewAuthorId: string;
   previewText: string;
   previewCreatedAt: string;
   previewMediaKind: string;
@@ -56,8 +64,8 @@ type ConversationPostMedia = {
   originalUrl: string;
   taggedPeople: TaggedPerson[];
 };
-type ConversationComment = { commentId: string; postId: string; authorPersonId: string; authorDisplayName: string; commentText: string; createdAt: string };
-type ConversationPost = { postId: string; authorPersonId: string; authorDisplayName: string; caption: string; createdAt: string; media: ConversationPostMedia | null; comments: ConversationComment[] };
+export type ConversationComment = { commentId: string; postId: string; authorPersonId: string; authorDisplayName: string; commentText: string; createdAt: string };
+export type ConversationPost = { postId: string; authorPersonId: string; authorDisplayName: string; caption: string; createdAt: string; media: ConversationPostMedia | null; comments: ConversationComment[] };
 type TaggedPerson = { personId: string; displayName: string };
 type RelationshipOption = {
   key: string;
@@ -139,10 +147,6 @@ function personSignature(values: Iterable<string>) {
   return uniqueIds(values).sort((a, b) => a.localeCompare(b)).join("|");
 }
 
-function memberNames(members: ConversationMember[]) {
-  return members.map((member) => member.displayName || member.personId).join(", ");
-}
-
 function buildAutoGroupTitle(recipientIds: string[], peopleById: Map<string, PersonOption>) {
   const names = recipientIds.map((personId) => peopleById.get(personId)?.displayName || personId).filter(Boolean);
   if (names.length === 0) return "Family Group";
@@ -172,7 +176,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 function unreadBadge(count: number) {
   if (count <= 0) return null;
-  return <span className="conversation-unread">{count}</span>;
+  return <span className="chat-count conversation-unread">{count}</span>;
 }
 
 function buildShareUrl(circleId: string, conversationId: string) {
@@ -189,45 +193,6 @@ function memberChipStyle(color: MemberColor): CSSProperties {
     "--conversation-member-chip-border": color.chipBorder,
     "--conversation-member-chip-text": color.chipText,
   } as CSSProperties;
-}
-
-function memberBubbleStyle(color: MemberColor): CSSProperties {
-  return {
-    "--conversation-bubble-bg": color.bubbleBg,
-    "--conversation-bubble-border": color.bubbleBorder,
-    "--conversation-bubble-author-color": color.chipText,
-  } as CSSProperties;
-}
-
-function formatFileSize(value?: string) {
-  const bytes = Number.parseInt(normalize(value), 10);
-  if (!Number.isFinite(bytes) || bytes <= 0) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function attachmentSummary(media: ConversationPostMedia) {
-  const kind = normalize(media.mediaKind) || "file";
-  const size = formatFileSize(media.fileSizeBytes);
-  return [kind.charAt(0).toUpperCase() + kind.slice(1), size].filter(Boolean).join(" • ");
-}
-
-function mediaKindLabel(media: ConversationPostMedia) {
-  const kind = normalize(media.mediaKind).toLowerCase();
-  if (kind === "video") return "Video";
-  if (kind === "image") return "Image";
-  return "File";
-}
-
-function taggedPeopleNames(people: TaggedPerson[]) {
-  return people.map((person) => normalize(person.displayName) || person.personId).filter(Boolean).join(", ");
-}
-
-function handleRowKeyDown(event: KeyboardEvent, action: () => void) {
-  if (event.key !== "Enter" && event.key !== " ") return;
-  event.preventDefault();
-  action();
 }
 
 export function ConversationsClient({
@@ -261,11 +226,19 @@ export function ConversationsClient({
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [newConversationTitle, setNewConversationTitle] = useState("");
   const [initialMessage, setInitialMessage] = useState("");
-  const [postDraft, setPostDraft] = useState("");
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [selectedTiles, setSelectedTiles] = useState<Record<string, string>>({});
-  const groupedPosts = useMemo(() => groupMediaPosts(posts), [posts]);
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [menu,setMenu]=useState<"settings"|"options"|"access"|"topics"|null>(null);
+  const [memberGroup,setMemberGroup]=useState("");
+  const [drafts,setDrafts]=useState<Record<string,string>>({});
+  const [replies,setReplies]=useState<Record<string,string>>({});
+  const postDraft=drafts[selectedConversationId] ?? "";
+  const replyId=replies[selectedConversationId] ?? "";
+  const setPostDraft=(text:string)=>setDrafts(current=>({...current,[selectedConversationId]:text}));
+  const setReplyId=(id:string)=>setReplies(current=>({...current,[selectedConversationId]:id}));
+  const [pendingFiles,setPendingFiles] = useState<Record<string,Attachment[]>>({});
+  const attachments=pendingFiles[selectedConversationId] ?? [];
+  function setAttachments(next:Attachment[] | ((items:Attachment[])=>Attachment[])) {
+    setPendingFiles(previous=>({...previous,[selectedConversationId]:typeof next==="function"?next(previous[selectedConversationId]??[]):next}));
+  }
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerRecipientIds, setComposerRecipientIds] = useState<string[]>([]);
   const [composerSearch, setComposerSearch] = useState("");
@@ -277,8 +250,6 @@ export function ConversationsClient({
   const [tagDialog, setTagDialog] = useState<TagDialog | null>(null);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [mediaSourceMenuOpen, setMediaSourceMenuOpen] = useState(false);
-  const itemRefs = useRef<Record<string, HTMLElement | null>>({});
-  const pendingUnreadJumpConversationIdRef = useRef("");
   const filePickerRef = useRef<HTMLInputElement | null>(null);
   const libraryPickerRef = useRef<HTMLInputElement | null>(null);
   const cameraPickerRef = useRef<HTMLInputElement | null>(null);
@@ -349,13 +320,13 @@ export function ConversationsClient({
   const filteredTagPeople = useMemo(() => {
     if (!tagDialog) return [];
     const query = normalize(tagDialog.search).toLowerCase();
-    if (!query) return [];
     const selected = new Set(tagDialog.selectedPersonIds);
+    if (!query) return (selectedCircle?.members ?? []).filter(m=>peopleById.has(m.personId) && !selected.has(m.personId));
     return people
       .filter((person) => !selected.has(person.personId))
       .filter((person) => person.displayName.toLowerCase().includes(query) || person.personId.toLowerCase().includes(query))
       .slice(0, 24);
-  }, [people, tagDialog]);
+  }, [people, peopleById, selectedCircle, tagDialog]);
   const memberColorByPersonId = useMemo(() => {
     const map = new Map<string, MemberColor>();
     threadMembers.forEach((member, index) => map.set(member.personId, MEMBER_COLORS[index % MEMBER_COLORS.length]));
@@ -368,6 +339,7 @@ export function ConversationsClient({
 
   function beginAction(message: string) {
     if (actionLock.current) return false;
+    liveGeneration.current++;
     actionLock.current = true;
     setBusy(true);
     setPendingAction(message);
@@ -393,6 +365,7 @@ export function ConversationsClient({
 
   function applySelection(circleId: string, conversationId: string, options?: { preserveConversations?: boolean }) {
     const nextCircleId = normalize(circleId);
+    setStatus(null);
     const nextConversationId = nextCircleId ? normalize(conversationId) : "";
     if (nextCircleId !== selectedCircleId) setLoadingConversations(Boolean(nextCircleId));
     if (nextConversationId !== selectedConversationId) {
@@ -483,6 +456,7 @@ export function ConversationsClient({
         writeShareUrl(selectedCircleId, selectedConversationId, "replace");
         return;
       }
+      setStatus(null);
       const params = new URLSearchParams(window.location.search);
       const nextCircleId = normalize(params.get("circleId") ?? "");
       const nextConversationId = nextCircleId ? normalize(params.get("conversationId") ?? "") : "";
@@ -560,11 +534,6 @@ export function ConversationsClient({
         setPosts(Array.isArray(body.posts) ? body.posts : []);
         setLoadedThreadId(activeThreadId);
         setLoadingPosts(false);
-        const receipt = await fetchJson<{ ok?: boolean }>(`${threadUrl}/read`, { method: "POST", body: "{}" });
-        if (cancelled || !receipt.ok) return;
-        setConversations((current) => current.some((thread) => thread.conversationId === activeThreadId && thread.unreadCount > 0)
-          ? current.map((thread) => thread.conversationId === activeThreadId ? { ...thread, unreadCount: 0 } : thread)
-          : current);
       } catch (error) {
         if (!cancelled) setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to load messages." });
       } finally {
@@ -600,9 +569,6 @@ export function ConversationsClient({
 
   useEffect(() => {
     const generation = uploadGeneration.current;
-    setPostDraft("");
-    setAttachments([]);
-    setSelectedTiles({});
     setMediaSourceMenuOpen(false);
     return () => { uploadGeneration.current = generation + 1; };
   }, [selectedCircleId, selectedConversationId]);
@@ -617,31 +583,83 @@ export function ConversationsClient({
       window.removeEventListener("orientationchange", update);
     };
   }, []);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const pendingRead = useRef("");
+  const latestRead = useRef("");
+  const liveGeneration = useRef(0);
+  const replyPost = posts.find(post=>post.postId===replyId);
+  const styleFor = (id:string) => memberChipStyle(getMemberColor(id));
+  useLayoutEffect(() => {
+    if (!input.current) return;
+    input.current.style.height = "auto";
+    input.current.style.height = input.current.scrollHeight + 2 + "px";
+  }, [postDraft, selectedConversationId]);
   useEffect(() => {
-    pendingUnreadJumpConversationIdRef.current = selectedConversationId;
-  }, [selectedConversationId]);
-
-  const unreadAnchorKey = useMemo(() => {
-    const lastReadAt = getTimeValue(selectedConversation?.memberLastReadAt);
-    if (!selectedConversation || !lastReadAt) return "";
-    for (const post of posts) {
-      if (getTimeValue(post.createdAt) > lastReadAt) return `post:${post.postId}`;
-      for (const comment of post.comments) {
-        if (getTimeValue(comment.createdAt) > lastReadAt) return `comment:${comment.commentId}`;
-      }
+    liveGeneration.current++;
+    latestRead.current = "";
+    pendingRead.current = "";
+    setMenu(null);
+    setMemberGroup("");
+    setTagDialog(null);
+    setManagementDialog(null);
+  }, [selectedCircleId, selectedConversationId, threadRefresh]);
+  async function acknowledge(through:string) {
+    if (!activeThreadId || !selectedConversation || loadingPosts || document.hidden) return;
+    const key = activeThreadId + ":" + through;
+    if (latestRead.current===key || pendingRead.current===key) return;
+    pendingRead.current = key;
+    const generation = historyGeneration.current;
+    try {
+      const receipt = await fetchJson<{ok?:boolean}>(`/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(activeThreadId)}/read`,
+        {method:"POST", body:JSON.stringify({through})});
+      if (!receipt.ok || generation!==historyGeneration.current || pendingRead.current!==key) return;
+      latestRead.current = key;
+      setConversations(current=>current.map(t=>t.conversationId===activeThreadId && (!through || !t.lastActivityAt || t.lastActivityAt<=through)
+        ? {...t, unreadCount:0, memberLastReadAt:through || t.memberLastReadAt} : t));
+    } catch {
+      if (generation===historyGeneration.current) setStatus({tone:"error",message:"Couldn’t update your read position. Use Refresh to retry."});
+    } finally {
+      if (pendingRead.current===key) pendingRead.current="";
     }
-    return "";
-  }, [posts, selectedConversation]);
+  }
 
-  useEffect(() => {
-    if (!selectedConversationId || pendingUnreadJumpConversationIdRef.current !== selectedConversationId) return;
-    const targetKey = unreadAnchorKey || (posts.length ? `post:${posts[posts.length - 1].postId}` : "");
-    if (!targetKey) return;
-    const target = itemRefs.current[targetKey];
-    if (!target) return;
-    target.scrollIntoView({ block: "start", behavior: "auto" });
-    pendingUnreadJumpConversationIdRef.current = "";
-  }, [posts, selectedConversationId, unreadAnchorKey]);
+  // Only refresh the visible level. Do not run the navigation/loading flow on an incoming event.
+  useShareUpdates(session.personId, async (force) => {
+    if (actionLock.current || loadingPosts || loadingConversations || paging) return false;
+    const generation = liveGeneration.current;
+    const stale = () => actionLock.current || generation!==liveGeneration.current;
+    const [groups,topics] = await Promise.all([
+      loadCircles(), selectedCircleId ? loadCircleConversations(selectedCircleId) : Promise.resolve([]),
+    ]);
+    if (stale()) return false;
+    setCircles(groups);
+    if (!selectedCircleId) return true;
+    if (!groups.some(g=>g.circleId===selectedCircleId)) {
+      openGroups("replace");
+      setStatus({tone:"info",message:"Your group access has changed."});
+      return true;
+    }
+    const active = topics.find(t=>t.conversationId===selectedConversationId);
+    if (selectedConversationId && !active) {
+      openCircle(selectedCircleId,"replace");
+      setConversations(topics);
+      return true;
+    }
+    if (active && selectedConversation && (force || active.lastActivityAt!==selectedConversation.lastActivityAt ||
+      active.updatedAt!==selectedConversation.updatedAt || active.unreadCount>selectedConversation.unreadCount)) {
+      const url=`/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(activeThreadId)}/posts`;
+      const since = !force && active.lastActivityAt!==selectedConversation.lastActivityAt && selectedConversation.lastActivityAt;
+      const data = await fetchJson<{posts:ConversationPost[]}>(since ? url+"?since="+encodeURIComponent(since) : url);
+      if (stale()) return false;
+      const changed = new Map(data.posts.map(post=>[post.postId,post]));
+      setPosts(current=>[
+        ...current.filter(post=>!changed.has(post.postId) && (since || post.postId.startsWith("wa-"))),
+        ...data.posts,
+      ].sort((a,b)=>a.createdAt.localeCompare(b.createdAt) || a.postId.localeCompare(b.postId)));
+    }
+    setConversations(topics);
+    return true;
+  },true);
 
   function onFilePickerChange(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.currentTarget.files ?? []);
@@ -687,10 +705,6 @@ export function ConversationsClient({
     setComposerDescription("");
     setComposerAdvancedOpen(false);
     setComposerSideFilter("both");
-  }
-
-  function setItemRef(key: string, node: HTMLElement | null) {
-    itemRefs.current[key] = node;
   }
 
   function toggleRecipient(personId: string) {
@@ -850,7 +864,7 @@ export function ConversationsClient({
 
   async function createComment(postId: string) {
     if (!selectedCircle || !selectedConversation) return;
-    const commentText = normalize(commentDrafts[postId]);
+    const commentText = normalize(postDraft);
     if (!commentText) return;
     if (!beginAction("Sending reply…")) return;
     try {
@@ -858,7 +872,8 @@ export function ConversationsClient({
         method: "POST",
         body: JSON.stringify({ commentText }),
       });
-      setCommentDrafts((current) => ({ ...current, [postId]: "" }));
+      setPostDraft("");
+      setReplyId("");
       if (result.comment) {
         const saved = result.comment;
         setPosts((current) => current.map((post) => post.postId === postId
@@ -876,7 +891,7 @@ export function ConversationsClient({
   function updateActivity(createdAt: string, text: string, media: ConversationPostMedia | null) {
     setCircles((current) => current.map((circle) => circle.circleId === selectedCircleId ? { ...circle, lastActivityAt: createdAt } : circle));
     setConversations((current) => current.map((conversation) => conversation.conversationId === selectedConversationId
-      ? { ...conversation, lastActivityAt: createdAt, previewCreatedAt: createdAt, previewText: text,
+      ? { ...conversation, lastActivityAt: createdAt, updatedAt:createdAt, previewCreatedAt: createdAt, previewText: text, previewAuthorId:session.personId,previewAuthorName:"You",
         previewMediaKind: media?.mediaKind ?? "", previewImageUrl: media?.mediaKind === "image" ? media.previewUrl || media.originalUrl : "",
         previewOriginalUrl: media?.originalUrl ?? "" } : conversation));
   }
@@ -919,11 +934,11 @@ export function ConversationsClient({
     if (!post.media || post.media.mediaKind !== "image") return;
     setTagDialog({
       postId: post.postId,
-      selectedPersonIds: post.media.taggedPeople.map((person) => person.personId),
+      selectedPersonIds: (post.media.taggedPeople ?? []).map((person) => person.personId),
       search: "",
-      label: post.media.label,
-      photoDate: post.media.photoDate,
-      description: post.media.description,
+      label: post.media.label || "",
+      photoDate: post.media.photoDate || "",
+      description: post.media.description || "",
     });
   }
 
@@ -973,7 +988,7 @@ export function ConversationsClient({
         }
         : post));
       setTagDialog(null);
-      setStatus({ tone: "info", message: taggedPeople.length ? "Photo tags saved." : "Photo tags cleared." });
+      setStatus({ tone: "info", message: "Photo details and people saved." });
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to save photo tags." });
     } finally {
@@ -1058,6 +1073,7 @@ export function ConversationsClient({
   async function refreshGroupAccess() {
     const next = await loadCircles();
     setCircles(next);
+    if (!selectedCircleId) return;
     if (!next.some((circle) => circle.circleId === selectedCircleId)) {
       applySelection("", "");
       writeShareUrl("", "", "replace");
@@ -1068,518 +1084,230 @@ export function ConversationsClient({
   }
 
   const actionFeedback = <ActionFeedback floating pending={pendingAction} message={status?.message} error={status?.tone === "error"} />;
+  const modalCircle = circles.find(circle => circle.circleId===memberGroup);
+  const hint = <p className="group-hint">Each topic has its own group chat.</p>;
+  const sendLabel = busy ? "Working…" : hasFailures ? "Retry unsent" : attachments.length > 1 ? `Send ${attachments.length}` : "Send";
+  function replyTo(post: ConversationPost) {
+    if (attachments.length) { setStatus({tone:"info",message:"Send or remove the attached files before replying."}); return; }
+    setReplyId(post.postId);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+  function switchTopic(topic: CircleConversation) {
+    setMenu(null);
+    if (topic.conversationId!==selectedConversationId) openConversation(topic.circleId,topic.conversationId);
+  }
+  const topics = selectedConversation ? [selectedConversation, ...sortedConversations.filter(t=>t!==selectedConversation).slice(0,2)] : [];
+  const memberList = selectedCircle?.members ?? [];
+  const heading = selectedCircle && <header>
+    <div className="chat-head">
+      <button className="chat-icon conversation-back-button" aria-label={selectedConversationId ? "Back to conversations" : "Back to groups"}
+        disabled={busy} onClick={() => selectedConversationId ? openCircle(selectedCircle.circleId) : openGroups()}><Icon name="back" size={24} /></button>
+      <h1 title={selectedCircle.title}>{selectedCircle.title}</h1>
+      <button className="chat-members" aria-label={`View ${memberList.length} members`} aria-haspopup="dialog" onClick={()=>setMemberGroup(selectedCircle.circleId)}>
+        {memberList.slice(0,5).map(member=><span className="chat-avatar" key={member.personId} style={styleFor(member.personId)}>{initials(member.displayName || member.personId).slice(0,1)}</span>)}
+        {memberList.length>5 && "+"+(memberList.length-5)}
+      </button>
+      <button className="chat-icon" aria-haspopup="dialog" disabled={busy} aria-label={selectedConversationId?"Conversation options":"Group options"} onClick={()=>setMenu("options")}><Icon name="menu" /></button>
+    </div>
+    {selectedConversationId && <nav className="chat-topics" aria-label="Conversations">
+      {topics.map(t=><button className="chat-shortcut" key={t.conversationId} title={t.title}
+        aria-current={t===selectedConversation?"page":undefined} disabled={busy} onClick={()=>switchTopic(t)}>
+        <span>{t.title}</span>{unreadBadge(t.unreadCount)}</button>)}
+      <button className="chat-icon" aria-label="All conversations" disabled={busy} onClick={()=>setMenu("topics")}><Icon name="list" /></button>
+    </nav>}
+  </header>;
 
   return (
-    <main className="shell">
-      <FamailinkChrome active="conversations" username={session.username} personId={session.personId} />
+    <main className={`shell share-shell${selectedCircle ? " reading-share" : ""}`}>
+      {!selectedCircle && <FamailinkChrome active="conversations" username={session.username} personId={session.personId} unread={circles.reduce((sum,c)=>sum+c.unreadCount,0)} />}
+      {!composerOpen && !managementDialog && !tagDialog && !newTopicOpen && actionFeedback}
 
-      <section className="conversations-shell is-single-pane">
-        <div className={`conversation-column conversation-stage${currentView === "thread" ? " thread-column" : ""}`}>
-          <div className="conversation-column-head">
-            <div className="conversation-stage-head">
-              {currentView === "conversations" ? (
-                <button className="secondary-button conversation-back-button" type="button" disabled={busy} onClick={() => openGroups()}>
-                  Back
-                </button>
-              ) : null}
-              {currentView === "thread" && selectedCircle ? (
-                <button className="secondary-button conversation-back-button" type="button" disabled={busy} onClick={() => openCircle(selectedCircle.circleId)}>
-                  Back
-                </button>
-              ) : null}
-              <div>
-                <p className="eyebrow">
-                  {currentView === "groups" ? "Family Sharing" : currentView === "conversations" ? "Conversations" : "Thread"}
-                </p>
-                {currentView === "groups" ? <h1 className="conversation-title">Share</h1> : null}
-                {currentView === "conversations" ? (
-                  <div className="conversation-title-row">
-                    <h1 className="conversation-title">{selectedCircle?.title ?? "Group"}</h1>
-                    {selectedCircle?.members.length ? (
-                      <div className="conversation-header-member-list" aria-label="Group members">
-                        {selectedCircle.members.map((member) => (
-                          <span
-                            key={`group-header-member-${member.personId}`}
-                            className="conversation-thread-member-chip"
-                            style={memberChipStyle(getMemberColor(member.personId))}
-                          >
-                            {member.displayName || member.personId}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-                {currentView === "thread" ? <h1 className="conversation-title">{selectedConversation?.title ?? "Conversation"}</h1> : null}
-                {currentView === "groups" ? <p className="conversation-meta">Groups ordered by recent activity.</p> : null}
-                {currentView === "conversations" && selectedCircle ? (
-                  <p className="conversation-meta">{selectedCircle.members.length} members</p>
-                ) : null}
-                {currentView === "thread" && selectedCircle ? <p className="conversation-meta">{selectedCircle.title}</p> : null}
-              </div>
-            </div>
-
-            {selectedCircle ? <GroupAccessControls key={selectedCircle.circleId} circle={selectedCircle} personId={session.personId} onChanged={refreshGroupAccess} /> : null}
-            <div className="conversation-head-actions">
-              {selectedCircleId ? <button className="secondary-button" type="button" disabled={busy || loadingConversations || loadingPosts}
-                onClick={() => { setStatus(null); setListRefresh((value) => value + 1); setThreadRefresh((value) => value + 1); }}>
-                Refresh
-              </button> : null}
-              {currentView === "groups" ? (
-                <button className="primary-button" type="button" onClick={() => setComposerOpen(true)}>
-                  Add Group
-                </button>
-              ) : null}
-              {currentView === "conversations" ? (
-                <>
-                  {selectedCircle ? (
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => setManagementDialog({ kind: "group-name", circle: selectedCircle, value: selectedCircle.title })}
-                    >
-                      Edit Group
-                    </button>
-                  ) : null}
-                  <button className="secondary-button" type="button" onClick={() => setNewTopicOpen((current) => !current)}>
-                    {newTopicOpen ? "Close Topic" : "New Topic"}
-                  </button>
-                </>
-              ) : null}
-              {currentView === "thread" && selectedConversation ? (
-                <>
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => setManagementDialog({ kind: "conversation-name", conversation: selectedConversation, value: selectedConversation.title })}
-                  >
-                    Edit Thread
-                  </button>
-                  <button
-                    className="danger-button"
-                    type="button"
-                    onClick={() => setManagementDialog({ kind: "delete-conversation", conversation: selectedConversation })}
-                  >
-                    Delete Thread
-                  </button>
-                </>
-              ) : null}
-            </div>
-          </div>
-
-          {!composerOpen && !managementDialog && !tagDialog ? actionFeedback : null}
-          {loadingConversations && selectedCircleId ? <ActionFeedback pending="Loading conversations…" /> : null}
-          {!loadingConversations && loadingPosts && selectedConversationId ? <ActionFeedback pending="Loading messages…" /> : null}
-
-          {currentView === "groups" ? (
-            <div className="conversation-list" aria-label="Family groups">
-              <PushNotificationsControl />
-              {sortedCircles.length === 0 ? <p className="empty-state">No Groups yet. Use Add Group to create one.</p> : null}
-              {sortedCircles.map((circle) => (
-                <div
-                  key={circle.circleId}
-                  className="conversation-list-item"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openCircle(circle.circleId)}
-                  onKeyDown={(event) => handleRowKeyDown(event, () => openCircle(circle.circleId))}
-                >
-                  <span className="conversation-list-main">
-                    <strong>{circle.title}</strong>
-                    <small>{memberNames(circle.members)}</small>
-                    <small>{formatDate(circle.lastActivityAt)}</small>
-                  </span>
-                  <span className="conversation-list-actions">
-                    {unreadBadge(circle.unreadCount)}
-                    <button
-                      className="secondary-button conversation-inline-action"
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setManagementDialog({ kind: "group-name", circle, value: circle.title });
-                      }}
-                    >
-                      Edit
-                    </button>
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          {currentView === "conversations" ? (
-            <>
-              {selectedCircle && newTopicOpen ? (
-                <div className="conversation-create-panel">
-                  <label className="field">
-                    <span className="field-label">Topic name</span>
-                    <input
-                      className="input"
-                      value={newConversationTitle}
-                      onChange={(event) => setNewConversationTitle(event.target.value)}
-                      placeholder="Example: Reunion planning"
-                    />
-                  </label>
-                  <label className="field">
-                    <span className="field-label">Opening message (optional)</span>
-                    <textarea
-                      className="input conversation-textarea"
-                      value={initialMessage}
-                      onChange={(event) => setInitialMessage(event.target.value)}
-                      placeholder="Start the conversation"
-                    />
-                  </label>
-                  <div className="conversation-toolbar">
-                    <button className="primary-button" type="button" disabled={busy || !normalize(newConversationTitle)} onClick={() => void createConversation()}>
-                      Start Topic
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="conversation-list" aria-label="Named conversations">
-                {selectedCircle && loadedCircleId === selectedCircleId && !loadingConversations && conversations.length === 0 ? <p className="empty-state">No named conversations yet. Use New Topic to start one.</p> : null}
-                {sortedConversations.map((conversation) => {
-                  const previewText = normalize(conversation.previewText);
-                  const previewImageUrl = normalize(conversation.previewImageUrl);
-                  return (
-                    <div
-                      key={conversation.conversationId}
-                      className="conversation-list-item conversation-thread-row"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openConversation(conversation.circleId, conversation.conversationId)}
-                      onKeyDown={(event) => handleRowKeyDown(event, () => openConversation(conversation.circleId, conversation.conversationId))}
-                    >
-                      <span className={`conversation-list-main conversation-thread-summary${previewImageUrl ? " has-thumbnail" : ""}`}>
-                        {previewImageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={previewImageUrl}
-                            alt=""
-                            aria-hidden="true"
-                            className="conversation-thread-thumbnail"
-                          />
-                        ) : null}
-                        <strong>{previewText || (previewImageUrl ? "" : conversation.title)}</strong>
-                        <small>{formatDate(conversation.previewCreatedAt || conversation.lastActivityAt)}</small>
-                        <small className="conversation-thread-name">{conversation.title}</small>
-                      </span>
-                      <span className="conversation-list-actions">
-                        {unreadBadge(conversation.unreadCount)}
-                        <button
-                          className="secondary-button conversation-inline-action"
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setManagementDialog({ kind: "conversation-name", conversation, value: conversation.title });
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="danger-button conversation-inline-action"
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setManagementDialog({ kind: "delete-conversation", conversation });
-                          }}
-                        >
-                          Delete
-                        </button>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          ) : null}
-
-          {currentView === "thread" ? (
-            <>
-              {threadMembers.length ? (
-                <div className="conversation-thread-member-list" aria-label="Group members">
-                  {threadMembers.map((member) => (
-                    <span
-                      key={`thread-member-${member.personId}`}
-                      className="conversation-thread-member-chip"
-                      style={memberChipStyle(getMemberColor(member.personId))}
-                    >
-                      {member.displayName}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-
-              <input
-                ref={filePickerRef}
-                type="file"
-                className="conversation-hidden-input"
-                accept={SUPPORTED_MEDIA_ACCEPT}
-                multiple
-                onChange={onFilePickerChange}
-              />
-              <input
-                ref={libraryPickerRef}
-                type="file"
-                className="conversation-hidden-input"
-                accept="image/*,video/*"
-                multiple
-                onChange={onFilePickerChange}
-              />
-              <input
-                ref={cameraPickerRef}
-                type="file"
-                className="conversation-hidden-input"
-                accept="image/*"
-                capture="environment"
-                onChange={onFilePickerChange}
-              />
-              <input ref={recorderRef} type="file" className="conversation-hidden-input"
-                accept="video/*" capture="environment" onChange={onFilePickerChange} />
-              <div className="conversation-compose">
-                {attachments.length ? (
-                  <AttachmentTray items={attachments} busy={busy} onRemove={removeAttachment} onRetry={id => void createPost(id)} />
-                ) : null}
-                <textarea
-                  className="input conversation-textarea"
-                  disabled={busy || hasFailures}
-                  value={postDraft}
-                  onChange={(event) => setPostDraft(event.target.value)}
-                  placeholder={attachments.length ? "Add an optional comment" : "Send a message"}
-                />
-                <div className="conversation-toolbar">
-                  <div className="conversation-media-picker">
-                    <button
-                      className="secondary-button conversation-add-media-button"
-                      type="button"
-                      aria-label={isMobileDevice ? "Choose media source" : "Add media"}
-                      aria-expanded={isMobileDevice ? mediaSourceMenuOpen : undefined}
-                      disabled={busy || hasFailures || attachments.length >= MAX_ATTACHMENTS}
-                      onClick={handleAddMediaClick}
-                    >
-                      +
-                    </button>
-                    {mediaSourceMenuOpen && isMobileDevice ? (
-                      <div className="conversation-media-source-menu" role="menu" aria-label="Media source">
-                        <button type="button" role="menuitem" onClick={() => openMediaPicker("camera")}>
-                          Camera
-                        </button>
-                        <button type="button" role="menuitem" onClick={() => openMediaPicker("record")}>
-                          Record video
-                        </button>
-                        <button type="button" role="menuitem" onClick={() => openMediaPicker("library")}>
-                          Photo Library
-                        </button>
-                        <button type="button" role="menuitem" onClick={() => openMediaPicker("files")}>
-                          Files
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                  <button className="primary-button" type="button" disabled={busy || loadingPosts || !selectedConversation || !canSendPost} onClick={() => void createPost()}>
-                    {busy ? "Working…" : hasFailures ? "Retry unsent" : attachments.length > 1 ? `Send ${attachments.length}` : "Send"}
-                  </button>
-                </div>
-              </div>
-
-              <div className="conversation-posts" aria-label="Conversation posts">
-                {older && loadedThreadId === activeThreadId && <button className="secondary-button" type="button"
-                  disabled={paging} onClick={earlierMessages}>{paging ? "Loading earlier messages…" : "Load earlier WhatsApp messages"}</button>}
-                {selectedConversation && loadedThreadId === activeThreadId && !loadingPosts && posts.length === 0 ? <p className="empty-state">No messages yet.</p> : null}
-                {groupedPosts.map((group) => {
-                  const first = group[0];
-                  const isAlbum = group.length > 1;
-                  const albumKey = first.postId;
-                  const selected = selectedTiles[albumKey];
-                  const post = group.find(item => item.postId === selected) ?? group.find(item =>
-                    unreadAnchorKey === `post:${item.postId}` || item.comments.some(comment => unreadAnchorKey === `comment:${comment.commentId}`)
-                  ) ?? first;
-                  const ownPost = post.authorPersonId === session.personId;
-                  const imported = post.postId.startsWith("wa-");
-                  const matched = imported && selectedCircle?.members.find(m=>m.personId === post.authorPersonId)?.displayName;
-                  const postColor = getMemberColor(post.authorPersonId);
-                  const postTaggedPeople = post.media?.taggedPeople ?? [];
-                  const postTaggedNames = taggedPeopleNames(postTaggedPeople);
-                  return (
-                    <article
-                      key={albumKey}
-                      ref={(node) => { for (const item of group) setItemRef(`post:${item.postId}`, node); }}
-                      className={`conversation-post${ownPost ? " is-mine" : ""}${unreadAnchorKey === `post:${post.postId}` ? " is-unread-anchor" : ""}`}
-                    >
-                      <div className="conversation-post-bubble" style={memberBubbleStyle(postColor)}>
-                        <div className="conversation-post-head">
-                          <strong>{post.authorDisplayName || post.authorPersonId}
-                            {matched && matched !== post.authorDisplayName ? " (" + matched + ")" : ""}</strong>
-                          <span>{imported ? "Imported from WhatsApp · " + new Date(post.createdAt).toLocaleString() : formatDate(first.createdAt)}</span>
-                        </div>
-                        {isAlbum ? (
-                          <div className="conversation-album">
-                            <div className="album-grid" role="group" aria-label={`Album of ${group.length} attachments`}>
-                              {group.map((tile, index) => {
-                                const media = tile.media!;
-                                const isSelected = tile.postId === post.postId;
-                                return (
-                                  <button type="button" key={tile.postId} className="album-tile" aria-pressed={isSelected}
-                                    aria-label={`View ${index + 1} of ${group.length}: ${media.fileName}`}
-                                    onClick={() => setSelectedTiles(current => ({ ...current, [albumKey]: tile.postId }))}>
-                                    {media.mediaKind === "image" && media.previewUrl ? (
-                                      // eslint-disable-next-line @next/next/no-img-element
-                                      <img src={media.previewUrl} loading="lazy" alt="" />
-                                    ) : (
-                                      <span className="album-file">{media.mediaKind === "video" ? `▶ Video ${index + 1}` : media.fileName}</span>
-                                    )}
-                                    {tile.comments.length ? <span className="album-count">{tile.comments.length} {tile.comments.length === 1 ? "reply" : "replies"}</span> : null}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            {first.caption ? <p>{first.caption}</p> : null}
-                            <strong aria-live="polite">Item {group.indexOf(post) + 1} of {group.length} · {post.media?.fileName}</strong>
-                          </div>
-                        ) : null}
-                        {ownPost ? (
-                          <button
-                            className="danger-button conversation-delete-post"
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void deletePost(post.postId)}
-                          >
-                            {isAlbum ? "Delete selected item" : "Delete"}
-                          </button>
-                        ) : null}
-                        {post.media ? (
-                          <div className="conversation-media-card">
-                            {post.media.mediaKind === "image" && (post.media.previewUrl || post.media.originalUrl) ? (
-                              <div className="conversation-image-frame">
-                                <a
-                                  href={post.media.originalUrl || post.media.previewUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="conversation-media-link"
-                                >
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={post.media.previewUrl || post.media.originalUrl}
-                                    loading={imported ? "lazy" : undefined}
-                                    alt="Shared image"
-                                    className="conversation-media-image"
-                                  />
-                                </a>
-                                <button
-                                  className={`conversation-media-details-button${postTaggedPeople.length ? " has-tags" : ""}`}
-                                  type="button"
-                                  disabled={busy}
-                                  aria-label={postTaggedPeople.length ? `Edit tagged people: ${postTaggedNames}` : "Add media details and tag people"}
-                                  onClick={() => openTagDialog(post)}
-                                >
-                                  {postTaggedPeople.length ? (
-                                    <>
-                                      <span className="conversation-media-details-label">Tagged</span>
-                                      <span className="conversation-media-tag-names">{postTaggedNames}</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <span className="conversation-media-details-label">Add media details</span>
-                                      <span className="conversation-media-tag-names">Tag people, title, date</span>
-                                    </>
-                                  )}
-                                </button>
-                              </div>
-                            ) : post.media.mediaKind === "video" && post.media.originalUrl ? (
-                              <video
-                                key={post.postId}
-                                className="conversation-media-video"
-                                controls
-                                playsInline
-                                preload={imported ? "none" : "metadata"}
-                              >
-                                <source src={post.media.originalUrl} type={post.media.mimeType || undefined} />
-                              </video>
-                            ) : imported && post.media.mediaKind === "audio" && post.media.originalUrl ? (
-                              <audio controls preload="none" src={post.media.originalUrl} style={{maxWidth:"100%"}} />
-                            ) : (
-                              post.media.originalUrl ? (
-                                <a
-                                  href={post.media.originalUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="conversation-media-file"
-                                >
-                                  <div className="conversation-attachment-icon" aria-hidden="true">
-                                    {post.media.mediaKind === "video" ? "VID" : "DOC"}
-                                  </div>
-                                  <div className="conversation-media-copy">
-                                    <strong>{mediaKindLabel(post.media)}</strong>
-                                    <small>{attachmentSummary(post.media)}</small>
-                                  </div>
-                                </a>
-                              ) : (
-                                <div className="conversation-media-file">
-                                  <div className="conversation-attachment-icon" aria-hidden="true">
-                                    {post.media.mediaKind === "video" ? "VID" : "DOC"}
-                                  </div>
-                                  <div className="conversation-media-copy">
-                                    <strong>{mediaKindLabel(post.media)}</strong>
-                                    <small>{attachmentSummary(post.media)}</small>
-                                  </div>
-                                </div>
-                              )
-                            )}
-                            {post.media.mediaKind === "video" ? (
-                              <div className="conversation-media-copy">
-                                <strong>Video</strong>
-                                <small>{attachmentSummary(post.media)}</small>
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : null}
-                        {!isAlbum && post.caption ? <p>{post.caption}</p> : null}
-                      </div>
-                      <div className="conversation-comments">
-                        {post.comments.map((comment) => (
-                          <div key={comment.commentId} className={`conversation-comment-row${comment.authorPersonId === session.personId ? " is-mine" : ""}`}>
-                            <div
-                              ref={(node) => setItemRef(`comment:${comment.commentId}`, node)}
-                              className={`conversation-comment${unreadAnchorKey === `comment:${comment.commentId}` ? " is-unread-anchor" : ""}`}
-                              style={memberBubbleStyle(getMemberColor(comment.authorPersonId))}
-                            >
-                              <strong>{comment.authorDisplayName || comment.authorPersonId}</strong>
-                              <span>{comment.commentText}</span>
-                              {comment.authorPersonId === session.personId ? (
-                                <button
-                                  className="danger-button conversation-delete-comment"
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void deleteComment(post.postId, comment.commentId)}
-                                >
-                                  Delete
-                                </button>
-                              ) : null}
-                            </div>
-                          </div>
-                        ))}
-                        <div className="conversation-comment-form">
-                          <input
-                            className="input"
-                            disabled={busy}
-                            value={commentDrafts[post.postId] ?? ""}
-                            onChange={(event) => setCommentDrafts((current) => ({ ...current, [post.postId]: event.target.value }))}
-                            placeholder={isAlbum ? "Reply to selected item" : "Reply"}
-                          />
-                          <button className="secondary-button" type="button" disabled={busy || !normalize(commentDrafts[post.postId])} onClick={() => void createComment(post.postId)}>
-                            Add
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </>
-          ) : null}
+      {currentView === "groups" ? <section className="share-inbox" aria-label="Family groups">
+        <div className="inbox-actions">
+          <button className="primary-button" onClick={()=>setComposerOpen(true)}><Icon name="plus" size={18} />Add Group</button>
+          <button className="inbox-options" aria-haspopup="dialog" onClick={()=>setMenu("settings")}><Icon name="menu" />Options</button>
         </div>
-      </section>
+        {!sortedCircles.length && <p className="inbox-empty">No groups yet. Add a group to start sharing.</p>}
+        {sortedCircles.map(circle => <div key={circle.circleId} className="inbox-group">
+          <button className="inbox-open" onClick={()=>openCircle(circle.circleId)}>
+            <strong>{circle.title}</strong><span className={`inbox-unread${circle.unreadCount?"":" is-read"}`}>
+              <span className={circle.unreadCount?"conversation-unread":undefined}>{circle.unreadCount}</span> unread</span><Icon name="next" size={18} />
+          </button>
+          <div className="inbox-meta">
+            <button className="inbox-members" aria-haspopup="dialog" aria-label={`${circle.members.length} members in ${circle.title}`}
+              onClick={()=>setMemberGroup(circle.circleId)}><Icon name="members" size={17} />{circle.members.length} {circle.members.length===1?"member":"members"}</button>
+            <time dateTime={circle.lastActivityAt}>{formatDate(circle.lastActivityAt)}</time>
+          </div>
+        </div>)}
+      </section> : <section className={`fl-chat${selectedConversationId ? "" : " group-view"}`} aria-label={selectedCircle?.title}>
+        {heading}
+        {!selectedConversationId ? <>
+          <div><div className="group-tools"><h2>Conversations</h2>
+            <button disabled={busy || !selectedCircle} onClick={()=>setNewTopicOpen(true)}><Icon name="plus" size={18} />New topic</button>
+          </div>{hint}</div>
+          <nav className="group-list" aria-label="Conversations">
+            {loadingConversations ? <ActionFeedback pending="Loading conversations…" /> :
+              loadedCircleId===selectedCircleId && !conversations.length && <p className="group-empty">No conversations yet. Start a new topic to send the first message.</p>}
+            {sortedConversations.map(t => {
+              const author = t.previewAuthorId===session.personId ? "You" : memberList.find(m=>m.personId===t.previewAuthorId)?.displayName || t.previewAuthorName;
+              return <button className={"group-topic"+(t.unreadCount?" unread":"")} key={t.conversationId} onClick={()=>switchTopic(t)}>
+                {t.previewImageUrl ? <img alt="" className="fl-share-thumb" src={t.previewImageUrl} /> :
+                  author ? <span aria-hidden="true" className="chat-avatar" style={styleFor(t.previewAuthorId)}>{initials(author)}</span> :
+                  <span className="chat-avatar empty-avatar"><Icon name="message" /></span>}
+                <strong>{t.title}</strong><time>{shortTime(t.previewCreatedAt || t.lastActivityAt)}</time>
+                <span className="group-preview">{author && <><b>{author}</b> · </>}{t.previewText || (t.previewMediaKind==="image"?"Photo":t.previewMediaKind || "No messages yet")}</span>
+                {unreadBadge(t.unreadCount)}
+              </button>;
+            })}
+          </nav>
+        </> : <>
+          {loadingConversations || loadingPosts || loadedThreadId !== activeThreadId || !selectedConversation ?
+            <div>{(loadingConversations || loadingPosts) && <ActionFeedback pending={loadingConversations?"Loading conversations…":"Loading messages…"} />}</div> :
+            <ShareThread key={activeThreadId} viewer={session.personId} members={memberList} posts={posts} memberStyle={styleFor}
+              unread={selectedConversation.unreadCount} lastRead={selectedConversation.memberLastReadAt}
+              busy={busy} loading={loadingPosts} paging={paging} older={older} earlier={earlierMessages} onRead={acknowledge}
+              reply={replyTo} tag={openTagDialog} editing={Boolean(tagDialog || menu || memberGroup || managementDialog)}
+              remove={deletePost} removeComment={deleteComment} />}
+          <footer>
+          <input
+            ref={filePickerRef}
+            type="file"
+            className="conversation-hidden-input"
+            accept={SUPPORTED_MEDIA_ACCEPT}
+            multiple
+            onChange={onFilePickerChange}
+          />
+          <input
+            ref={libraryPickerRef}
+            type="file"
+            className="conversation-hidden-input"
+            accept="image/*,video/*"
+            multiple
+            onChange={onFilePickerChange}
+          />
+          <input
+            ref={cameraPickerRef}
+            type="file"
+            className="conversation-hidden-input"
+            accept="image/*"
+            capture="environment"
+            onChange={onFilePickerChange}
+          />
+          <input ref={recorderRef} type="file" className="conversation-hidden-input"
+            accept="video/*" capture="environment" onChange={onFilePickerChange} />
+            {replyPost && <div className="chat-context">
+              {replyPost.media?.mediaKind==="image" && <img alt="" src={replyPost.media.previewUrl || replyPost.media.originalUrl} />}
+              <div><b>Replying to {replyPost.authorPersonId===session.personId?"yourself":replyPost.authorDisplayName}</b>
+                <p>{replyPost.media?.fileName || quoteText(replyPost)}</p></div>
+              <button aria-label="Cancel reply" className="chat-icon" onClick={()=>setReplyId("")}><Icon name="close" size={17} /></button>
+            </div>}
+            {!!attachments.length && <AttachmentTray items={attachments} busy={busy} onRemove={removeAttachment} onRetry={id => void createPost(id)} />}
+            <div className="chat-compose">
+            <div className="conversation-media-picker">
+              <button
+                className="chat-icon conversation-add-media-button"
+                type="button"
+                aria-label={isMobileDevice ? "Choose media source" : "Add media"}
+                aria-expanded={isMobileDevice ? mediaSourceMenuOpen : undefined}
+                disabled={busy || !!replyPost || hasFailures || attachments.length >= MAX_ATTACHMENTS}
+                onClick={handleAddMediaClick}
+              >
+                <Icon name="attach" />
+              </button>
+              {mediaSourceMenuOpen && isMobileDevice ? (
+                <div className="conversation-media-source-menu" role="menu" aria-label="Media source">
+                  <button type="button" role="menuitem" onClick={() => openMediaPicker("camera")}>
+                    Camera
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => openMediaPicker("record")}>
+                    Record video
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => openMediaPicker("library")}>
+                    Photo Library
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => openMediaPicker("files")}>
+                    Files
+                  </button>
+                </div>
+              ) : null}
+            </div>
+              <textarea ref={input} rows={1} className="conversation-textarea" disabled={busy || hasFailures}
+                aria-label={replyPost ? "Reply" : "Message"} value={postDraft} onChange={event=>setPostDraft(event.target.value)}
+                placeholder={replyPost?"Write a reply":attachments.length?"Add an optional comment":"Send a message"}
+                onKeyDown={event=>{
+                  if (event.key==="Enter" && !event.shiftKey && !isMobileDevice && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    if (canSendPost && !busy && !loadingPosts && !hasFailures) void (replyPost?createComment(replyPost.postId):createPost());
+                  }
+                }} />
+              <button className="chat-icon chat-send" type="button" disabled={busy || loadingPosts || !selectedConversation || !canSendPost}
+                onClick={()=>void (replyPost ? createComment(replyPost.postId) : createPost())}>
+                <Icon name="send" /><span className="share-sr">{sendLabel}</span>
+              </button>
+            </div>
+          </footer>
+        </>}
+      </section>}
+
+      {modalCircle && <ShareDialog title={modalCircle.title} close={()=>setMemberGroup("")}>
+        <p className="conversation-meta">{modalCircle.members.length} {modalCircle.members.length===1?"member":"members"}</p>
+        <ul className="member-list" aria-label="Group members">{modalCircle.members.map((member,i)=>
+          <li key={member.personId}>
+            <span className="chat-avatar" aria-hidden="true" style={memberChipStyle(MEMBER_COLORS[i%MEMBER_COLORS.length])}>{initials(member.displayName||member.personId)}</span>
+            <span>{member.displayName || member.personId}{member.personId===session.personId?" (you)":""}</span>
+            {member.role==="owner" && <small>Owner</small>}
+          </li>)}</ul>
+      </ShareDialog>}
+      {menu==="settings" && <ShareDialog title="Share options" close={()=>setMenu(null)}>
+        <ShareSettings circles={circles} onChanged={refreshGroupAccess} />
+      </ShareDialog>}
+      {menu==="topics" && selectedCircle && <ShareDialog title="Conversations" close={()=>setMenu(null)}>
+        {hint}<div className="chat-menu">{sortedConversations.map(t=><button key={t.conversationId}
+          aria-current={t===selectedConversation?"page":undefined} onClick={()=>switchTopic(t)}>{t.title}{unreadBadge(t.unreadCount)}</button>)}
+          <button onClick={()=>{setMenu(null);setNewTopicOpen(true);}}><Icon name="plus" />New topic</button>
+        </div>
+      </ShareDialog>}
+      {menu==="options" && selectedCircle && <ShareDialog title={selectedConversation?.title || selectedCircle.title} close={()=>setMenu(null)}>
+        <div className="chat-menu">
+          <button onClick={()=>setMenu("access")}><Icon name="people" />Group access and notifications</button>
+          <button disabled={loadingConversations || loadingPosts} onClick={()=>{setMenu(null);setStatus(null);setListRefresh(v=>v+1);setThreadRefresh(v=>v+1);}}><Icon name="refresh" />Refresh</button>
+          {selectedConversation ? <>
+            <button onClick={()=>{setMenu(null);setManagementDialog({kind:"conversation-name",conversation:selectedConversation,value:selectedConversation.title});}}><Icon name="edit" />Rename conversation</button>
+            <button className="danger-button" onClick={()=>{setMenu(null);setManagementDialog({kind:"delete-conversation",conversation:selectedConversation});}}>Delete conversation</button>
+          </> : <button onClick={()=>{setMenu(null);setManagementDialog({kind:"group-name",circle:selectedCircle,value:selectedCircle.title});}}><Icon name="edit" />Edit group</button>}
+        </div>
+      </ShareDialog>}
+      {menu==="access" && selectedCircle && <ShareDialog title={selectedCircle.title} close={()=>setMenu(null)}>
+        <GroupAccessControls key={selectedCircle.circleId} circle={selectedCircle} personId={session.personId} onChanged={refreshGroupAccess} />
+      </ShareDialog>}
+      {newTopicOpen && selectedCircle && <ShareDialog title="New topic" busy={busy} close={()=>setNewTopicOpen(false)}>
+        {actionFeedback}
+         <div className="conversation-create-panel">
+           <label className="field">
+             <span className="field-label">Topic name</span>
+             <input
+               className="input"
+               value={newConversationTitle}
+               onChange={(event) => setNewConversationTitle(event.target.value)}
+               placeholder="Example: Reunion planning"
+             />
+           </label>
+           <label className="field">
+             <span className="field-label">Opening message (optional)</span>
+             <textarea
+               className="input conversation-textarea"
+               value={initialMessage}
+               onChange={(event) => setInitialMessage(event.target.value)}
+               placeholder="Start the conversation"
+             />
+           </label>
+           <div className="conversation-toolbar">
+             <button className="primary-button" type="button" disabled={busy || !normalize(newConversationTitle)} onClick={() => void createConversation()}>
+               Start Topic
+             </button>
+           </div>
+         </div>
+      </ShareDialog>}
 
       {composerOpen ? (
         <div className="conversation-modal-backdrop" role="presentation">
@@ -1707,8 +1435,8 @@ export function ConversationsClient({
             {actionFeedback}
             <div className="conversation-modal-head">
               <div>
-                <h2>Tag People</h2>
-                <p className="conversation-meta">Identify people in this photo. Only current group and conversation members can see it; tags do not grant access.</p>
+                <h2>Photo details</h2>
+                <p className="conversation-meta">Link people without changing who can see this photo.</p>
               </div>
               <button type="button" className="account-close" aria-label="Close tag modal" onClick={() => setTagDialog(null)}>
                 x
@@ -1732,7 +1460,12 @@ export function ConversationsClient({
                 </div>
               </div>
             ) : null}
-
+            {!normalize(tagDialog.search) && filteredTagPeople.length>0 && <div className="share-suggestions">
+              <strong>In this group</strong>
+              {filteredTagPeople.map(person=><button type="button" key={person.personId} disabled={busy} onClick={()=>addTagPerson(person.personId)}>
+                <Icon name="plus" size={15} />{person.displayName}
+              </button>)}
+            </div>}
             <div className="conversation-tag-fields">
               <label className="field">
                 <span className="field-label">Title</span>
@@ -1771,14 +1504,12 @@ export function ConversationsClient({
                 value={tagDialog.search}
                 onChange={(event) => setTagDialog({ ...tagDialog, search: event.target.value })}
                 placeholder="Type a name"
-                autoFocus
               />
             </label>
 
             <div className="conversation-people-results">
-              {!normalize(tagDialog.search) ? <p className="empty-state">Type a name to add tags.</p> : null}
               {normalize(tagDialog.search) && filteredTagPeople.length === 0 ? <p className="empty-state">No untagged people match that search.</p> : null}
-              {filteredTagPeople.map((person) => (
+              {normalize(tagDialog.search) && filteredTagPeople.map((person) => (
                 <div key={person.personId} className="conversation-person-row">
                   <span>{person.displayName}</span>
                   <button className="secondary-button" type="button" onClick={() => addTagPerson(person.personId)}>
@@ -1793,7 +1524,7 @@ export function ConversationsClient({
                 Cancel
               </button>
               <button className="primary-button" type="button" disabled={busy} onClick={() => void savePostTags()}>
-                Save Tags
+                Save details
               </button>
             </div>
           </div>

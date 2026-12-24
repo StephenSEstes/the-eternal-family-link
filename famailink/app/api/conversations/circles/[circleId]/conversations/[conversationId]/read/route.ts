@@ -13,7 +13,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const { circleId, conversationId } = await context.params;
   try {
+    const body = await request.json().catch(()=>null);
+    const through = body?.through;
+    if (through && (typeof through!=="string" || !Number.isFinite(Date.parse(through)) || new Date(through).toISOString()!==through)) {
+      return NextResponse.json({error:"invalid_read_time"},{status:400});
+    }
     const ok = await markConversationRead({
+      through: through || undefined,
       circleId,
       conversationId,
       personId: session.personId,

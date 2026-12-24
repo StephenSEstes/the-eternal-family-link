@@ -16,13 +16,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const { circleId, conversationId } = await context.params;
   try {
     const beforeImport = conversationId === PILOT_ID ? request.nextUrl.searchParams.get("beforeImport") || undefined : undefined;
+    const since = request.nextUrl.searchParams.get("since");
+    if (since && (!Number.isFinite(Date.parse(since)) || new Date(since).toISOString()!==since)) {
+      return NextResponse.json({error:"invalid_since"},{status:400});
+    }
     const posts = await listConversationPosts({
       circleId,
       conversationId,
       personId: session.personId,
       beforeImport,
+      since: since || undefined,
     });
-    if (conversationId === PILOT_ID) {
+    if (conversationId === PILOT_ID && !since) {
       const history = posts.filter(p=>p.postId.startsWith("wa-"));
       if (history.length > 100) {
         return NextResponse.json({ posts: posts.filter(p=>p !== history[0]), older:history[1].postId });

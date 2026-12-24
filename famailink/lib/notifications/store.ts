@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 import oracledb from "oracledb";
-import { getConversationCircleForPerson, listCircleConversations, listConversationNotificationRecipients } from "@/lib/conversations/store";
+import { getConversationCircleForPerson, getNotificationConversation, listConversationNotificationRecipients } from "@/lib/conversations/store";
 import { withConnection } from "@/lib/oci/client";
 import {
   getWebPushPublicKey,
@@ -15,7 +15,7 @@ import {
 
 const OUT_FORMAT = { outFormat: oracledb.OUT_FORMAT_OBJECT };
 const FAMAILINK_SHARE_KEY = "famailink-person";
-const DEFAULT_RETRY_SECONDS = 300;
+const DEFAULT_RETRY_SECONDS = 3;
 
 let notificationTablesEnsured = false;
 
@@ -581,8 +581,8 @@ async function markNotificationOutboxSent(notificationId: string) {
   });
 }
 
-async function markNotificationOutboxFailed(notificationId: string, errorMessage: string) {
-  const normalized = normalize(notificationId);
+async function markNotificationOutboxFailed(entry:NotificationOutboxRow, errorMessage: string, payloadJson:string) {
+  const normalized = normalize(entry.notificationId);
   if (!normalized) return false;
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
@@ -591,12 +591,14 @@ async function markNotificationOutboxFailed(notificationId: string, errorMessage
       `UPDATE notification_outbox
        SET status = 'pending',
            attempt_count = NVL(attempt_count, 0) + 1,
+           payload_json = :payloadJson,
            next_attempt_at = :nextAttemptAt,
            last_error = :lastError
        WHERE TRIM(notification_id) = :notificationId`,
       {
         notificationId: normalized,
-        nextAttemptAt: nextAttemptIso(),
+        payloadJson,
+        nextAttemptAt: nextAttemptIso([DEFAULT_RETRY_SECONDS,30,120][entry.attemptCount] ?? 300),
         lastError: truncateForNotification(errorMessage, 1800),
       },
       { autoCommit: true },
@@ -657,11 +659,9 @@ export async function queueConversationActivityNotifications(input: {
 }) {
   const circle = await getConversationCircleForPerson(input.circleId, input.actor.personId);
   if (!circle) return 0;
-  const conversations = await listCircleConversations({
-    circleId: input.circleId,
-    personId: input.actor.personId,
+  const conversation = await getNotificationConversation({
+    circleId: input.circleId, personId:input.actor.personId, conversationId:input.conversationId,
   });
-  const conversation = conversations.find((entry) => entry.conversationId === normalize(input.conversationId));
   if (!conversation) return 0;
 
   const createdAt = nowIso();
@@ -708,87 +708,89 @@ async function getNotificationActor(entry: NotificationOutboxRow, circleId: stri
   });
 }
 
-export async function dispatchPendingPushNotifications(limit = 50) {
-  if (!isWebPushConfigured()) {
-    return { configured: false, processed: 0, sent: 0, failed: 0 };
+// Reserve a due recipient before calling the provider. Overlapping sends must
+// not deliver the same row twice. A stopped function releases its lease by expiry.
+async function reserve(entry:NotificationOutboxRow) {
+  return withConnection(async connection=>{
+    const result=await connection.execute(
+      `UPDATE notification_outbox SET next_attempt_at=:lease
+        WHERE notification_id=:id AND family_group_key=:familyGroupKey AND status='pending'
+          AND NVL(attempt_count,0)=:attempt AND (next_attempt_at IS NULL OR next_attempt_at<=:nowIso)`,
+      {id:entry.notificationId,familyGroupKey:FAMAILINK_SHARE_KEY,attempt:entry.attemptCount,
+        lease:nextAttemptIso(90),nowIso:nowIso()}, {autoCommit:true});
+    return result.rowsAffected===1;
+  });
+}
+
+async function deliver(entry:NotificationOutboxRow) {
+  const {notificationId:id,personId}=entry;
+  // Avoid a stale phone alert in the daily recovery pass. The unread message remains in Share.
+  if (Date.parse(entry.createdAt)<Date.now()-3600000) {
+    await markNotificationOutboxSent(id);
+    return "skipped";
   }
-
-  const pending = await getPendingNotificationOutbox(limit);
-  let sent = 0;
-  let failed = 0;
-
-  for (const entry of pending) {
-    let payload: PushPayload;
-    let destination: URL;
-    try {
-      payload = JSON.parse(entry.payloadJson || "{}") as PushPayload;
-      if (!normalize(payload.title) || !normalize(payload.body) || !normalize(payload.url)) {
-        throw new Error("invalid_push_payload");
-      }
-      destination = new URL(payload.url, "https://famailink.invalid");
-    } catch (error) {
-      await markNotificationOutboxFailed(entry.notificationId, summarizePushError(error));
-      failed += 1;
-      continue;
-    }
-
-    // Recheck at delivery, including queued notifications created before removal, mute or account disablement.
-    const circleId = destination.searchParams.get("circleId") ?? "";
-    const conversationId = destination.searchParams.get("conversationId") ?? "";
-    const actorPersonId = await getNotificationActor(entry, circleId, conversationId);
-    const recipients = actorPersonId && circleId && conversationId && destination.origin === "https://famailink.invalid" && destination.pathname === "/conversations"
-      ? await listConversationNotificationRecipients({ circleId, conversationId, actorPersonId }) : [];
-    if (!recipients.includes(entry.personId)) {
-      await markNotificationOutboxSent(entry.notificationId);
-      continue;
-    }
-    const subscriptions = await listActivePushSubscriptionsForPerson(entry.personId);
-    if (!subscriptions.length) {
-      await markNotificationOutboxSent(entry.notificationId);
-      sent += 1;
-      continue;
-    }
-
-    let delivered = false;
-    let transientError = "";
-
-    for (const subscription of subscriptions) {
+  const {retryDevices,...payload}=JSON.parse(entry.payloadJson) as PushPayload & {retryDevices?:string[]};
+  const destination = new URL(payload.url,"https://famailink.invalid");
+  const circleId=destination.searchParams.get("circleId") || "";
+  const conversationId=destination.searchParams.get("conversationId") || "";
+  // Removal, mute, blocks, account changes and source deletion also apply on retry.
+  const actorPersonId=await getNotificationActor(entry,circleId,conversationId);
+  const recipients = actorPersonId && actorPersonId!==personId && circleId && conversationId &&
+    payload.title && payload.body && destination.origin==="https://famailink.invalid" && destination.pathname==="/conversations"
+    ? await listConversationNotificationRecipients({circleId,conversationId,actorPersonId}) : [];
+  const subscriptions=recipients.includes(personId)
+    ? (await listActivePushSubscriptionsForPerson(personId)).filter(device=>!retryDevices || retryDevices.includes(device.subscriptionId)) : [];
+  const retry:string[]=[];
+  let delivered=false;
+  for (let i=0;i<subscriptions.length;i+=2) {
+    await Promise.all(subscriptions.slice(i,i+2).map(async device=>{
       try {
-        await sendWebPushMessage(
-          {
-            endpoint: subscription.endpoint,
-            p256dh: subscription.p256dh,
-            auth: subscription.auth,
-          },
-          payload,
-        );
-        delivered = true;
+        await sendWebPushMessage(device,payload);
+        delivered=true;
       } catch (error) {
         if (isExpiredPushSubscriptionError(error)) {
-          await deactivatePushSubscriptionByEndpoint({
-            personId: subscription.personId,
-            endpoint: subscription.endpoint,
-          });
-          continue;
-        }
-        transientError = summarizePushError(error);
+          await deactivatePushSubscriptionByEndpoint({personId,endpoint:device.endpoint});
+        } else retry.push(device.subscriptionId);
       }
-    }
-
-    if (!delivered && transientError) {
-      await markNotificationOutboxFailed(entry.notificationId, transientError);
-      failed += 1;
-      continue;
-    }
-
-    await markNotificationOutboxSent(entry.notificationId);
-    sent += 1;
+    }));
   }
+  if (retry.length) {
+    // Keep device IDs in the outbox only. Never repeat a successful device when a sibling failed.
+    await markNotificationOutboxFailed(entry,"temporary_push_failure",JSON.stringify({...payload,retryDevices:retry}));
+    return "failed";
+  }
+  await markNotificationOutboxSent(id);
+  return delivered ? "sent" : "skipped";
+}
 
-  return {
-    configured: true,
-    processed: pending.length,
-    sent,
-    failed,
-  };
+export async function dispatchPendingPushNotifications(limit = 50) {
+  if (!isWebPushConfigured()) return {configured:false,processed:0,sent:0,failed:0};
+  const totals={configured:true,processed:0,sent:0,failed:0};
+  const deadline=Date.now()+16000;
+  // Bound concurrency to the OCI pool size. The first retry runs in the same
+  // background job even when this was the family's last message of the day.
+  for (let pass=0;pass<4 && Date.now()<deadline;pass++) {
+    const pending=await getPendingNotificationOutbox(limit);
+    let retrySoon=false;
+    for (let i=0;i<pending.length && Date.now()<deadline;i+=4) {
+      await Promise.all(pending.slice(i,i+4).map(async entry=>{
+        if (!await reserve(entry)) return;
+        totals.processed++;
+        let outcome;
+        try { outcome=await deliver(entry); }
+        catch (error) {
+          await markNotificationOutboxFailed(entry,summarizePushError(error),entry.payloadJson);
+          outcome="failed";
+        }
+        if (outcome==="sent") totals.sent++;
+        if (outcome==="failed") {
+          totals.failed++;
+          if (!entry.attemptCount) retrySoon=true;
+        }
+      }));
+    }
+    if (retrySoon && pass<3) await new Promise(resolve=>setTimeout(resolve,3100));
+    else if (pending.length<limit) break;
+  }
+  return totals;
 }

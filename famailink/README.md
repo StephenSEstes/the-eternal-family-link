@@ -7,7 +7,7 @@ This is the clean Famailink MVP app track.
 One Famailink administrator can publish **one conversation across the entire pilot database**. Archiving it does not reopen the slot. This is a snapshot. There is no ongoing sync, reply reconstruction or reaction history.
 
 1. Export a single WhatsApp group chat on the phone. Choose to include media if needed. Keep the original export private.
-2. Tap your initials in the upper right and choose **Privacy & Notifications → Import from WhatsApp**. Choose an existing active Share group you belong to. Check every recipient. Normal group membership rules continue to apply after publication.
+2. Tap your initials in the upper right and choose **Settings → Import from WhatsApp**. Choose an existing active Share group you belong to. Check every recipient. Normal group membership rules continue to apply after publication.
 3. Select one unencrypted ZIP or the UTF-8 transcript and its loose attachments together. Preview runs on this device. Check date order, the phone's time zone at export, the date range, missing files and original labels. Names and phone numbers may be visible even when matched. Matching a sender to a current member never creates an account or grants access.
 4. Confirm permission to share the history with everyone listed, then import. Keep the page open. Retry in the same tab to reuse completed uploads. If the response is lost, revisit the import page to check for a completed conversation. Historical posts arrive marked as read without alerts. Members can respond normally.
 

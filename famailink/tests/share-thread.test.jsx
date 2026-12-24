@@ -67,6 +67,7 @@ it("shows imported provenance, loads older messages first and leaves live replie
 });
 it("refreshes once after an explicit thread mutation", async () => {
   await openThread();
+  await act(() => host.querySelector('[aria-label="Your message options"]').click());
   await act(() => host.querySelector(".conversation-delete-post").click());
   expect(deleted).toBe(true);
   expect(host.textContent).not.toContain("First message");
@@ -76,7 +77,11 @@ it("keeps an original-only photo visible and available for tagging", async () =>
   media = { mediaKind: "image", originalUrl: "/sample.jpg", previewUrl: "", taggedPeople: [] };
   await openThread();
   expect(host.querySelector(".conversation-image-frame img")?.getAttribute("src")).toBe("/sample.jpg");
-  expect(host.textContent).toContain("Add media details");
+  expect(host.querySelectorAll("textarea")).toHaveLength(1);
+  await act(()=>host.querySelector(".album-tile").click());
+  expect(host.textContent).toContain("Link people & add photo details");
+  await act(()=>host.querySelector(".photo-links button").click());
+  expect(host.querySelector('[aria-label="Tag people in photo"]')).toBeTruthy();
 });
 it.each([true, false])("only clears thread and group badges for an acknowledged read (%s)", async (ok) => {
   receiptOk = ok;
@@ -148,6 +153,7 @@ it('keeps confirmed deletion distinct from a failed follow-up refresh', async ()
   vi.stubGlobal('fetch', vi.fn((url, opts) => url.endsWith('/circles')
     ? Promise.resolve({ ok: false, status: 503, json: async () => ({ error: 'Refresh failed' }) }) : original(url, opts)));
   await openThread();
+  await act(() => host.querySelector('[aria-label="Your message options"]').click());
   await act(() => host.querySelector('.conversation-delete-post').click());
   expect(host.textContent).toContain('Post deleted.');
   expect(host.textContent).toContain('Use Refresh');
@@ -158,10 +164,66 @@ it('announces pending edits inside the active modal for screen readers', async (
   const pending = deferredResponse();
   vi.stubGlobal('fetch', vi.fn((url, opts) => opts?.method === 'PATCH' ? pending.promise : original(url, opts)));
   await openThread();
-  await act(() => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Edit Thread').click());
+  await act(() => host.querySelector('[aria-label="Conversation options"]').click());
+  await act(() => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Rename conversation').click());
   const dialog = host.querySelector('[role="dialog"]');
   await act(() => [...dialog.querySelectorAll('button')].find((button) => button.textContent.includes('Save')).click());
   expect(dialog.querySelector('[role="status"]').textContent).toContain('Saving thread name');
   await act(() => pending.resolve({ ok: false, status: 503, json: async () => ({ error: 'Try again.' }) }));
   expect(dialog.querySelector('[role="alert"]').textContent).toContain('Try again.');
+});
+
+it("keeps the compact member list separate from controls and unread state",async()=>{
+  const group={...circle,members:[{personId:"me",displayName:"Alex",role:"owner"},{personId:"other",displayName:"Rose"}]};
+  await act(()=>root.render(<ConversationsClient session={{personId:"me"}} initialCircles={[group]}
+    initialCircleId="" initialConversationId="" people={[]} relationshipOptions={[]} />));
+  expect(host.textContent).not.toContain("Family Sharing");
+  expect(host.querySelector(".inbox-group").textContent).not.toContain("Edit");
+  await act(()=>host.querySelector(".inbox-members").click());
+  expect(host.querySelector("dialog .member-list").textContent).toContain("Alex (you)");
+  expect(host.querySelectorAll("dialog li")).toHaveLength(2);
+  expect(host.querySelector("dialog").textContent).not.toContain("Remove");
+  await act(()=>host.querySelector('[aria-label="Close dialog"]').click());
+  expect(host.querySelector(".inbox-unread").textContent).toBe("3 unread");
+  await act(()=>host.querySelector(".inbox-open").click());
+  expect(host.querySelector(".group-hint").textContent).toBe("Each topic has its own group chat.");
+});
+
+it("receives posts without stealing scroll or drafts and acknowledges only after reaching Latest",async()=>{
+  vi.useFakeTimers();
+  try {
+    let source;
+    vi.stubGlobal("EventSource",class { constructor(){source=this;} close(){} });
+    const original=fetch;
+    const first={...post,createdAt:"2026-12-01T10:00:00.000Z"};
+    const second={...first,postId:"incoming",authorPersonId:"other",authorDisplayName:"Rose",caption:"New photo",
+      createdAt:"2026-12-01T10:01:00.000Z"};
+    let newer=false;
+    vi.stubGlobal("fetch",vi.fn(async (url,opts)=>{
+      if(url.endsWith("/conversations")) return {ok:true,json:async()=>({conversations:[{...thread,unreadCount:newer?1:0,
+        lastActivityAt:newer?second.createdAt:first.createdAt}]})};
+      if(url.includes("/posts")) return {ok:true,json:async()=>({posts:newer?[first,second]:[first]})};
+      return original(url,opts);
+    }));
+    await openThread();
+    await act(()=>enterDraft("private draft"));
+    const log=host.querySelector(".chat-log");
+    Object.defineProperties(log,{scrollHeight:{value:900},clientHeight:{value:300}});
+    log.scrollTop=120;
+    await act(()=>log.dispatchEvent(new Event("scroll")));
+    newer=true;
+    await act(async()=>{source.onmessage({data:"change"});await vi.advanceTimersByTimeAsync(180);});
+    expect(host.querySelectorAll(".chat-log article")).toHaveLength(2);
+    expect(log.scrollTop).toBe(120);
+    expect(host.querySelector(".chat-latest").textContent).toContain("1 new message");
+    expect(host.querySelector("textarea").value).toBe("private draft");
+    expect(receipts).toBe(1);
+    await act(()=>host.querySelector(".chat-latest").click());
+    expect(receipts).toBe(2);
+    expect(fetch.mock.calls.filter(([url])=>url.endsWith("/read")).at(-1)[1].body).toContain(second.createdAt);
+    expect(fetch.mock.calls.some(([url])=>url.includes("/posts?since="))).toBe(true);
+    await act(()=>host.querySelector('[aria-label="Reply to Rose"]').click());
+    expect(host.querySelector(".chat-context").textContent).toContain("New photo");
+    expect(host.querySelectorAll("textarea")).toHaveLength(1);
+  } finally {vi.useRealTimers();}
 });

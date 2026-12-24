@@ -1,0 +1,227 @@
+/* eslint-disable @next/next/no-img-element -- Private URLs must use the viewer's session. */
+"use client";
+
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import Link from "next/link";
+import { Icon, initials, ShareDialog } from "./ShareUI";
+import type { ConversationPost, ConversationComment } from "./ConversationsClient";
+import { groupMediaPosts } from "@/lib/media/album";
+
+type Message = {
+  key: string; author: string; name: string; text: string; time: string;
+  post: ConversationPost; album: ConversationPost[]; comment?: ConversationComment;
+};
+function timeline(posts: ConversationPost[]): Message[] {
+  const messages: Message[] = [];
+  for (const group of groupMediaPosts(posts)) {
+    const first = group[0];
+    messages.push({
+      key: "post:" + first.postId, author: first.authorPersonId, name: first.authorDisplayName,
+      text: first.caption, time: first.createdAt, post: first, album: group,
+    });
+    for (const post of group) {
+      for (const comment of post.comments) {
+        messages.push({
+          key: "comment:" + comment.commentId, author: comment.authorPersonId, name: comment.authorDisplayName,
+          text: comment.commentText, time: comment.createdAt, post, album: group, comment,
+        });
+      }
+    }
+  }
+  return messages.sort((a,b) => a.time?.localeCompare(b.time) || 0);
+}
+
+export function quoteText(post: ConversationPost) {
+  return post.caption || post.media?.label || post.media?.fileName || "Attachment";
+}
+
+type Props = {
+  posts: ConversationPost[]; viewer: string; members: {personId:string; displayName:string}[];
+  memberStyle: (id: string) => CSSProperties; lastRead?: string; unread: number;
+  loading: boolean; busy: boolean; older: string; paging: boolean; earlier: () => void;
+  onRead: (through: string) => void; reply: (post: ConversationPost) => void;
+  remove: (id: string) => void; removeComment: (post: string, comment: string) => void;
+  tag: (post: ConversationPost) => void; editing: boolean;
+};
+
+export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unread, loading, busy, older, paging,
+  earlier, onRead, reply, remove, removeComment, tag, editing }: Props) {
+  const messages = useMemo(() => timeline(posts), [posts]);
+  const log = useRef<HTMLDivElement>(null);
+  const bottom = useRef(true);
+  const nodes = useRef(new Map<string, HTMLElement>());
+  const position = useRef<{key:string; offset:number} | null>(null);
+  const previousIds = useRef<Set<string> | null>(null);
+  const [away, setAway] = useState(false);
+  const [newCount, setNewCount] = useState(0);
+  const [viewId, setViewId] = useState("");
+  const [actions, setActions] = useState("");
+  const active = messages.find(message => message.key === actions);
+  const viewed = posts.find(post => post.postId === viewId);
+  const album = messages.find(message => !message.comment && message.album.some(post => post.postId === viewId))?.album ?? [];
+  const media = viewed?.media;
+  const [boundary] = useState(() => unread ? messages.find(message =>
+    message.author!==viewer && (!lastRead || message.time>lastRead))?.key : undefined);
+  const through = useMemo(() => posts.reduce((max,post) =>
+    post.comments.reduce((stamp,comment) => comment.createdAt > stamp ? comment.createdAt : stamp,
+      post.createdAt > max ? post.createdAt : max), ""), [posts]);
+  const read = useRef(onRead);
+  useEffect(() => { read.current = onRead; }, [onRead]);
+
+  function track() {
+    const el = log.current;
+    if (!el) return;
+    const pinned = el.scrollHeight - el.clientHeight - el.scrollTop < 44;
+    bottom.current = pinned;
+    setAway(!pinned);
+    if (pinned) setNewCount(0);
+  }
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!el || loading) return;
+    const ids = new Set(posts.flatMap(post => [post.postId,...post.comments.map(c => c.commentId)]));
+    const old = previousIds.current;
+    previousIds.current = ids;
+    if (!old) {
+      const node = boundary && nodes.current.get(boundary);
+      if (node) {
+        el.scrollTop = node.offsetTop - 32;
+      } else el.scrollTop = el.scrollHeight;
+    } else if (position.current) {
+      const anchor = nodes.current.get(position.current.key);
+      if (anchor) el.scrollTop = anchor.offsetTop - position.current.offset;
+      position.current = null;
+    } else if (bottom.current) {
+      el.scrollTop = el.scrollHeight;
+    } else {
+      const count = [...ids].filter(id => !old.has(id)).length;
+      if (count) setNewCount(n => n + count);
+    }
+    track();
+  }, [messages, posts, viewer, loading, boundary]);
+  useEffect(() => {
+    if (loading || away || editing || viewId || actions || !previousIds.current) return;
+    function receipt() {
+      if (bottom.current && !document.hidden) read.current(through);
+    }
+    receipt();
+    document.addEventListener("visibilitychange", receipt);
+    return () => document.removeEventListener("visibilitychange", receipt);
+  }, [loading, away, through, editing, viewId, actions]);
+
+  useEffect(() => {
+    if (!log.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (log.current && bottom.current) log.current.scrollTop = log.current.scrollHeight;
+    });
+    observer.observe(log.current);
+    return () => observer.disconnect();
+  }, []);
+  const sender = (id: string, name: string) => id === viewer ? "You" : name || members.find(m => m.personId === id)?.displayName || id;
+  const index = album.findIndex(post => post.postId === viewId);
+  function jump(id: string) {
+    const node = nodes.current.get(id);
+    if (!node) return;
+    node.scrollIntoView({block:"center"});
+    node.animate?.([{backgroundColor:"#ffefae"},{backgroundColor:"transparent"}], {duration:1100});
+  }
+  function showActions(message: Message) {
+    if (message.author === viewer) setActions(message.key);
+    else reply(message.post);
+  }
+  return <div className="chat-body">
+    <div ref={log} className="chat-log conversation-posts" role="log" aria-label="Messages" onScroll={track}>
+      {older && <button className="chat-earlier" type="button" disabled={paging} onClick={() => {
+        const key = messages[0]?.key, node = nodes.current.get(key);
+        if (node && log.current) position.current = {key, offset:node.offsetTop - log.current.scrollTop};
+        earlier();
+      }}>{paging ? "Loading earlier messages…" : "Load earlier WhatsApp messages"}</button>}
+      {!loading && !messages.length && <p className="chat-empty">No messages yet.</p>}
+      {messages.map((message, i) => {
+        const {key, post, album: group, comment, time, text, author} = message;
+        const own = author === viewer;
+        const imported = !comment && post.postId.startsWith("wa-");
+        const matched = imported && members.find(m => m.personId === author)?.displayName;
+        const name = sender(author,message.name);
+        const date = new Date(time);
+        const day = Number.isFinite(date.getTime()) && (!i || date.toDateString() !== new Date(messages[i-1].time).toDateString());
+        return <Fragment key={key}>
+          {day && <div className="chat-separator">{date.toDateString() === new Date().toDateString() ? "Today" :
+            date.toLocaleDateString(undefined,{weekday:"short", month:"short",day:"numeric",year:"numeric"})}</div>}
+          {key === boundary && <div className="chat-separator is-unread">New messages</div>}
+          <article className={own ? "is-mine" : ""} style={memberStyle(author)} ref={node => {
+            const ids = comment ? [key] : group.map(item => "post:" + item.postId);
+            for (const id of ids) { if (node) nodes.current.set(id,node); else nodes.current.delete(id); }
+          }}>
+            {!own && <span aria-hidden="true" className="chat-avatar">{initials(name)}</span>}
+            <div className="chat-bubble conversation-post-bubble">
+              <div className="chat-byline">
+                <strong>{imported ? message.name + (matched && matched !== message.name ? " (" + matched + ")" : "") : name}</strong>
+                <time dateTime={time}>{time && date.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</time>
+              </div>
+              {imported && <small>Imported from WhatsApp</small>}
+              {comment && <button type="button" className="chat-quote" onClick={() => jump("post:"+post.postId)}>
+                {post.media?.mediaKind === "image" && <img alt="" className="lake-photo" src={post.media.previewUrl || post.media.originalUrl} />}
+                <span>{sender(post.authorPersonId,post.authorDisplayName)} · {quoteText(post)}</span>
+              </button>}
+              {text && <p className="chat-message">{text}</p>}
+              {!comment && post.media && <div className="chat-photos conversation-album" aria-label={group.length+" attachments"}>
+                {group.slice(0,4).map((tile,n) => {
+                  const file = tile.media!;
+                  const picture = file.mediaKind === "image" && (file.previewUrl || file.originalUrl);
+                  return <button type="button" key={tile.postId} className="album-tile conversation-image-frame"
+                    aria-label={`Open ${file.label || file.fileName || "attachment"}, ${n+1} of ${group.length}`}
+                    onClick={() => setViewId(tile.postId)}>
+                    {picture ? <img src={picture} alt="" loading="lazy" /> : <strong>{file.fileName || file.mediaKind}</strong>}
+                    {n===3 && group.length>4 && <span className="extra">+{group.length-4}</span>}
+                  </button>;
+                })}
+              </div>}
+            </div>
+            {(!comment || own) && <button type="button" className="chat-reply" aria-label={own ? "Your message options" : "Reply to "+name}
+              disabled={busy} onClick={() => showActions(message)}><Icon name={own ? "menu" : "reply"} size={18} /></button>}
+          </article>
+        </Fragment>;
+      })}
+    </div>
+    {away && <button type="button" className="chat-latest" onClick={() => {
+      if (log.current) log.current.scrollTop = log.current.scrollHeight;
+      track();
+    }}><Icon name="down" size={16} />{newCount ? newCount+" new message"+(newCount===1?"":"s") : "Latest"}</button>}
+    {active && <ShareDialog title="Your message" close={() => setActions("")}>
+      <div className="chat-menu">
+        {!active.comment && <button onClick={() => { setActions(""); reply(active.post); }}>Reply</button>}
+        <button className="danger-button conversation-delete-post" onClick={() => {
+          setActions("");
+          if (active.comment) removeComment(active.post.postId,active.comment.commentId);
+          else remove(active.post.postId);
+        }}>{active.comment ? "Delete reply" : active.album.length>1 ? "Delete first attachment" : "Delete message"}</button>
+      </div>
+    </ShareDialog>}
+    {viewed && media && !editing && <ShareDialog title={media.label || (media.mediaKind==="image"?"Photo":media.fileName || "Attachment")} close={() => setViewId("")}>
+      <div className="share-viewer">
+        {album.length>1 && <div className="share-page">
+          <button aria-label="Previous attachment" disabled={index<=0} onClick={() => setViewId(album[index-1].postId)}><Icon name="back" /></button>
+          <span>{index+1} of {album.length}</span>
+          <button aria-label="Next attachment" disabled={index>=album.length-1} onClick={() => setViewId(album[index+1].postId)}><Icon name="next" /></button>
+        </div>}
+        {media.mediaKind==="image" ? <a href={media.originalUrl || media.previewUrl} target="_blank" rel="noreferrer">
+          <img src={media.originalUrl || media.previewUrl} alt={media.description || media.label || "Shared photo"} />
+        </a> : media.mediaKind==="video" ? <video key={viewId} controls playsInline preload="metadata"><source src={media.originalUrl} type={media.mimeType || undefined} /></video>
+          : <a href={media.originalUrl} target="_blank" rel="noreferrer">{media.fileName || "Open attachment"}</a>}
+        {media.photoDate && <time>{media.photoDate}</time>}
+        {media.description && <p>{media.description}</p>}
+        {media.mediaKind==="image" && <div className="photo-links">
+          {media.taggedPeople?.map(person => <Link key={person.personId} href={`/tree?personId=${encodeURIComponent(person.personId)}`}>{person.displayName}</Link>)}
+          <button disabled={busy} onClick={() => tag(viewed)}>{media.taggedPeople?.length ? "Edit links & details" : "Link people & add photo details"}</button>
+        </div>}
+        <div className="viewer-actions">
+          <button disabled={busy} onClick={() => { setViewId(""); reply(viewed); }}><Icon name="reply" size={18} />Reply</button>
+          {viewed.authorPersonId===viewer && <button className="danger-button" disabled={busy} onClick={() => {
+            setViewId(""); remove(viewed.postId);
+          }}>Delete attachment</button>}
+        </div>
+      </div>
+    </ShareDialog>}
+  </div>;
+}

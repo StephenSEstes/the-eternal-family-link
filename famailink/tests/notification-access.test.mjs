@@ -7,7 +7,7 @@ import { sendWebPushMessage } from "@/lib/notifications/webpush";
 vi.mock("@/lib/oci/client", () => ({ withConnection: vi.fn() }));
 vi.mock("@/lib/conversations/store", () => ({
   getConversationCircleForPerson: vi.fn(),
-  listCircleConversations: vi.fn(async () => [{ conversationId: "topic", title: "Private topic" }]),
+  getNotificationConversation: vi.fn(async () => ({ conversationId: "topic", title: "Private topic" })),
   listConversationNotificationRecipients: vi.fn(),
 }));
 vi.mock("@/lib/notifications/webpush", () => ({
@@ -52,4 +52,33 @@ it("suppresses notifications for a deleted source event", async () => {
   actor = "";
   await dispatchPendingPushNotifications();
   expect(sendWebPushMessage).not.toHaveBeenCalled();
+});
+
+it("does not send again when another dispatcher has already reserved this row",async()=>{
+  withConnection.mockImplementation(fn=>fn({execute:(sql,binds)=>sql.includes("next_attempt_at=:lease")
+    ? Promise.resolve({rowsAffected:0}) : execute(sql,binds)}));
+  await dispatchPendingPushNotifications();
+  expect(sendWebPushMessage).not.toHaveBeenCalled();
+});
+
+it("retries only failed devices in a quiet group",async()=>{
+  vi.useFakeTimers();
+  try {
+    const db=async(sql,binds)=>{
+      if(sql.includes("FROM push_subscriptions")) return {rows:["one","two"].map(id=>({
+        SUBSCRIPTION_ID:id, PERSON_ID:"bob", ENDPOINT:"https://push.test/"+id, P256DH:"p",AUTH:"a",
+      }))};
+      if(sql.includes("payload_json = :payloadJson")) {
+        pending=[{...pending[0],PAYLOAD_JSON:binds.payloadJson,ATTEMPT_COUNT:1}];
+      }
+      return execute(sql,binds);
+    };
+    withConnection.mockImplementation(fn=>fn({execute:db}));
+    sendWebPushMessage.mockResolvedValueOnce({}).mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce({});
+    const job=dispatchPendingPushNotifications();
+    await vi.advanceTimersByTimeAsync(3200);
+    await job;
+    expect(sendWebPushMessage.mock.calls.map(([device])=>device.endpoint.split("/").pop())).toEqual(["one","two","two"]);
+    expect(sendWebPushMessage.mock.calls.at(-1)[1].retryDevices).toBeUndefined();
+  } finally { vi.useRealTimers(); }
 });
