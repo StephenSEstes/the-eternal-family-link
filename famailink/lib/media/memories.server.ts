@@ -79,6 +79,18 @@ export async function memorySource(viewer: string, fileId: string, postId: strin
   });
 }
 
+const replyQuery = `SELECT author_display_name,comment_text FROM share_post_comments
+      WHERE post_id=:postId AND LOWER(TRIM(NVL(comment_status,'active')))<>'deleted'
+      ORDER BY created_at DESC FETCH FIRST 5 ROWS ONLY`;
+
+// Called with the post returned by memorySource. Use exactly the same replies as the editor.
+export async function landmarkReplies(row: Row) {
+  return withConnection(async (db) => {
+    const result = await db.execute(replyQuery, { postId: row.POST_ID }, format);
+    return (result.rows as Row[]).map((r) => r.COMMENT_TEXT || "");
+  });
+}
+
 export async function loadMemory(viewer: string, row: Row): Promise<MemoryData> {
   const people = await photoPeople(viewer, row.THREAD_ID);
   return withConnection(async (db) => {
@@ -91,13 +103,7 @@ export async function loadMemory(viewer: string, row: Row): Promise<MemoryData> 
       { fileId: row.FILE_ID, mediaId: row.MEDIA_ID },
       format,
     );
-    const comments = await db.execute(
-      `SELECT author_display_name,comment_text FROM share_post_comments
-      WHERE post_id=:postId AND LOWER(TRIM(NVL(comment_status,'active')))<>'deleted'
-      ORDER BY created_at DESC FETCH FIRST 5 ROWS ONLY`,
-      { postId: row.POST_ID },
-      format,
-    );
+    const comments = await db.execute(replyQuery, { postId: row.POST_ID }, format);
     const date = row.PHOTO_DATE || "";
     const review: Review = {
       revision: Number(row.REVISION || 0),

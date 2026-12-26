@@ -6,7 +6,8 @@ import { AIServiceVisionClient } from "oci-aivision";
 import { getOciAuthenticationProvider } from "@/lib/oci/auth";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
 import { captureDate, type Region, type Suggestions } from "./memories";
-import { memorySource, photoPeople, referencePhotos } from "./memories.server";
+import { landmarkReplies, memorySource, photoPeople, referencePhotos } from "./memories.server";
+import { landmarkOptions } from "./landmark-options.server";
 import { findLandmark, landmarkEnabled } from "./landmarks.server";
 import { nearbyCity } from "./photo-location.server";
 import { reserveVision } from "./vision-budget.server";
@@ -193,10 +194,12 @@ export async function analyzeMemory(
     .replace(/\p{Cc}/gu, "")
     .slice(0, 160)
     .trim();
-  const location =
-    /^[NS]$/.test(exif?.GPSLatitudeRef) && /^[EW]$/.test(exif?.GPSLongitudeRef)
-      ? await nearbyCity(exif.latitude, exif.longitude).catch(() => undefined)
-      : undefined;
+  const gps = /^[NS]$/.test(exif?.GPSLatitudeRef) && /^[EW]$/.test(exif?.GPSLongitudeRef)
+    ? { latitude: exif.latitude, longitude: exif.longitude } : {};
+  const location = await nearbyCity(gps.latitude, gps.longitude).catch(() => undefined);
+  let visual: string[] = [];
+  let visualPoint: { latitude?: number; longitude?: number } | undefined;
+  let allowOffline = Number(row.HAS_FACES) === 0;
   const result: Suggestions = {
     ...captureDate(exif?.DateTimeOriginal, row.FILE_NAME || ""),
     faces: [],
@@ -208,6 +211,7 @@ export async function analyzeMemory(
   try {
     const bytes = await prepare(data);
     const scene = await vision(viewer, bytes);
+    if (scene.detectedFaces?.length) allowOffline = false;
     for (const face of scene.detectedFaces ?? []) {
       const r = region(face);
       if (r) result.faces.push(r);
@@ -255,6 +259,8 @@ export async function analyzeMemory(
           )
             throw Error("photo_changed");
           const hint = await findLandmark(bytes);
+          visual = hint.names ?? [];
+          visualPoint = hint.point;
           if (hint.notice) result.notice = hint.notice;
           if (hint.landmark) {
             result.place = {
@@ -285,6 +291,12 @@ export async function analyzeMemory(
       error instanceof VisionLimit
         ? error.message
         : "Vision is unavailable. Review camera clues or enter details manually.";
+  }
+  if (allowOffline && !result.faces.length && result.place) {
+    const replies = await landmarkReplies(row).catch(() => []);
+    result.place.options = await landmarkOptions({
+      ...gps, visual, visualPoint, replies, caption: row.CAPTION_TEXT, topic: row.TOPIC,
+    });
   }
   return result;
 }

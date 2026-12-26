@@ -2,6 +2,18 @@
 
 This is the clean Famailink MVP app track.
 
+## Landmark comparison
+
+Photo Memories uses the public-domain [Wikidata Gazetteer](https://github.com/Wikidata-Gazetteer/wikidata-gazetteer). The bundled 2018 snapshot contains 104,674 selected sites with English articles. Coverage and names can be incomplete or outdated. To rebuild, download the [source archive](https://s3.amazonaws.com/firstdraftgis/wikidata-gazetteer.tsv.zip), verify the SHA256 in the script and run `python lib/media/build-landmarks.py path/to/wikidata-gazetteer.tsv.zip` from this directory. Only the compressed index ships with the analysis route.
+
+Search within 750 m of photo GPS, falling back to a visual prediction’s location when GPS is missing. Only camera distances are displayed, rounded to 10 m. Keep up to eight nearest alternatives, eight family matches and five visual results before deduplication. The reviewer can expand the initial five. Count each enabled source once and break ties by family evidence, visual evidence and then proximity. Family matching uses normalized names, with a specific alias for the round library in Radcliffe Square. It does not interpret arbitrary descriptions. No location, family text or photo goes to a new provider.
+
+Reference photos are served locally. Each resized WebP keeps the license of its original. See the credits in the comparison view.
+
+- [Radcliffe Camera on Radcliffe Square](https://commons.wikimedia.org/wiki/File:Radcliffe_Camera_on_Radcliffe_Square.jpg) by APK, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [Sheldonian Theatre, Oxford](https://commons.wikimedia.org/wiki/File:Sheldonian_Theatre,_Oxford.jpg) by Dmitry Djouce, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
+- [St Mary’s Church, Radcliffe Square, Oxford](https://commons.wikimedia.org/wiki/File:St_Mary%27s_Church,_Radcliffe_Sq,_Oxford,_UK_-_Diliff.jpg) by DAVID ILIFF, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+
 ## WhatsApp import pilot
 
 One Famailink administrator can publish **one conversation across the entire pilot database**. Archiving it does not reopen the slot. This is a snapshot. There is no ongoing sync, reply reconstruction or reaction history.

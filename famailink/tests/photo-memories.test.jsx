@@ -133,6 +133,53 @@ it("requires explicit place and photographer approval and a final save before wr
     review:{faces:[],details:{landmark:"Radcliffe Camera",camera:"iPhone",photographer:"Amy Estes",
       evidence:{landmark:"landmark",location:"gps",story:"share",photographer:"contributor"}}}});
 });
+it("compares nearby landmarks, filters the evidence without a new send and saves only the chosen place", async()=>{
+  const answer={faces:[],date:"",source:"unknown",description:"",label:"",notice:"",
+    place:{location:"Oxford, England",locationSource:"gps",landmark:"The Sheldonian Theatre",options:[
+      {name:"The Sheldonian Theatre",visual:true,meters:160},
+      {name:"Radcliffe Camera",context:"caption",meters:40},
+      {name:"University Church of St Mary the Virgin",meters:110}
+    ]}};
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>answer});
+  await click(button("Analyze photo"));
+  const choices=()=>[...host.querySelectorAll(".pm-option strong")].map(e=>e.textContent);
+  expect(choices()).toEqual(["Radcliffe Camera","The Sheldonian Theatre","University Church of St Mary the Virgin"]);
+  const [gps,image,family]=host.querySelectorAll(".pm-landmarks input");
+  await click(gps);
+  expect(choices()).toHaveLength(2);
+  expect(host.textContent).not.toContain("m from camera");
+  await click(family);
+  expect(choices()).toEqual(["The Sheldonian Theatre"]);
+  await click(image);
+  expect(choices()).toHaveLength(0);
+  await click(gps); await click(image); await click(family);
+  await click(host.querySelector(".pm-option"));
+  expect(host.querySelectorAll(".pm-pair img")).toHaveLength(2);
+  await click(host.querySelector('[aria-label="Next landmark"]'));
+  expect(host.querySelector(".pm-step").textContent).toContain("Sheldonian");
+  await click(host.querySelector('[aria-label="Previous landmark"]'));
+  await click(button("Use this landmark"));
+  await click(button("Compare landmarks"));
+  await click(button("Keep my choice"));
+  await click(button("Review & save"));
+  expect(host.textContent).not.toContain("Sheldonian");
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await click(button("Confirm & save"));
+  expect(requests[0][1].review.details).toEqual({landmark:"Radcliffe Camera",location:"",photographer:"",camera:"",
+    evidence:{landmark:"share"}});
+});
+it("leaves a guessed landmark blank when skipped even if the provider gave a first choice",async()=>{
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>({
+    faces:[],date:"",source:"unknown",description:"",label:"",notice:"",
+    place:{landmark:"Sheldonian Theatre",options:[{name:"Sheldonian Theatre",visual:true}]}
+  })});
+  await click(button("Analyze photo"));
+  await click(button("Skip landmark"));
+  await click(button("Review & save"));
+  expect(host.textContent).not.toContain("Sheldonian");
+  await click(button("Confirm & save"));
+  expect(requests[0][1].review.details).toMatchObject({landmark:"",evidence:{}});
+});
 it("can take just a date from a reply without copying the comment or crediting the sender",async()=>{
   await click(button("Use 2025-12-22"));
   await click(button("Review & save"));

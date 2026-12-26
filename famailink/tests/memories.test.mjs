@@ -52,7 +52,9 @@ it("keeps tap locations proportional and rejects unknown IDs, duplicates and inv
     expect(validReview({ ...review, faces }, ["a"], "1987")).toBe(false);
   expect(validReview({ ...review, revision: -1 }, ["a"], "1987")).toBe(false);
   const details={...emptyDetails(),landmark:"Radcliffe Camera",evidence:{landmark:"landmark"}};
-  expect(validReview({...review,details},["a"],"1987")).toBe(true);
+  for (const landmark of ["landmark", "manual", "nearby", "share", "reply"]) {
+    expect(validReview({...review,details:{...details,evidence:{landmark}}},["a"],"1987")).toBe(true);
+  }
   for(const bad of [{...details,gps:[1,2]}, {...details,evidence:{landmark:"gps"}}, {...details,evidence:{location:"gps"}},
     {...details,landmark:"x".repeat(161)},{...details,photographer:"Amy"},null])
     expect(validReview({...review,details:bad},["a"],"1987")).toBe(false);

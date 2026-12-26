@@ -205,6 +205,47 @@
 .pm-panel .pm-actions button {
   flex: auto;
 }
+.pm-landmarks, .pm-compare { display: grid; gap: 8px; min-width: 0; }
+.pm-landmarks > *, .pm-compare > * { min-width: 0; }
+.pm-panel .pm-landmarks button {
+  min-height: 44px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pm-panel .pm-landmarks .pm-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--text);
+  padding: 10px 2px;
+  text-align: left;
+  font-weight: 400;
+}
+.pm-panel .pm-option:hover { background: var(--surface-soft); }
+.pm-option > span:first-of-type { flex: 1; min-width: 0; }
+.pm-option > span:last-child { font-size: 22px; color: var(--accent-strong); }
+.pm-panel .pm-option img { width: 22%; max-width: 80px; height: 68px; border-radius: 10px; object-fit: cover; }
+.pm-landmarks small, .pm-tools > small { display: block; font-weight: 400; }
+.pm-option small:first-of-type { color: var(--accent-strong); }
+.pm-landmarks .pm-context {
+  margin: 0;
+  background: var(--surface-soft);
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent-strong);
+  font-size: 14px;
+}
+.pm-pair, .pm-step { display: flex; align-items: center; gap: 8px; text-align: center; }
+.pm-pair figure, .pm-step div { flex: 1; min-width: 0; margin: 0; }
+.pm-pair img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--surface-soft); border-radius: 10px; }
+.pm-pair figcaption { color: var(--text-muted); font-size: 12px; }
+.pm-panel .pm-step button { width: 44px; font-size: 22px; }
+.pm-landmarks .pm-bar button { flex: 1 1 120px; }
 @media (min-width: 760px) {
   .pm-body {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);

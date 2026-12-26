@@ -2,9 +2,10 @@ import { it, expect, vi, afterEach } from "vitest";
 import sharp from "sharp";
 import { analyzeMemory } from "@/lib/media/memory-analysis.server";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
-import { photoPeople, referencePhotos, memorySource } from "@/lib/media/memories.server";
+import { landmarkReplies, photoPeople, referencePhotos, memorySource } from "@/lib/media/memories.server";
 import { withConnection } from "@/lib/oci/client";
 import { nearbyCity } from "@/lib/media/photo-location.server";
+import { landmarkOptions } from "@/lib/media/landmark-options.server";
 vi.mock("@/lib/oci/client",()=>({withConnection:vi.fn()}));
 import { reserveVision } from "@/lib/media/vision-budget.server";
 vi.mock("@/lib/media/vision-budget.server", () => ({ reserveVision: vi.fn(async () => "ok") }));
@@ -12,7 +13,7 @@ vi.mock("@/lib/media/vision-budget.server", () => ({ reserveVision: vi.fn(async 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock("@/lib/oci/object-storage", () => ({ readOciUploadObject: vi.fn() }));
 vi.mock("@/lib/oci/auth", () => ({ getOciAuthenticationProvider: () => ({ provider: {} }) }));
-vi.mock("@/lib/media/memories.server", () => ({ memorySource:vi.fn(),photoPeople: vi.fn(), referencePhotos: vi.fn() }));
+vi.mock("@/lib/media/memories.server", () => ({ landmarkReplies:vi.fn(async()=>[]),memorySource:vi.fn(),photoPeople: vi.fn(), referencePhotos: vi.fn() }));
 vi.mock("oci-aivision", () => ({ AIServiceVisionClient: class { endpoint="https://example.test"; } }));
 vi.mock("oci-common", () => ({
   DefaultRequestSigner: class {},
@@ -52,11 +53,60 @@ it("resolves the camera date and city locally, sends only resized pixels after c
   expect(url).toBe("https://vision.googleapis.com/v1/images:annotate");
   const payload=JSON.parse(request.body);
   const bytes=Buffer.from(payload.requests[0].image.content,"base64");
-  expect(payload).toEqual({requests:[{image:{content:expect.any(String)},features:[{type:"LANDMARK_DETECTION",maxResults:1}]}]});
+  expect(payload).toEqual({requests:[{image:{content:expect.any(String)},features:[{type:"LANDMARK_DETECTION",maxResults:5}]}]});
   const metadata=await sharp(bytes).metadata();
   expect(metadata.exif).toBeUndefined();expect(metadata.width).toBe(1600);
   expect(JSON.stringify(result)).not.toMatch(/private caption|Estes|test-key|51\.75|latitude|longitude/i);
   expect(await nearbyCity(0,0)).toBeUndefined();expect(await nearbyCity(95,-1)).toBeUndefined();
+});
+it("offers competing Oxford buildings and local family clues from one consented image", async () => {
+  await preparePlace();
+  landmarkReplies.mockResolvedValueOnce(["We also went to the Bodleian Library with Grandma."]);
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>({responses:[{landmarkAnnotations:[
+    {description:"The Sheldonian Theatre",score:0.91},
+    {description:"Sheldonian Theater",score:0.87},
+    {description:"Radcliffe Camera",score:0.40},
+    {description:"Radcliffe Square",score:0.72},
+    {description:"Invalid",score:2}
+  ]}]})});
+  const result=await analyzeMemory("me",{...oxford,CAPTION_TEXT:"Grandma loved the round library in Radcliffe Square."},false,true);
+  const options=result.place.options;
+  expect(options.filter(s=>s.visual).map(s=>s.name)).toEqual(["The Sheldonian Theatre","Radcliffe Square"]);
+  expect(options.find(s=>s.name==="Radcliffe Camera")).toEqual({name:"Radcliffe Camera",context:"caption",meters:10});
+  expect(options.find(s=>s.name==="Bodleian Library")).toMatchObject({context:"reply",meters:expect.any(Number)});
+  expect(options.some(s=>s.name==="University Church of St Mary the Virgin")).toBe(true);
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(JSON.stringify([result,fetch.mock.calls])).not.toMatch(/Grandma|round library|latitude|longitude|51\.75/);
+});
+it("recognizes named sites outside Oxford with and without GPS and keeps messages separate", async()=>{
+  const paris = await landmarkOptions({ latitude:48.8583,longitude:2.295,visual:[],topic:"Our Eiffel Tower trip",replies:[] });
+  expect(paris.find(s=>s.name==="Eiffel Tower")).toMatchObject({meters:expect.any(Number),context:"topic"});
+  const noGPS = await landmarkOptions({latitude:0,longitude:0,visual:[],replies:["The Statue of Liberty!"]});
+  expect(noGPS).toEqual([{name:"Statue of Liberty",context:"reply"}]);
+  const missing = await landmarkOptions({latitude:-100,longitude:2.295,visual:[],caption:"Eiffel",replies:["Tower"]});
+  expect(missing).toEqual([]);
+});
+it("keeps offline landmark choices without consent and during a service failure", async () => {
+  await preparePlace();
+  const basic=await analyzeMemory("me",oxford,false);
+  expect(basic.place.options.length).toBeGreaterThan(2);
+  expect(fetch).not.toHaveBeenCalled();
+  send.mockRejectedValueOnce(Error("unavailable"));
+  const fallback=await analyzeMemory("me",oxford,false,true);
+  expect(fallback.place.options).toEqual(basic.place.options);
+  expect(fetch).not.toHaveBeenCalled();
+});
+it("labels sites near a visual guess separately when the camera has no GPS", async () => {
+  await preparePlace();
+  readOciUploadObject.mockResolvedValue(await fixture());
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>({responses:[{landmarkAnnotations:[
+    {description:"Sheldonian Theatre",score:0.9,locations:[{latLng:{latitude:51.7544, longitude:-1.25507}}]}
+  ]}]})});
+  const result=await analyzeMemory("me",oxford,false,true);
+  expect(result.place.options.find(s=>s.name==="Radcliffe Camera")).toEqual({
+    name:"Radcliffe Camera",nearVisual:"Sheldonian Theatre"
+  });
+  expect(JSON.stringify(result)).not.toMatch(/meters|latitude|longitude|51\.75/);
 });
 it("never exports on absent detection, errors, detected or reviewed faces, lost access or disabled configuration",async()=>{
   await preparePlace();

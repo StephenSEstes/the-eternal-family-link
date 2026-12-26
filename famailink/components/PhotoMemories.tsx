@@ -541,6 +541,9 @@ function Editor({
           <details className="pm-tools" open={!suggestions || undefined}>
             <summary>Find people, places and camera details</summary>
             <small>Use OCI Vision on this photo. Suggestions stay private until you save.</small>
+            {!spots.length && (
+              <small>Look for nearby landmarks using photo GPS and this topic, caption and replies inside Famailink.</small>
+            )}
             <label className="pm-check">
               <input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} />
               Suggest names from reviewed photos in this conversation
@@ -568,7 +571,9 @@ function Editor({
             <PlaceFields
               details={details}
               change={changeDetail}
-              hints={suggestions?.place}
+              hints={spots.length ? { ...suggestions?.place, landmark: undefined, options: undefined } : suggestions?.place}
+              photo={data.url}
+              caption={data.caption}
               contributor={data.contributor}
             />
           )}

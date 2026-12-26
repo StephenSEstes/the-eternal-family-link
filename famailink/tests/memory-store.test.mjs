@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
-import { loadMemory, memorySource, referencePhotos } from "@/lib/media/memories.server";
+import { landmarkReplies, loadMemory, memorySource, referencePhotos } from "@/lib/media/memories.server";
 vi.mock("@/lib/oci/object-storage",()=>({mediaObjectUrl:()=>"/private"}));
 vi.mock("@/lib/access/blocks",()=>({listBlockedPersonIds:async()=>[]}));
 vi.mock("@/lib/family/store",()=>({
@@ -60,6 +60,8 @@ it("loads a legacy review and returns only the current post's clues alongside sa
   const result=await loadMemory("me",current);
   expect(result).toMatchObject({contributor:"Amy",caption:"Only this caption",review:{details,revision:1}});
   expect(result.replies).toEqual([{author:"Amy",text:"Walking"}]);
+  db.exec("INSERT INTO share_post_comments VALUES('p','Amy','Hidden place','deleted',2)");
+  expect(await landmarkReplies(current)).toEqual(["Walking"]);
   expect(current.HAS_FACES).toBe(0);
   expect(prior.HAS_FACES).toBe(1);
 });

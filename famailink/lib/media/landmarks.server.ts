@@ -61,7 +61,7 @@ export async function findLandmark(prepared: Buffer) {
       requests: [
         {
           image: { content: prepared.toString("base64") },
-          features: [{ type: "LANDMARK_DETECTION", maxResults: 1 }],
+          features: [{ type: "LANDMARK_DETECTION", maxResults: 5 }],
         },
       ],
     }),
@@ -69,15 +69,20 @@ export async function findLandmark(prepared: Buffer) {
   if (!response.ok) throw Error("landmark_unavailable");
   const result = (await response.json())?.responses?.[0];
   if (!result || result.error) throw Error("landmark_unavailable");
-  const top = result.landmarkAnnotations?.[0];
-  if (
-    typeof top?.description !== "string" ||
-    !top.description.trim() ||
-    !Number.isFinite(top.score) ||
-    top.score < 0.65
-  )
-    return { notice: "No clear landmark match. Add one if you know it." };
+  type Match = {
+    description: string; score: number;
+    locations?: { latLng?: { latitude?: number; longitude?: number } }[];
+  };
+  const matches: Match[] = Array.isArray(result.landmarkAnnotations)
+    ? result.landmarkAnnotations.slice(0, 5).filter((item: Match) =>
+        typeof item?.description === "string" && item.description.trim() &&
+        item.description.length <= 160 && !/\p{Cc}/u.test(item.description) &&
+        Number.isFinite(item.score) && item.score >= 0.65 && item.score <= 1
+      ).sort((a: Match, b: Match) => b.score - a.score)
+    : [];
+  const top = matches[0];
+  if (!top) return { notice: "No clear visual match. Check other clues or enter a place." };
   const point = top.locations?.[0]?.latLng;
   const location = await nearbyCity(point?.latitude, point?.longitude).catch(() => undefined);
-  return { landmark: top.description.trim().slice(0, 160).trim(), location };
+  return { landmark: top.description.trim(), names: matches.map((m) => m.description.trim()), location, point };
 }

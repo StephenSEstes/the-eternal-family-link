@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LandmarkPicker } from "./LandmarkPicker";
 import {
   detailKeys,
   detailLabels,
@@ -18,13 +19,17 @@ export function PlaceFields({
   change,
   hints,
   contributor,
+  photo,
+  caption,
 }: {
   details: PhotoDetails;
   change: (key: DetailKey, value: string, source: Evidence) => void;
   hints?: Suggestions["place"];
   contributor: string;
+  photo: string;
+  caption: string;
 }) {
-  const suggested = { ...hints, photographer: contributor };
+  const suggested = { ...hints, landmark: hints?.options ? undefined : hints?.landmark, photographer: contributor };
   const [editing, setEditing] = useState<DetailKey>();
   const sources: Record<DetailKey, Evidence> = {
     landmark: "landmark",
@@ -34,6 +39,18 @@ export function PlaceFields({
   };
   return (
     <div className="pm-places">
+      {hints?.options && (
+        <LandmarkPicker
+          key={JSON.stringify(hints.options)}
+          options={hints.options}
+          photo={photo}
+          caption={caption}
+          city={hints.locationSource === "gps" ? hints.location : undefined}
+          current={details.landmark}
+          choose={(name, evidence) => { change("landmark", name, evidence); setEditing(undefined); }}
+          edit={() => setEditing("landmark")}
+        />
+      )}
       {detailKeys.map((key) => {
         const hint = suggested[key];
         const evidence = details.evidence[key];

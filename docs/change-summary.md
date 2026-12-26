@@ -13,6 +13,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-landmark-review-20261225"></a>
+## 2026-12-25 (Famailink nearby landmark review, pending deployment)
+
+- **Code and design change.** Reproduce with a Radcliffe Camera photo, a Sheldonian Theatre prediction and a family caption. Analysis previously requested a single match, used GPS for the city and used family text for the story. One opted-in request can now return five visual matches. Combine them with an offline site lookup and name matches in this authorized photo’s Share context. Show evidence, reference images where available and source filters. Keep manual correction, Ask family, skip and explicit review.
+- **Data.** No migration. Only the approved name and evidence go into the existing review. Landmark evidence now also accepts nearby and share. No coordinates, rejected options or distances are added to reviews. See the [offline index and photo credits](../famailink/README.md#landmark-comparison).
+- **Verify after deployment.** Test a disposable Oxford photo with GPS, a stripped copy, an unrelated scene and a known face. Check consent, one reservation per Google request, camera versus visual proximity, conflicting caption and reply, phone layout, skip, edit, confirm, authorized readback and outside-group denial. Remove the test records.
+- **Rollback.** Disable the external integration if necessary. Keep the expanded evidence validator when reverting the picker so reviews using the two additional evidence values remain readable.
+
 <a id="famailink-photo-places-20261225"></a>
 ## 2026-12-25 (Famailink places and family stories, production release)
 

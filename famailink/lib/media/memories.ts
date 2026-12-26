@@ -19,6 +19,7 @@ export type DetailKey = keyof typeof detailLabels;
 export const detailKeys = Object.keys(detailLabels) as DetailKey[];
 export const evidenceLabels = {
   landmark: "Landmark recognition",
+  nearby: "Nearby landmark",
   gps: "Near photo GPS · GeoNames",
   camera: "Camera metadata",
   contributor: "Confirmed by family",
@@ -34,7 +35,7 @@ export function emptyDetails(): PhotoDetails {
   return { landmark: "", location: "", camera: "", photographer: "", evidence: {} };
 }
 const sources: Record<DetailKey | "story", Evidence[]> = {
-  landmark: ["landmark", "manual", "reply"],
+  landmark: ["landmark", "nearby", "share", "manual", "reply"],
   location: ["gps", "landmark", "manual", "reply"],
   camera: ["camera", "manual", "reply"],
   photographer: ["contributor", "manual", "reply"],
@@ -93,8 +94,18 @@ export type MemoryData = {
   people: MemoryPerson[];
   replies: { author: string; text: string }[];
 };
+export type LandmarkOption = {
+  name: string;
+  meters?: number;
+  visual?: boolean;
+  nearVisual?: string;
+  context?: "caption" | "topic" | "reply";
+};
 export type Suggestions = {
-  place?: { location?: string; camera?: string; landmark?: string; locationSource?: "gps" | "landmark" };
+  place?: {
+    location?: string; camera?: string; landmark?: string; locationSource?: "gps" | "landmark";
+    options?: LandmarkOption[];
+  };
   faces: (Region & { suggestion?: string })[];
   label: string;
   description: string;
