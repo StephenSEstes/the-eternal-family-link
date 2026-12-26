@@ -2,6 +2,9 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import oracledb from "oracledb";
+import type { Connection } from "@/lib/family/network.server";
+import { checkMember, contactFor, query, readFamily, validEmail } from "@/lib/family/network.server";
+import { FamilyError } from "@/lib/family/network";
 import { hashPassword, validatePasswordComplexity, verifyPassword } from "@/lib/auth/password";
 import { listRelatedFamilyPeople, type RelatedFamilyPerson } from "@/lib/family/store";
 import { RELATIONSHIP_LABELS } from "@/lib/model/relationships";
@@ -378,10 +381,47 @@ async function resolveInviteLocalUsername(person: PersonRow, preferredUsername: 
   });
 }
 
+async function requireLivingInvite(db:Connection,personId:string,creator:string){
+  const rows=await query(db,`SELECT entity_id FROM attributes WHERE entity_id IN (:personId,:creator)
+    AND LOWER(TRIM(entity_type))='person' AND (LOWER(TRIM(attribute_type)) IN ('death','died') OR LOWER(TRIM(attribute_type_category))='death')`,
+    {personId,creator});
+  if(rows.length)throw new FamilyError("Invitation unavailable for this profile.");
+}
+
 async function insertInviteRecord(record: InviteRecord) {
-  return withConnection(async (connection) => {
-    await connection.execute(
-      `INSERT INTO invites (
+  return withConnection(async (db: Connection) => {
+    try {
+      await db.execute("LOCK TABLE famailink_tree_changes IN EXCLUSIVE MODE");
+      await requireLivingInvite(db,record.personId,record.createdByPersonId);
+      const [person] = await query(
+        db,
+        "SELECT email,(SELECT MAX(user_email) FROM user_access WHERE person_id=:id) AS account_email FROM people WHERE person_id=:id",
+        { id: record.personId },
+      );
+      if (person && contactFor(person) && contactFor(person) !== record.inviteEmail)
+        throw new FamilyError("Use the email on file. Correct it in Family Tree first.");
+      if (
+        (
+          await query(
+            db,
+            "SELECT invite_id FROM invites WHERE family_group_key='famailink' AND person_id=:id AND status='pending' AND expires_at>:stamp",
+            { id: record.personId, stamp: record.createdAt },
+          )
+        ).length
+      )
+        throw new FamilyError("An invitation is already pending.");
+      await writeInvite(db, record);
+      await db.commit();
+    } catch (error) {
+      await db.rollback();
+      throw error;
+    }
+  });
+}
+
+async function writeInvite(connection: Connection, record: InviteRecord) {
+  await connection.execute(
+    `INSERT INTO invites (
          invite_id, family_group_key, person_id, invite_email, auth_mode, role, local_username, family_groups_json,
          status, token_hash, expires_at, accepted_at, accepted_by_email, accepted_auth_mode, created_at,
          created_by_email, created_by_person_id
@@ -390,29 +430,188 @@ async function insertInviteRecord(record: InviteRecord) {
          :status, :tokenHash, :expiresAt, :acceptedAt, :acceptedByEmail, :acceptedAuthMode, :createdAt,
          :createdByEmail, :createdByPersonId
        )`,
-      {
-        inviteId: record.inviteId,
-        familyGroupKey: record.familyGroupKey,
-        personId: record.personId,
-        inviteEmail: record.inviteEmail,
-        authMode: record.authMode,
-        role: record.role,
-        localUsername: record.localUsername,
-        familyGroupsJson: "[]",
-        status: record.status,
-        tokenHash: record.tokenHash,
-        expiresAt: record.expiresAt,
-        acceptedAt: record.acceptedAt,
-        acceptedByEmail: record.acceptedByEmail,
-        acceptedAuthMode: record.acceptedAuthMode,
-        createdAt: record.createdAt,
-        createdByEmail: record.createdByEmail,
-        createdByPersonId: record.createdByPersonId,
-      },
-      { autoCommit: true },
-    );
+    {
+      inviteId: record.inviteId,
+      familyGroupKey: record.familyGroupKey,
+      personId: record.personId,
+      inviteEmail: record.inviteEmail,
+      authMode: record.authMode,
+      role: record.role,
+      localUsername: record.localUsername,
+      familyGroupsJson: "[]",
+      status: record.status,
+      tokenHash: record.tokenHash,
+      expiresAt: record.expiresAt,
+      acceptedAt: record.acceptedAt,
+      acceptedByEmail: record.acceptedByEmail,
+      acceptedAuthMode: record.acceptedAuthMode,
+      createdAt: record.createdAt,
+      createdByEmail: record.createdByEmail,
+      createdByPersonId: record.createdByPersonId,
+    },
+    { autoCommit: false },
+  );
+}
+
+const memberPrefix = "tree-";
+
+async function memberTarget(db: Connection, actor: string, id: string) {
+  const admin = await checkMember(db, actor, true);
+  const family = await readFamily(db, actor);
+  const person = family.records.find((r) => r.PERSON_ID === id);
+  const denied = new FamilyError("This profile is not available for an invitation.");
+  if (!person || actor === id || !family.connected.has(id)||family.deceased.has(actor)||family.deceased.has(id)) throw denied;
+  if ((await query(db, "SELECT person_id FROM famailink_app_access WHERE person_id=:id", { id })).length)
+    throw denied;
+  const existing = await query(
+    db,
+    "SELECT username,is_enabled,local_access,password_hash FROM user_access WHERE person_id=:id",
+    { id },
+  );
+  if (
+    existing.length > 1 ||
+    existing.some(
+      (r) =>
+        !r.PASSWORD_HASH ||
+        !r.USERNAME ||
+        [r.IS_ENABLED, r.LOCAL_ACCESS].some((v) => v && !/^(true|yes|1|y)$/i.test(v.trim())),
+    )
+  )
+    throw denied;
+  return { person, family, admin, existing: existing[0] };
+}
+
+export async function issueMemberInvite(actor: string, actorEmail: string, id: string, email: string) {
+  return withConnection(async (db: Connection) => {
+    try {
+      await db.execute("LOCK TABLE famailink_tree_changes IN EXCLUSIVE MODE");
+      const { person, family, existing } = await memberTarget(db, actor, id);
+      // Never let a member substitute an address for the contact on record.
+      const stored = contactFor(person);
+      const address = stored || normalizeEmail(email);
+      if (!validEmail(address))
+        throw new FamilyError(stored ? "The saved email needs correction." : "Enter one valid email address.");
+      const createdAt = new Date().toISOString();
+      const other = await query(
+        db,
+        `SELECT person_id FROM invites WHERE family_group_key='famailink'
+        AND status='pending' AND expires_at>:nowIso AND (person_id=:id OR LOWER(invite_email)=:address)`,
+        { id, address, nowIso: createdAt },
+      );
+      if (other.length) throw new FamilyError("An invitation is already pending. Refresh the tree to review it.");
+      if (!stored) {
+        if (
+          family.records.some((r) => normalizeEmail(r.EMAIL) === address) ||
+          (
+            await query(
+              db,
+              "SELECT person_id FROM user_access WHERE LOWER(TRIM(user_email))=:address AND person_id<>:id",
+              { address, id },
+            )
+          ).length
+        )
+          throw new FamilyError("Use an email address belonging to this relative.");
+        const saved = await db.execute(
+          "UPDATE people SET email=:address WHERE person_id=:id AND TRIM(email) IS NULL",
+          { address, id },
+        );
+        if (saved.rowsAffected !== 1) throw new FamilyError("The contact changed. Refresh the tree.");
+      }
+      const token = buildInviteToken();
+      const inviteId = memberPrefix + randomBytes(16).toString("hex");
+      const record: InviteRecord = {
+        inviteId,
+        personId: id,
+        inviteEmail: address,
+        role: "USER",
+        familyGroupKey: APP_SCOPE,
+        authMode: "local",
+        localUsername:
+          existing?.USERNAME || normalizeUsername([person.FIRST_NAME, person.LAST_NAME].filter(Boolean).join(".")),
+        status: "pending",
+        tokenHash: hashInviteToken(token),
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(),
+        createdAt,
+        createdByPersonId: actor,
+        createdByEmail: actorEmail,
+        acceptedAt: "",
+        acceptedByEmail: "",
+        acceptedAuthMode: "",
+      };
+      await writeInvite(db, record);
+      if (!stored) await recordContact(db, actor, id, inviteId, createdAt);
+      await db.commit();
+      return {
+        token,
+        address,
+        inviteId,
+        sender: family.graph.peopleById.get(actor)!.displayName,
+        recipient: family.graph.peopleById.get(id)!.displayName,
+      };
+    } catch (e) {
+      await db.rollback();
+      throw e;
+    }
   });
 }
+
+export async function withdrawInvite(actor: string, inviteId: string, failed = false) {
+  return withConnection(async (db: Connection) => {
+    try {
+      await db.execute("LOCK TABLE famailink_tree_changes IN EXCLUSIVE MODE");
+      const admin = failed ? false : await checkMember(db, actor, true);
+      const [row] = await query(
+        db,
+        `SELECT person_id,created_by_person_id,invite_email FROM invites WHERE invite_id=:inviteId
+        AND family_group_key='famailink' AND status='pending' FOR UPDATE`,
+        { inviteId },
+      );
+      if (!row || (!admin && row.CREATED_BY_PERSON_ID !== actor)) throw new FamilyError("Invitation unavailable.");
+      await db.execute("UPDATE invites SET status='revoked' WHERE invite_id=:inviteId", { inviteId });
+      // Only undo a first contact supplied in this failed send. Keep both events in history.
+      if (
+        failed &&
+        (await query(db, "SELECT change_id FROM famailink_tree_changes WHERE change_id=:inviteId", { inviteId }))
+          .length
+      ) {
+        await db.execute("UPDATE people SET email=NULL WHERE person_id=:id AND email=:address", {
+          id: row.PERSON_ID,
+          address: row.INVITE_EMAIL,
+        });
+      }
+      await db.execute(
+        `INSERT INTO famailink_tree_changes(change_id,author_id,anchor_id,proposal,state,created_at,decided_by,decided_at)
+        VALUES (:changeId,:actor,:target,:proposal,'approved',:stamp,:actor,:stamp)`,
+        {
+          changeId: randomBytes(16).toString("hex"),
+          actor,
+          target: row.PERSON_ID,
+          stamp: new Date().toISOString(),
+          proposal: JSON.stringify({ action: failed ? "deliveryFailed" : "withdraw", inviteId }),
+        },
+      );
+      await db.commit();
+    } catch (e) {
+      await db.rollback();
+      throw e;
+    }
+  });
+}
+
+async function recordContact(db: Connection, actor: string, id: string, inviteId: string, stamp: string) {
+  await db.execute(
+    `INSERT INTO famailink_tree_changes(change_id,author_id,anchor_id,proposal,state,created_at,decided_by,decided_at)
+    VALUES (:inviteId,:actor,:id,:proposal,'approved',:stamp,:actor,:stamp)`,
+    {
+      inviteId,
+      actor,
+      id,
+      stamp,
+      proposal: JSON.stringify({ action: "contactAdded", inviteId }),
+    },
+  );
+}
+
 
 async function findInviteByToken(token: string): Promise<InviteRecord | null> {
   const normalizedToken = normalize(token);
@@ -527,6 +726,7 @@ export async function getInvitePresentationByToken(token: string): Promise<Invit
   const existingLogin = await getLocalUserByPersonId(record.personId);
   return {
     ...presentation,
+    localUsername:existingLogin&&record.inviteId.startsWith(memberPrefix)?"":presentation.localUsername,
     requiresExistingLogin: Boolean(existingLogin),
     personDisplayName: person?.displayName || record.personId,
   };
@@ -546,7 +746,7 @@ export async function createInvite(input: CreateInviteInput): Promise<CreatedInv
   }
 
   const inviteEmail = normalizeEmail(input.inviteEmail);
-  if (!inviteEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inviteEmail)) {
+  if (!validEmail(inviteEmail)) {
     throw new Error("Invite email is required.");
   }
 
@@ -593,16 +793,28 @@ export async function acceptInviteWithLocal(token: string, username: string, pas
   if (normalizedUsername.length < 3) throw new Error("Username must be at least 3 characters.");
   const account = await withConnection(async (connection) => {
     try {
+      await connection.execute("LOCK TABLE famailink_tree_changes IN EXCLUSIVE MODE");
       const found = await connection.execute(`SELECT * FROM invites WHERE token_hash = :tokenHash
         AND family_group_key = 'famailink' FOR UPDATE`, { tokenHash: hashInviteToken(normalize(token)) }, OUT_FORMAT);
       const row = found.rows?.[0];
       if (!row) throw new Error("Invite not found.");
       const invite = mapInviteRecord(row);
       if (invite.status !== "pending" || isExpired(invite.expiresAt)) throw new Error("This invite is no longer active.");
-      const admin = await connection.execute(`SELECT 1 FROM famailink_app_access fa INNER JOIN user_access u ON u.person_id = fa.person_id
-        WHERE fa.person_id = :personId AND fa.app_role = 'ADMIN' AND fa.is_enabled = 'TRUE'
-          AND LOWER(TRIM(NVL(u.is_enabled, 'TRUE'))) IN ('y','yes','true','1')`, { personId: invite.createdByPersonId }, OUT_FORMAT);
-      if (!admin.rows?.length) throw new Error("The inviting administrator no longer has access.");
+      if (invite.inviteId.startsWith(memberPrefix)) {
+        const { person } = await memberTarget(connection, invite.createdByPersonId, invite.personId);
+        if (invite.role !== "USER" || contactFor(person) !== invite.inviteEmail)
+          throw new FamilyError("Invitation no longer valid.");
+      } else {
+        await requireLivingInvite(connection,invite.personId,invite.createdByPersonId);
+        const admin = await connection.execute(
+          `SELECT 1 FROM famailink_app_access fa INNER JOIN user_access u ON u.person_id = fa.person_id
+          WHERE fa.person_id = :personId AND fa.app_role = 'ADMIN' AND fa.is_enabled = 'TRUE'
+            AND LOWER(TRIM(NVL(u.is_enabled, 'TRUE'))) IN ('y','yes','true','1')`,
+          { personId: invite.createdByPersonId },
+          OUT_FORMAT,
+        );
+        if (!admin.rows?.length) throw new Error("The inviting administrator no longer has access.");
+      }
       // The legacy table has no unique username constraint. Serialize rare onboarding writes
       // with all writers rather than adding a constraint over unreviewed historical data.
       await connection.execute("LOCK TABLE user_access IN SHARE ROW EXCLUSIVE MODE");
@@ -646,5 +858,5 @@ export async function acceptInviteWithLocal(token: string, username: string, pas
   });
   const invite = await getInvitePresentationByToken(token);
   if (!invite) throw new Error("Invite was accepted. Please sign in to continue.");
-  return { invite, username: normalizedUsername, userEmail: account.userEmail, redirectPath: "/" };
+  return { invite, username: normalizedUsername, userEmail: account.userEmail, redirectPath: "/tree?welcome=1" };
 }

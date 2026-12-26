@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-25 (pending) — Famailink phone tree, member invitations and welcome, family administration, seven-day objections, succession and private Share suggestions. Apply the family migration and check scheduled processing before release. See [scope and verification](docs/change-summary.md#famailink-tree-20261225).
+
 - 2026-12-24 (live) — Famailink Vision limits and Settings approvals deployed in `2250279`. Oracle monthly alerts are active. See [release checks](docs/change-summary.md).
 
 - 2026-12-24 (live) — Released [Photo Memories and subscriber announcements](https://famailink-mvp.vercel.app/) in `fc13291`. Verified manual face tagging and recipient privacy. Oracle Vision rejected automatic analysis at its service limit. See [release checks and follow-up](docs/change-summary.md).

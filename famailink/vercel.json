@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/push/retry", "schedule": "15 13 * * *" }
+    { "path": "/api/push/retry", "schedule": "15 13 * * *" },
+    { "path": "/api/tree/process", "schedule": "30 13 * * *" }
   ]
 }

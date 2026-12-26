@@ -6,6 +6,8 @@ import HomePage from "@/app/page";
 import ComingPage from "@/app/coming/page";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
 
+// The async server slot is tested separately from this client-only React renderer.
+vi.mock("@/components/FamilyNotices",()=>({ FamilyNotices: () => null }));
 vi.mock("@/lib/auth/session",()=>({ getSessionFromCookieStore: vi.fn() }));
 vi.mock("next/navigation",()=>({ redirect: url => { throw Error(url); } }));
 vi.mock("next/link",()=>({ default: ({children,href,className,"aria-current":current})=><a href={href} className={className} aria-current={current}>{children}</a>,useLinkStatus:()=>({pending:false}) }));

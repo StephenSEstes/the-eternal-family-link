@@ -1,4 +1,7 @@
 "use client";
+import { useTreeActions } from "./TreeActions";
+import { useTreeMap, type MapControls } from "./useTreeMap";
+import type { Network } from "@/lib/family/network";
 
 import { MemoryButton } from "./PhotoMemories";
 import Image from "next/image";
@@ -686,6 +689,8 @@ function buildTreeGraphModel(snapshot: TreeSnapshot): TreeGraphModel {
   }
 
   for (const household of snapshot.households) {
+    if (household.husbandPersonId && household.wifePersonId &&
+        !spousesByPerson.get(household.husbandPersonId)?.has(household.wifePersonId)) continue;
     registerUnit({
       householdId: household.householdId,
       parentIds: uniqueStrings([household.husbandPersonId, household.wifePersonId]),
@@ -1266,11 +1271,10 @@ const TREE_CARD_WIDTH = 96;
 const TREE_CARD_HEIGHT = 96;
 const TREE_CARD_HALF_WIDTH = TREE_CARD_WIDTH / 2;
 const TREE_CARD_HALF_HEIGHT = TREE_CARD_HEIGHT / 2;
-const TREE_SPOUSE_GAP = -18;
+const TREE_SPOUSE_GAP = 12;
 const TREE_UNIT_GAP = 26;
 const TREE_ROW_GAP = 154;
-const TREE_LAYOUT_PADDING = 54;
-const TREE_MIN_FIT_SCALE = 0.42;
+const TREE_LAYOUT_PADDING = 14;
 
 type FocusedTreeNode = {
   personId: string;
@@ -1410,7 +1414,7 @@ function buildFocusedTreeLayout(graph: TreeGraphModel, focusedPersonId: string, 
       for (let index = 1; index < parentIdsForUnit.length; index += 1) {
         const left = nodes.get(parentIdsForUnit[index - 1]);
         const right = nodes.get(parentIdsForUnit[index]);
-        if (left && right) {
+        if (left && right && graph.spousesByPerson.get(left.personId)?.has(right.personId)) {
           lines.push({
             key: `spouse:${input.key}:${index}`,
             x1: left.x + TREE_CARD_HALF_WIDTH - 3,
@@ -1612,11 +1616,13 @@ function buildFocusedTreeLayout(graph: TreeGraphModel, focusedPersonId: string, 
 
 function PersonTreeCard({
   person,
+  badge,
   relation,
   isFocused,
   onSelect,
 }: {
   person: TreePerson;
+  badge: React.ReactNode;
   relation: SelectedRelative | undefined;
   isFocused: boolean;
   onSelect: (personId: string) => void;
@@ -1627,12 +1633,23 @@ function PersonTreeCard({
     <button
       type="button"
       className={`family-person-card${isFocused ? " is-focused" : ""}`}
-      onPointerDown={(event) => event.stopPropagation()}
+      aria-pressed={isFocused}
       onClick={() => onSelect(person.personId)}
       aria-label={`${person.displayName}, ${relationshipLabel}`}
       title={person.displayName}
     >
-      <Image className="family-person-avatar" src={avatarUrlForPerson(person)} alt="" width={42} height={42} aria-hidden="true" />
+      <span className="tree-portrait">
+        <Image
+          draggable={false}
+          className="family-person-avatar"
+          src={avatarUrlForPerson(person)}
+          alt=""
+          width={42}
+          height={42}
+          aria-hidden="true"
+        />
+        {badge}
+      </span>
       <span className="family-person-copy">
         <span className="family-person-name">{firstNameForTree(person)}</span>
       </span>
@@ -1644,124 +1661,24 @@ function FocusedTreeMap({
   focusedPersonId,
   focusGroup,
   graph,
-  zoom,
+  controls,
+  badge,
   fitNonce,
   onSelect,
 }: {
   focusedPersonId: string;
   focusGroup: FocusGroup;
   graph: TreeGraphModel;
-  zoom: number;
+  controls: React.RefObject<MapControls | null>;
+  badge: (id: string) => React.ReactNode;
   fitNonce: number;
   onSelect: (personId: string) => void;
 }) {
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
-  const animationTimeoutRef = useRef<number | null>(null);
-  const offsetRef = useRef({ x: 0, y: 0 });
-  const zoomRef = useRef(zoom);
-  const fitScaleRef = useRef(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [fitScale, setFitScale] = useState(1);
-  const [isPanning, setIsPanning] = useState(false);
-  const [animateViewport, setAnimateViewport] = useState(false);
-  const layout = useMemo(() => buildFocusedTreeLayout(graph, focusedPersonId, focusGroup), [focusGroup, focusedPersonId, graph]);
-
-  useEffect(() => {
-    offsetRef.current = offset;
-  }, [offset]);
-
-  useEffect(() => {
-    zoomRef.current = zoom;
-  }, [zoom]);
-
-  useEffect(() => {
-    fitScaleRef.current = fitScale;
-  }, [fitScale]);
-
-  useEffect(() => {
-    return () => {
-      if (animationTimeoutRef.current !== null) {
-        window.clearTimeout(animationTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const applyOffset = useCallback((nextOffset: { x: number; y: number }, animate = false) => {
-    offsetRef.current = nextOffset;
-    setOffset(nextOffset);
-    if (!animate) {
-      setAnimateViewport(false);
-      return;
-    }
-    setAnimateViewport(true);
-    if (animationTimeoutRef.current !== null) {
-      window.clearTimeout(animationTimeoutRef.current);
-    }
-    animationTimeoutRef.current = window.setTimeout(() => {
-      setAnimateViewport(false);
-      animationTimeoutRef.current = null;
-    }, 320);
-  }, []);
-
-  const centerOnAnchor = useCallback(
-    (animate = true) => {
-      const viewport = viewportRef.current;
-      if (!viewport || !layout) return;
-      const rect = viewport.getBoundingClientRect();
-      const viewportPadding = Math.min(34, Math.max(18, rect.width * 0.04));
-      const availableWidth = Math.max(160, rect.width - viewportPadding * 2);
-      const availableHeight = Math.max(180, rect.height - viewportPadding * 2);
-      const nextFitScale = Math.min(
-        1,
-        Math.max(TREE_MIN_FIT_SCALE, Math.min(availableWidth / layout.width, availableHeight / layout.height)),
-      );
-      const nextScale = nextFitScale * zoomRef.current;
-      const scaledWidth = layout.width * nextScale;
-      const scaledHeight = layout.height * nextScale;
-      const anchorCenterX = layout.anchor.x + layout.anchor.width / 2;
-      const anchorCenterY = layout.anchor.y + layout.anchor.height / 2;
-      const desiredX = rect.width / 2 - anchorCenterX * nextScale;
-      const desiredY = rect.height * 0.46 - anchorCenterY * nextScale;
-      const clampOffset = (desired: number, viewportSize: number, scaledSize: number) => {
-        if (scaledSize <= viewportSize - viewportPadding * 2) {
-          return (viewportSize - scaledSize) / 2;
-        }
-        const min = viewportSize - viewportPadding - scaledSize;
-        const max = viewportPadding;
-        return Math.min(max, Math.max(min, desired));
-      };
-      fitScaleRef.current = nextFitScale;
-      setFitScale(nextFitScale);
-      applyOffset(
-        {
-          x: clampOffset(desiredX, rect.width, scaledWidth),
-          y: clampOffset(desiredY, rect.height, scaledHeight),
-        },
-        animate,
-      );
-    },
-    [applyOffset, layout],
+  const layout = useMemo(
+    () => buildFocusedTreeLayout(graph, focusedPersonId, focusGroup),
+    [focusGroup, focusedPersonId, graph],
   );
-
-  useEffect(() => {
-    centerOnAnchor(true);
-  }, [centerOnAnchor, fitNonce, layout?.key, zoom]);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport || typeof ResizeObserver === "undefined") return;
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      if (frame) window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => centerOnAnchor(false));
-    });
-    observer.observe(viewport);
-    return () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, [centerOnAnchor]);
+  const { viewportRef, view, handlers, isPanning, animateViewport } = useTreeMap(layout, controls, fitNonce);
 
   if (!layout) {
     return (
@@ -1772,55 +1689,13 @@ function FocusedTreeMap({
   }
 
   return (
-    <div
-      ref={viewportRef}
-      className={`family-tree-viewport${isPanning ? " is-panning" : ""}`}
-      onPointerDown={(event) => {
-        if (event.pointerType !== "touch" && event.button !== 0) return;
-        if (event.target instanceof Element && event.target.closest(".family-person-card")) return;
-        setAnimateViewport(false);
-        dragRef.current = {
-          pointerId: event.pointerId,
-          startX: event.clientX,
-          startY: event.clientY,
-          originX: offsetRef.current.x,
-          originY: offsetRef.current.y,
-        };
-        setIsPanning(true);
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }}
-      onPointerMove={(event) => {
-        if (!dragRef.current || dragRef.current.pointerId !== event.pointerId) return;
-        applyOffset(
-          {
-            x: dragRef.current.originX + event.clientX - dragRef.current.startX,
-            y: dragRef.current.originY + event.clientY - dragRef.current.startY,
-          },
-          false,
-        );
-      }}
-      onPointerUp={(event) => {
-        if (!dragRef.current || dragRef.current.pointerId !== event.pointerId) return;
-        dragRef.current = null;
-        setIsPanning(false);
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        }
-      }}
-      onPointerCancel={(event) => {
-        dragRef.current = null;
-        setIsPanning(false);
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        }
-      }}
-    >
+    <div ref={viewportRef} className={`family-tree-viewport${isPanning ? " is-panning" : ""}`} {...handlers}>
       <div
         className={`family-tree-board${animateViewport ? " is-animating" : ""}`}
         style={{
           width: `${layout.width}px`,
           height: `${layout.height}px`,
-          transform: `translate(${offset.x}px, ${offset.y}px) scale(${fitScale * zoom})`,
+          transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
         }}
       >
         <svg
@@ -1852,11 +1727,16 @@ function FocusedTreeMap({
           const person = graph.peopleById.get(node.personId);
           if (!person) return null;
           return (
-            <div key={node.personId} className="family-map-node" style={{ left: `${node.x}px`, top: `${node.y}px` }}>
+            <div
+              key={node.personId}
+              className="family-map-node"
+              style={{ left: `${node.x}px`, top: `${node.y}px` }}
+            >
               <PersonTreeCard
                 person={person}
                 relation={graph.relationByPersonId.get(node.personId)}
                 isFocused={node.isFocused}
+                badge={badge(node.personId)}
                 onSelect={onSelect}
               />
             </div>
@@ -1868,7 +1748,7 @@ function FocusedTreeMap({
 }
 
 export function TreeClient({
-  initialPersonId,
+  initialPersonId, initialFocus, network, welcome, pathIds,addParent,
   session,
   snapshot,
   visibilityRows,
@@ -1876,6 +1756,11 @@ export function TreeClient({
   personContentById,
 }: {
   initialPersonId?: string;
+  initialFocus?:string;
+  network?:Network;
+  welcome?:boolean;
+  addParent?:boolean;
+  pathIds?:string[];
   session: SessionInfo;
   snapshot: TreeSnapshot;
   recomputeStatus: AccessRecomputeStatus;
@@ -1883,7 +1768,7 @@ export function TreeClient({
   subscriptionRows: ProfileSubscriptionMapRow[];
   personContentById: Record<string, PersonContent>;
 }) {
-  const [focusedPersonId, setFocusedPersonId] = useState(initialPersonId || snapshot.viewer.personId);
+  const [focusedPersonId, setFocusedPersonId] = useState(initialPersonId || initialFocus || snapshot.viewer.personId);
   const [focusGroup, setFocusGroup] = useState<FocusGroup>("household");
   const [selected, setSelected] = useState<SelectedRelative | null>(null);
   const [settings, setSettings] = useState<ModalSettings | null>(null);
@@ -1891,7 +1776,12 @@ export function TreeClient({
   const [saveBusy, setSaveBusy] = useState(false);
   const [modalError, setModalError] = useState("");
   const [treeSearch, setTreeSearch] = useState("");
-  const [zoom, setZoom] = useState(1);
+  const controls = useRef<MapControls | null>(null);
+  const gesture = useRef<number | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [trail, setTrail] = useState<
+    { id: string; group: FocusGroup; expanded: boolean; view?: MapControls["view"] }[]
+  >([]);
   const [fitNonce, setFitNonce] = useState(0);
   const [localVisibilityRows, setLocalVisibilityRows] = useState(visibilityRows);
   const [localSubscriptionRows, setLocalSubscriptionRows] = useState(subscriptionRows);
@@ -1917,12 +1807,6 @@ export function TreeClient({
   const focusedPerson =
     graph.peopleById.get(effectiveFocusedPersonId) ?? graph.peopleById.get(snapshot.viewer.personId) ?? null;
   const focusedRelation = focusedPerson ? graph.relationByPersonId.get(focusedPerson.personId) : undefined;
-  const activeHouseholdIds = useMemo(
-    () => graph.householdIdsByPerson.get(effectiveFocusedPersonId) ?? [],
-    [effectiveFocusedPersonId, graph.householdIdsByPerson],
-  );
-  const activeHouseholdId = activeHouseholdIds[0] ?? "";
-  const activeHousehold = graph.units.find((unit) => unit.householdId === activeHouseholdId) ?? null;
   const focusNavigation = useMemo(() => {
     if (!focusedPerson) {
       return {
@@ -1955,14 +1839,9 @@ export function TreeClient({
       .map((personId) => graph.peopleById.get(personId))
       .filter((person): person is TreePerson => Boolean(person))
       .sort(compareTreePeopleByBirth);
-    const household = activeHousehold
-      ? activeHousehold.parentIds
-          .map((personId) => graph.peopleById.get(personId))
-          .filter((person): person is TreePerson => Boolean(person))
-          .sort(compareTreePeopleByBirth)
-      : [focusedPerson];
+    const household=Array.from(new Set([...parents,...spouses,...siblings,...children]));
     return { household, parents, spouses, siblings, children };
-  }, [activeHousehold, focusedPerson, graph]);
+  }, [focusedPerson, graph]);
 
   const searchResults = useMemo(() => {
     const query = treeSearch.trim().toLowerCase();
@@ -1982,18 +1861,46 @@ export function TreeClient({
     };
   }, [graph, subscriptionByTarget, visibilityByTarget]);
 
-  function selectPerson(personId: string) {
-    if (!graph.visiblePersonIds.has(personId)) return;
-    const next = selectedRelativeForPerson(personId);
-    if (!next) return;
-    if (focusedPersonId === personId) {
-      void openRelative(next);
-      return;
-    }
+  function remember() {
+    const view = controls.current?.view;
+    setTrail((old) => [...old.slice(-49), { id: effectiveFocusedPersonId, group: focusGroup, expanded, view }]);
+  }
+  function back() {
+    const last = trail.at(-1);
+    if (!last) return;
+    setTrail(trail.slice(0, -1));
+    setTreeSearch("");
+    if (controls.current) controls.current.restore = last.view;
+    setFocusedPersonId(last.id);
+    setFocusGroup(last.group);
+    setExpanded(last.expanded);
+    setFitNonce((n) => n + 1);
+  }
+  function visit(personId: string) {
+    remember();
     setFocusedPersonId(personId);
     setFocusGroup("household");
     setTreeSearch("");
+    setExpanded(false);
+    setFitNonce((n) => n + 1);
   }
+  function selectPerson(personId: string) {
+    const next = selectedRelativeForPerson(personId);
+    if (!next || !graph.visiblePersonIds.has(personId)) return;
+    if (effectiveFocusedPersonId === personId) {
+      setTreeSearch("");
+      void openRelative(next);
+    } else visit(personId);
+  }
+  const actions = useTreeActions({
+    viewer: session.personId,
+    focus: effectiveFocusedPersonId,
+    graph,
+    network,
+    welcome,addParent,
+    pathIds,
+    select: selectPerson,
+  });
 
   const openRelative = useCallback(async (selectedPerson: SelectedRelative) => {
     const targetPersonId = selectedPerson.person.personId;
@@ -2138,97 +2045,119 @@ export function TreeClient({
   }
 
   return (
-    <main className="shell">
+    <main className="shell family-page">
       <FamailinkChrome active="tree" username={session.username} personId={session.personId} />
-
       <section className="family-tree-shell">
         <div className="family-tree-toolbar">
+          <button className="tree-control-btn" disabled={!trail.length} onClick={back}>
+            ‹ Back
+          </button>
           <div className="family-tree-search">
-            <label className="field-label" htmlFor="family-tree-search">
-              Find a person
-            </label>
             <input
               id="family-tree-search"
               className="input"
               type="search"
+              aria-label="Find a person"
+              placeholder="Find someone"
               value={treeSearch}
-              onChange={(event) => setTreeSearch(event.target.value)}
-              placeholder="Search this tree"
+              onChange={(e) => setTreeSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setTreeSearch("");
+              }}
             />
-            {searchResults.length > 0 ? (
+            {treeSearch.trim() && (
               <div className="family-tree-search-results">
-                {searchResults.map((person) => (
-                  <button key={person.personId} type="button" onClick={() => selectPerson(person.personId)}>
-                    {person.displayName}
+                {searchResults.map((p) => (
+                  <button key={p.personId} onClick={() => selectPerson(p.personId)}>
+                    {p.displayName}
                   </button>
                 ))}
+                {!searchResults.length && <small>No matching relatives</small>}
               </div>
-            ) : null}
+            )}
           </div>
-
-          <div className="family-tree-controls" aria-label="Tree navigation controls">
-            <button type="button" className="tree-control-btn" onClick={() => setZoom((current) => Math.min(1.45, current + 0.1))} aria-label="Zoom in">
-              +
-            </button>
-            <button type="button" className="tree-control-btn" onClick={() => setZoom((current) => Math.max(0.72, current - 0.1))} aria-label="Zoom out">
-              -
-            </button>
-            <button
-              type="button"
-              className="tree-control-btn"
-              onClick={() => {
-                setZoom(1);
-                setFitNonce((current) => current + 1);
-              }}
-              aria-label="Reset zoom"
-            >
-              Fit
-            </button>
-            <button
-              type="button"
-              className="tree-control-btn"
-              onClick={() => {
-                setFocusedPersonId(snapshot.viewer.personId);
-                setFocusGroup("household");
-                setFitNonce((current) => current + 1);
-              }}
-              aria-label="Return to me"
-            >
-              Me
-            </button>
-          </div>
+          <button className="tree-control-btn" onClick={() => visit(session.personId)} aria-label="Return to me">
+            Me
+          </button>
         </div>
-
         <div className="family-tree-main">
-          <FocusedTreeMap
-            focusedPersonId={effectiveFocusedPersonId}
-            focusGroup={focusGroup}
-            graph={graph}
-            zoom={zoom}
-            fitNonce={fitNonce}
-            onSelect={selectPerson}
-          />
-
-          {focusedPerson ? (
-            <aside className="family-focus-panel">
-              <div className="family-focus-head">
+          <div className="tree-map">
+            <FocusedTreeMap
+              focusedPersonId={effectiveFocusedPersonId}
+              focusGroup={focusGroup}
+              graph={graph}
+              controls={controls}
+              badge={actions.badge}
+              fitNonce={fitNonce}
+              onSelect={selectPerson}
+            />
+            <div className="family-tree-controls">
+              <button
+                className="tree-control-btn family-toggle"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? "Hide" : "Family"}
+              </button>
+              {actions.members}
+              <button
+                type="button"
+                className="tree-control-btn"
+                onClick={() => controls.current?.zoom(1 / 1.2)}
+                aria-label="Zoom out"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="tree-control-btn"
+                onClick={() => controls.current?.zoom(1.2)}
+                aria-label="Zoom in"
+              >
+                +
+              </button>
+              <button className="tree-control-btn" onClick={() => controls.current?.fit()}>
+                Fit
+              </button>
+            </div>
+          </div>
+          {focusedPerson && (
+            <aside className={`family-focus-panel${expanded ? " expanded" : ""}`}>
+              <div
+                className="family-focus-head"
+                aria-live="polite"
+                onPointerDown={(e) => {
+                  if (!(e.target as Element).closest("button")) {
+                    gesture.current = e.clientY;
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                  }
+                }}
+                onPointerCancel={() => {
+                  gesture.current = null;
+                }}
+                onPointerUp={(e) => {
+                  if (gesture.current !== null && Math.abs(gesture.current - e.clientY) > 26)
+                    setExpanded(e.clientY < gesture.current);
+                  gesture.current = null;
+                }}
+              >
                 <Image
                   className="family-person-avatar large"
                   src={avatarUrlForPerson(focusedPerson)}
                   alt=""
-                  width={56}
-                  height={56}
-                  aria-hidden="true"
+                  width={48}
+                  height={48}
                 />
                 <div>
                   <h2>{focusedPerson.displayName}</h2>
                   <p>{focusedRelation ? RELATIONSHIP_LABELS[focusedRelation.category] : "Family"}</p>
                 </div>
+                {actions.membership}
               </div>
+              {actions.path}
               <div className="family-focus-actions" aria-label="Focus navigation">
-                {FOCUS_GROUPS.map(({ key, label }) => {
+                {FOCUS_GROUPS.filter((g) => g.key !== "household").map(({ key, label }) => {
                   const count = focusNavigation[key].length;
-                  if (!count) return null;
                   return (
                     <button
                       key={key}
@@ -2236,58 +2165,69 @@ export function TreeClient({
                       aria-pressed={focusGroup === key}
                       className={`tree-focus-action-chip${focusGroup === key ? " is-active" : ""}`}
                       onClick={() => {
-                        setFocusGroup(key);
-                        setFitNonce(n => n + 1);
+                        remember();
+                        const reset = focusGroup === key && expanded;
+                        setFocusGroup(reset ? "household" : key);
+                        setExpanded(!reset);
+                        setFitNonce((n) => n + 1);
                       }}
                     >
-                      {label}{key !== "household" && ` ${count}`}
+                      {label}
+                      {count ? " " + count : ""}
                     </button>
                   );
                 })}
               </div>
-              <div className="family-focus-chip-list" aria-live="polite">
-                {focusPeople.length > 0 ? (
-                  focusPeople.map((person) => (
-                    <button
-                      key={`${focusGroup}:${person.personId}`}
-                      type="button"
-                      className={person.personId === effectiveFocusedPersonId ? "is-selected" : ""}
-                      onClick={() => selectPerson(person.personId)}
-                    >
+              <div className="tree-drawer">
+                <div className="family-focus-chip-list" aria-live="polite">
+                  {focusPeople.map((person) => (
+                    <button key={person.personId} onClick={() => selectPerson(person.personId)}>
                       <Image
                         className="family-mini-avatar"
                         src={avatarUrlForPerson(person)}
                         alt=""
                         width={24}
                         height={24}
-                        aria-hidden="true"
                       />
                       <span>{person.displayName}</span>
                     </button>
-                  ))
-                ) : (
-                  <p className="muted">No people in this focus group.</p>
-                )}
+                  ))}
+                </div>
+                {focusGroup === "parents" && focusPeople.length < 2 ? (
+                  <div className="tree-parent-note">
+                    <span>
+                      {focusPeople.length
+                        ? "Only one parent is recorded."
+                        : `No parents are recorded for ${focusedPerson.displayName}.`}
+                    </span>
+                    {actions.addParent}
+                  </div>
+                ) : !focusPeople.length ? (
+                  <small>No relatives listed here yet.</small>
+                ) : null}
+                <div className="tree-choices">
+                  {actions.manage}
+                  {actions.activity}
+                </div>
               </div>
-              <button
-                className="primary-button"
-                type="button"
-                onClick={() => {
-                  const next = selectedRelativeForPerson(focusedPerson.personId);
-                  if (next) void openRelative(next);
-                }}
-              >
-                Open Person Details
-              </button>
+              <div className="tree-choices">
+                <button className="tree-control-btn" onClick={() => selectPerson(effectiveFocusedPersonId)}>
+                  View Profile
+                </button>
+                {actions.add}
+              </div>
             </aside>
-          ) : null}
+          )}
         </div>
       </section>
+      {actions.modal}
 
       {selected ? (
         <RelativeModal
           selected={selected}
-          personContent={personContentById[selected.person.personId] ?? { vitals: null, media: [], conversations: [] }}
+          personContent={
+            personContentById[selected.person.personId] ?? { vitals: null, media: [], conversations: [] }
+          }
           settings={settings}
           onClose={() => {
             if (saveBusy) return;

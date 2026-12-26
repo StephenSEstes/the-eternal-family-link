@@ -8,6 +8,8 @@ import { MemoryButton } from "./PhotoMemories";
 import { ActionFeedback } from "./ActionFeedback";
 import { FamailinkChrome } from "./FamailinkChrome";
 import { InstallFamailink } from "./InstallFamailink";
+import { useLifeSuggestion } from "./LifeSuggestion";
+import { lifeTypes } from "@/lib/family/life";
 import { Hills, HomeIcon } from "./HomeArt";
 import { NavigationLabel } from "./NavigationLabel";
 import { addDays, todayInZone, type GroupItem, type HomeData, type Milestone } from "@/lib/home/calendar";
@@ -142,7 +144,8 @@ function Details({ item, data }: { item: Detail; data: HomeData }) {
   </div>;
 }
 
-function HomeDialog({ panel, data, close, saved }: {
+function HomeDialog({ panel, data, close, saved, suggest }: {
+  suggest:ReturnType<typeof useLifeSuggestion>["suggest"];
   panel: Panel; data: HomeData; close: () => void; saved: (result: string) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -168,6 +171,8 @@ function HomeDialog({ panel, data, close, saved }: {
     e.preventDefault();
     if (lock.current) return;
     const form = new FormData(e.currentTarget);
+    const lifeKind=String(form.get("lifeKind")||"");
+    form.delete("lifeKind");
     const changes = follow ? data.people.filter(p => form.has("follow:" + p.id) !== p.subscribed)
       .map(p => ({ id: p.id, subscribed: !p.subscribed })) : [];
     if (follow && !changes.length) return close();
@@ -191,6 +196,7 @@ function HomeDialog({ panel, data, close, saved }: {
       if (response.status === 404) throw new Error("This group is no longer available. Choose a current group.");
       if (response.status === 400) throw new Error(follow ? "Your family list changed. Reopen Home and try again." : isEvent?"Check the date, group and required fields.":"Check the headline, announcement and audience.");
       if (!response.ok || !(await response.json()).ok) throw new Error("Save could not be confirmed. Retry with the same details.");
+      if(panel==="announcement")suggest(String(form.get("title"))+" "+String(form.get("text")),"Announcement",lifeKind,request.current.id);
       saved(follow ? "Subscriptions updated." : isEvent ? "Event added." : "Announcement posted.");
     } catch (err) {
       setError(err instanceof TypeError ? "Connection interrupted. Your draft is ready to retry." : (err as Error).message);
@@ -215,6 +221,7 @@ function HomeDialog({ panel, data, close, saved }: {
             </div>
             <small>Following someone also lets you receive their new announcements. Group events stay separate.</small>
           </> : <>
+            {!isEvent&&<label>Announcement type<select name="lifeKind"><option value="">Recognize automatically</option>{lifeTypes.map(t=><option key={t}>{t}</option>)}</select><small>Only you see suggestions. Review them before updating the tree.</small></label>}
             <label>{isEvent ? "Event name" : "Headline"}<input name="title" required maxLength={80} /></label>
             {isEvent && <label>Share with<select name="groupId" required defaultValue="">
               <option value="">Choose a family group</option>
@@ -241,7 +248,8 @@ function HomeDialog({ panel, data, close, saved }: {
   </dialog>;
 }
 
-export function HomeClient({ username, personId }: { username: string; personId: string }) {
+export function HomeClient({ username, personId,notices }: { username: string; personId: string; notices?:React.ReactNode }) {
+  const life=useLifeSuggestion(personId);
   const [data, setData] = useState<HomeData | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [version, setVersion] = useState(0);
@@ -275,10 +283,12 @@ export function HomeClient({ username, personId }: { username: string; personId:
     <FamailinkChrome active="home" username={username} personId={personId} />
     <div className="family-home">
       <ActionFeedback message={message} floating />
+      {notices}
+      {life.panel}
       {!data && !error && <ActionFeedback pending="Loading your family calendar…" />}
       {error && <div className="h-tip"><ActionFeedback message={error} error /><button onClick={refresh}>Try again</button></div>}
       {data && <HomeBoard data={data} show={next => { setMessage(""); setPanel(next); }} />}
-      {panel && data && <HomeDialog panel={panel} data={data} close={() => setPanel(null)}
+      {panel && data && <HomeDialog panel={panel} data={data} suggest={life.suggest} close={() => setPanel(null)}
         saved={result => { setPanel(null); setMessage(result); refresh(); }} />}
     </div>
   </main>;

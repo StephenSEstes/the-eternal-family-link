@@ -1,10 +1,23 @@
 import { redirect } from "next/navigation";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
 import { HomeClient } from "@/components/HomeClient";
+import { FamilyNotices } from "@/components/FamilyNotices";
+import { Suspense } from "react";
 import "./home.css";
 
 export default async function HomePage() {
   const session = await getSessionFromCookieStore();
   if (!session) redirect("/login");
-  return <HomeClient key={session.personId} username={session.username} personId={session.personId} />;
+  return (
+    <HomeClient
+      key={session.personId}
+      username={session.username}
+      personId={session.personId}
+      notices={
+        <Suspense fallback={null}>
+          <FamilyNotices viewer={session.personId} />
+        </Suspense>
+      }
+    />
+  );
 }

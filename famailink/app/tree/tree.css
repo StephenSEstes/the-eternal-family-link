@@ -1,0 +1,436 @@
+.family-page .family-tree-toolbar {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.family-page .tree-control-btn,
+.family-page .primary-button,
+.family-page .tree-focus-action-chip {
+  min-height: 44px;
+  padding: 5px 10px;
+  min-width: 44px;
+  font-size: 14px;
+  border-radius: 12px;
+}
+.family-page button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.family-tree-search input {
+  width: 100%;
+  height: 44px;
+  font-size: 16px;
+  min-width: 0;
+}
+.family-page .family-tree-search-results {
+  max-height: 36dvh;
+  overflow: auto;
+  z-index: 10;
+}
+.family-page .family-tree-search-results button {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.family-page .family-focus-panel {
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.family-focus-head {
+  touch-action: pan-x;
+}
+.family-focus-head > div {
+  min-width: 0;
+  flex: 1;
+}
+.family-focus-head h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 18px;
+}
+.family-focus-head p {
+  font-size: 13px;
+}
+.family-page .family-person-avatar {
+  border-radius: 50%;
+}
+.family-page .family-person-card {
+  align-content: center;
+  border-radius: 16px;
+}
+.family-page .family-person-card.is-focused {
+  background: var(--accent-strong);
+}
+.family-person-card.is-focused .family-person-name {
+  color: white;
+}
+.family-page .family-person-name {
+  font-size: 14px;
+}
+.family-page .family-map-household-frame {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.family-page .family-map-household-frame span {
+  display: none;
+}
+.tree-portrait {
+  position: relative;
+}
+.tree-badge {
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--accent-strong);
+  color: var(--accent-strong);
+  background: white;
+  font-size: 15px;
+  box-shadow: 0 0 0 2px white;
+  line-height: 1;
+  font-weight: 700;
+}
+.tree-badge.invited {
+  background: #ffdd92;
+  border-color: #c88928;
+  color: #743800;
+}
+.tree-badge.joined {
+  background: #147852;
+  border-color: #147852;
+  color: white;
+}
+.tree-portrait .tree-badge {
+  position: absolute;
+  right: -6px;
+  bottom: 0;
+}
+.family-page .family-tree-controls {
+  gap: 5px;
+  margin-top: 5px;
+}
+.family-page .family-tree-controls button:nth-child(2) {
+  margin-right: auto;
+}
+.family-toggle {
+  display: none;
+}
+.tree-path,
+.tree-choices,
+.tree-row,
+.tree-parent-note,
+.family-sheet header {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.tree-path {
+  gap: 1px;
+}
+.tree-path button:last-child {
+  flex: none;
+  margin-left: auto;
+  text-decoration: underline;
+}
+.tree-path button,
+.tree-manage {
+  background: none;
+  color: var(--accent-strong);
+  border: none;
+  min-height: 36px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-choices > * {
+  flex: 1;
+  min-width: 0;
+}
+.tree-row,
+.tree-parent-note {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.tree-row > span {
+  min-width: 0;
+  flex: 1;
+}
+.tree-parent-note {
+  padding: 8px;
+  background: var(--surface);
+  border-radius: 10px;
+}
+.tree-parent-note button {
+  flex: none;
+  min-height: 44px;
+  color: var(--accent-strong);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.tree-drawer {
+  display: grid;
+  gap: 6px;
+  max-height: 38dvh;
+  overflow: auto;
+}
+.tree-drawer .family-focus-chip-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.tree-drawer .family-focus-chip-list button {
+  border: none;
+  border-radius: 10px;
+  min-height: 44px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.family-page .family-focus-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.family-page .tree-focus-action-chip {
+  padding: 3px 1px;
+  font-size: 13px;
+}
+.family-sheet {
+  color: var(--text);
+  background: var(--surface, #fff);
+  width: min(440px, calc(100% - 16px));
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 0 16px 18px;
+  max-height: 92dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  box-shadow: 0 15px 55px #11354838;
+}
+.family-sheet::backdrop {
+  background: #0a1d2c80;
+}
+.family-sheet header {
+  justify-content: space-between;
+  background: white;
+  position: sticky;
+  top: 0;
+  padding: 12px 0;
+  z-index: 1;
+}
+.family-sheet h2,
+.family-sheet h3,
+.family-sheet p {
+  margin: 0;
+}
+.family-sheet h2 {
+  font-size: 21px;
+}
+.family-sheet fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.family-sheet button:not(.primary-button) {
+  background: white;
+  color: var(--accent-strong);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 700;
+  padding: 8px;
+}
+.family-sheet button[aria-pressed="true"]:not(.primary-button) {
+  background: var(--accent-strong);
+  color: white;
+}
+.family-sheet label:not(.tree-check),
+.tree-entry {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.tree-entry {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.family-sheet input:not([type="checkbox"]),
+.family-sheet textarea,
+.family-sheet select {
+  padding: 10px;
+  font-size: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  background: white;
+  color: var(--text);
+}
+.family-sheet textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+.family-sheet small {
+  color: var(--muted);
+}
+.tree-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.tree-check input {
+  width: 20px;
+  height: 20px;
+}
+.family-sheet [role="alert"],
+.family-sheet [role="status"] {
+  position: sticky;
+  bottom: 0;
+  background: #eaf5f6;
+  padding: 12px;
+  border-radius: 12px;
+}
+.family-sheet [role="alert"] {
+  background: #fff0eb;
+  color: #852b16;
+}
+@media (max-width: 1080px) {
+  .shell.family-page {
+    height: 100dvh;
+    padding: 6px 6px max(6px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 540px;
+  }
+  .family-page .app-chrome {
+    padding: 5px 8px;
+    margin-bottom: 8px;
+    gap: 4px;
+  }
+  .family-page .app-brand small {
+    display: none;
+  }
+  .family-page .brand-mark {
+    width: 32px;
+    height: 36px;
+  }
+  .family-page .app-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 2px;
+    padding: 2px;
+  }
+  .family-page .app-tab {
+    font-size: clamp(11px, 3.35vw, 14px);
+    min-height: 44px;
+    padding: 4px 2px;
+  }
+  .family-page .family-tree-shell,
+  .family-page .family-tree-main,
+  .tree-map {
+    min-height: 0;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .family-page .family-tree-shell,
+  .tree-map {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+  .family-page .family-tree-main,
+  .tree-map {
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 0;
+    align-items: stretch;
+  }
+  .tree-map {
+    border: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    background: white;
+  }
+  .family-page .family-tree-viewport {
+    min-height: 0;
+    box-shadow: none;
+    border: 0;
+  }
+  .family-page .family-tree-controls {
+    margin: 0;
+    padding: 3px;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .family-page .family-tree-controls .tree-control-btn {
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+  .family-page .family-focus-panel {
+    position: static;
+    border-radius: 0 0 16px 16px;
+    padding: 8px;
+    gap: 6px;
+  }
+  .family-page .family-person-avatar.large {
+    width: 42px;
+    height: 42px;
+  }
+  .family-toggle {
+    display: block;
+  }
+  .tree-drawer {
+    display: none;
+  }
+  .expanded .tree-drawer {
+    display: grid;
+    max-height: clamp(100px, calc(100dvh - 510px), 240px);
+  }
+  .family-page .family-focus-head {
+    gap: 7px;
+  }
+  .family-page .tree-path {
+    margin-block: -3px;
+  }
+}
+@media (max-width: 500px) {
+  .family-sheet {
+    margin: auto auto 0;
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 700px) and (max-height: 715px) {
+  .family-page .app-brand {
+    display: none;
+  }
+  .family-page .app-tabs {
+    grid-column: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .family-page .family-tree-board {
+    transition: none;
+  }
+}

@@ -15,6 +15,7 @@ beforeEach(() => {
     CREATE TABLE user_access(person_id TEXT, role TEXT, user_email TEXT, username TEXT, google_access TEXT, local_access TEXT, is_enabled TEXT,
       password_hash TEXT, failed_attempts TEXT, locked_until TEXT, must_change_password TEXT, last_login_at TEXT);
     CREATE TABLE famailink_app_access(person_id TEXT PRIMARY KEY, app_role TEXT, is_enabled TEXT, granted_at TEXT, granted_by_person_id TEXT);
+    CREATE TABLE attributes(entity_id TEXT,entity_type TEXT,attribute_type TEXT,attribute_type_category TEXT);
     CREATE TABLE people(person_id TEXT, display_name TEXT, first_name TEXT, last_name TEXT, email TEXT);
     INSERT INTO people VALUES ('bob','Bob','Bob','','bob@example.test');
     INSERT INTO famailink_app_access VALUES ('alice','ADMIN','TRUE','','');
@@ -42,6 +43,11 @@ it("atomically provisions app access and consumes the invitation once", async ()
   expect(fixture.db.prepare("SELECT role FROM user_access WHERE person_id='bob'").get().role).toBe("USER");
   expect(fixture.db.prepare("SELECT app_role FROM famailink_app_access WHERE person_id='bob'").get().app_role).toBe("ADMIN");
   await expect(acceptInviteWithLocal("test-token", "bob", password)).rejects.toThrow("no longer active");
+});
+it("cannot activate an administrator invitation after a death is recorded",async()=>{
+ fixture.db.exec("INSERT INTO attributes(entity_id,entity_type,attribute_type) VALUES('bob','person','death')");
+ await expect(acceptInviteWithLocal("test-token","bob",password)).rejects.toThrow(/unavailable/);
+ expect(fixture.db.prepare("SELECT * FROM famailink_app_access WHERE person_id='bob'").get()).toBeUndefined();
 });
 it("does not reset existing shared credentials and requires the current password", async () => {
   const hash = hashPassword(password);

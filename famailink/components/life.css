@@ -1,0 +1,44 @@
+.life-nudge,
+.life-link,
+.family-notices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  margin-block: 6px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+.life-nudge small {
+  flex-basis: 100%;
+}
+.life-link,
+.life-nudge a,
+.family-notices a {
+  font-weight: 700;
+  color: var(--accent-strong);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.life-nudge button,
+.family-page a.tree-control-btn {
+  padding: 6px 10px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 44px;
+  color: var(--accent-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.family-notices {
+  justify-content: space-between;
+}
+.family-notices strong {
+  font-size: 14px;
+}

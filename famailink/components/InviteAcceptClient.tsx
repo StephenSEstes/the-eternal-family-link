@@ -105,6 +105,7 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
             </div>
           </div>
 
+          <Link className="secondary-button" href="/login" replace>This isn’t me</Link>
           <form className="login-form invite-accept-form" onSubmit={onSubmit}>
             <label className="field">
               <span className="field-label">Username</span>
@@ -154,10 +155,10 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
             This invite has already been accepted for <strong>{invite.personDisplayName}</strong>.
           </p>
           <div className="invite-summary-list">
-            <div className="invite-summary-row">
+            {invite.localUsername && <div className="invite-summary-row">
               <span>Username</span>
               <strong>{invite.localUsername}</strong>
-            </div>
+            </div>}
             <div className="invite-summary-row">
               <span>Accepted</span>
               <strong>{invite.acceptedAt ? formatExpiry(invite.acceptedAt) : "Already accepted"}</strong>
@@ -172,7 +173,7 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
       ) : (
         <>
           <p className="lead">
-            This invite is no longer active. Ask the family administrator to create a new Famailink invite.
+            This invitation is no longer active. Ask a family member to send a new invitation.
           </p>
           <div className="invite-summary-list">
             <div className="invite-summary-row">

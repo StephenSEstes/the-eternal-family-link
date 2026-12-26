@@ -4,6 +4,7 @@
 import { type CSSProperties, type ChangeEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import { PhotoMemories } from "./PhotoMemories";
+import { useLifeSuggestion } from "./LifeSuggestion";
 import { ShareSettings } from "./ShareSettings";
 import { ShareThread, quoteText } from "./ShareThread";
 import { ShareDialog, Icon, shortTime, initials } from "./ShareUI";
@@ -229,6 +230,7 @@ export function ConversationsClient({
   const [initialMessage, setInitialMessage] = useState("");
   const [menu,setMenu]=useState<"settings"|"options"|"access"|"topics"|null>(null);
   const [memberGroup,setMemberGroup]=useState("");
+  const life=useLifeSuggestion(session.personId);
   const [drafts,setDrafts]=useState<Record<string,string>>({});
   const [replies,setReplies]=useState<Record<string,string>>({});
   const postDraft=drafts[selectedConversationId] ?? "";
@@ -765,6 +767,7 @@ export function ConversationsClient({
         applySelection(selectedCircle.circleId, created.conversationId, { preserveConversations: true });
         writeShareUrl(selectedCircle.circleId, created.conversationId, "push");
       }
+      life.suggest(initialMessage,"Conversation");
       setNewTopicOpen(false);
       setNewConversationTitle("");
       setInitialMessage("");
@@ -797,6 +800,7 @@ export function ConversationsClient({
         const result = await fetchJson<{ post?: ConversationPost }>(url, {
           method: "POST", body: JSON.stringify({ caption }),
         });
+        life.suggest(caption,"Conversation");
         setPostDraft("");
         if (result.post) showSavedPost(result.post);
         setStatus({ tone: "info", message: result.post ? "Message sent." : "Message sent. Refresh the conversation to see it." });
@@ -840,7 +844,10 @@ export function ConversationsClient({
       if (generation !== uploadGeneration.current) return;
       setAttachments(current => current.filter(item => !sent.has(item.id)));
       const remaining = queue.length - sent.size;
-      if (!remaining) setPostDraft("");
+      if (!remaining) {
+        life.suggest(caption,"Photo caption");
+        setPostDraft("");
+      }
       const outcome = remaining ? `${sent.size} sent · ${remaining} unsent. Retry or remove the remaining files.`
         : sent.size === 1 ? "Attachment sent." : `${sent.size} attachments sent.`;
       setStatus({ tone: remaining ? "error" : "info", message: outcome + (warnings ? ` ${warnings} saved without a thumbnail.` : "") });
@@ -861,6 +868,7 @@ export function ConversationsClient({
         method: "POST",
         body: JSON.stringify({ commentText }),
       });
+      life.suggest(commentText,"Reply");
       setPostDraft("");
       setReplyId("");
       if (result.comment) {
@@ -1054,6 +1062,8 @@ export function ConversationsClient({
           <button className="primary-button" onClick={()=>setComposerOpen(true)}><Icon name="plus" size={18} />Add Group</button>
           <button className="inbox-options" aria-haspopup="dialog" onClick={()=>setMenu("settings")}><Icon name="menu" />Options</button>
         </div>
+        <a href="/family?tab=life" className="life-link">My life event suggestions</a>
+        {life.panel}
         {!sortedCircles.length && <p className="inbox-empty">No groups yet. Add a group to start sharing.</p>}
         {sortedCircles.map(circle => <div key={circle.circleId} className="inbox-group">
           <button className="inbox-open" onClick={()=>openCircle(circle.circleId)}>
@@ -1096,6 +1106,7 @@ export function ConversationsClient({
               reply={replyTo} tag={openTagDialog} editing={Boolean(tagDialog || menu || memberGroup || managementDialog)}
               remove={deletePost} removeComment={deleteComment} />}
           <footer>
+          {life.panel}
           <input
             ref={filePickerRef}
             type="file"
