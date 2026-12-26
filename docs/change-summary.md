@@ -14,10 +14,12 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Rollback Notes`:
 
 <a id="famailink-first-key-20261226"></a>
-## 2026-12-26 (Famailink single-use invitation)
+## 2026-12-26 (Famailink single-use invitation, live)
 
 - **Code and design change.** The existing invitation required a password and sent a returning user through recovery before setup. The new administrator-reviewed, 30-minute link authorizes one first enrollment for the pinned pilot account. Older links keep their password checks. Require device verification, recheck eligibility and atomically commit membership, passkey, acceptance and two private registration notices.
-- **Verify.** Exercise a virtual device, separate simulated messages, stale and reused links, eligibility changes, transaction rollback and independent retry. Check deployed signed-out protections without issuing a link, contacting a member or changing credentials. See [migration and rollback](../famailink/migrations/README.md#single-use-enrollment--december-26-2026).
+- **Verified.** Release `7f75a66` passed lint, type checking, production builds and 299 tests in 52 files. Verified virtual device registration and sign-in, single-use enforcement, stale credentials, rollback, one-link MIME rendering and independent mocked email retries. All 274 deployed files matched the release archive. Applied the additive notices table with eight enabled, validated constraints. See [migration and rollback](../famailink/migrations/README.md#single-use-enrollment--december-26-2026).
+- **Production.** Promoted `dpl_HRddx8JA738nWcVj2nL1KB8BunQX` and verified its live alias. At 390 and 1120 pixels an invented fragment was stripped from the URL and denied, and password and passkey login choices remained available. The private review page redirected to sign-in, private APIs and cron denied anonymous requests and incorrect origins were refused. Used direct checks because the legacy validation script synthesizes a cookie without the required credential version. No design decision change in this verification update.
+- **Hold.** One original invitation remained pending. Zero new links, passkeys, grants for the pilot or queued notices. No password changes or sends. Real delivery, acceptance and physical device verification require Steve’s approval of the final invitation.
 
 <a id="famailink-passkey-pilot-20261226"></a>
 ## 2026-12-26 (Famailink spaced usernames and optional passkeys, live one-person pilot)
