@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-25 (pending) — Famailink phone tree, member invitations and welcome, family administration, seven-day objections, succession and private Share suggestions. Apply the family migration and check scheduled processing before release. See [scope and verification](docs/change-summary.md#famailink-tree-20261225).
+- 2026-12-25 — Famailink phone tree, member invitations and welcome, family administration, seven-day objections, succession and private Share suggestions. Applied the migration and corrected membership serialization after signed-in verification. See [scope and verification](docs/change-summary.md#famailink-tree-20261225).
 
 - 2026-12-24 (live) — Famailink Vision limits and Settings approvals deployed in `2250279`. Oracle monthly alerts are active. See [release checks](docs/change-summary.md).
 

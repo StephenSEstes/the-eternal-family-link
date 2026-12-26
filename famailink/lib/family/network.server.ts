@@ -147,7 +147,8 @@ export async function loadNetwork(actor: string): Promise<Network> {
         : { state: "eligible", emailOnFile: Boolean(contactFor(row)) };
     }
     return {
-      members,
+      // Keep the internal dictionary safe for arbitrary IDs and send React a plain record.
+      members: { ...members },
       admin,
       managed: [...units.values()]
         .filter((u) => u.appointed.includes(actor))

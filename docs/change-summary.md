@@ -14,7 +14,10 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Rollback Notes`:
 
 <a id="famailink-tree-20261225"></a>
-## 2026-12-25 (Famailink family tree, pending)
+## 2026-12-25 (Famailink family tree)
+
+- **Production checks.** Applied the four-table migration and verified all eight named objects. On release `a108897`, isolated disposable accounts confirmed regular login, the full 168-hour deadline, sibling objections, private suggestions, rejection of an unconfirmed death and immediate succession after confirmation. Removed the test records from all nine affected tables. No real invitations or messages were sent.
+- **Tree rendering correction.** After sign-in, opening Tree returned HTTP 200 but the React stream failed. Vercel logged a server component serialization error. The membership dictionary returned from `loadNetwork` had a null prototype. Keep the internal lookup and return a plain record to React. The new assertion reproduced the failure. Check the signed-in page content and runtime errors as well as HTTP status. No design decision change for this correction.
 
 - **Why.** On phones the detail panel followed a tall map, dragging from a card failed and Parents disappeared at zero. Both ends of invitation processing relied on admin status. The tree lacked a way to record a new person, approve an edit or inspect its author.
 - **Tree and welcome.** Test search, card drag, pinch, Fit, Back, Me, path steps and zero, one and two recorded parents on a phone and desktop. Try a failed load and retry. Activation opens the new member’s tree with invitation suggestions. Regular sign-in keeps its existing destination.

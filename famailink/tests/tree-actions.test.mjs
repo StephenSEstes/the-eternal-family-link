@@ -102,6 +102,8 @@ it("honors saved mail, hides the secret and contact, requires no admin and shows
   const token = delivery.text.split("/invite/")[1].split("\n")[0];
   expect(await response.json()).toEqual({ ok: true });
   const network = await loadNetwork("alex");
+  // React server components reject null-prototype records even though JSON accepts them.
+  expect(Object.getPrototypeOf(network.members) === Object.prototype).toBe(true);
   expect(JSON.stringify(network)).not.toContain("@");
   expect(network.members.guest.state).toBe("invited");
   expect(network.members.outside).toBeUndefined();
