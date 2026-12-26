@@ -14,7 +14,10 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Rollback Notes`:
 
 <a id="famailink-tree-20261225"></a>
-## 2026-12-25 (Famailink family tree)
+## 2026-12-25 (Famailink family tree, live)
+
+- **Release verification.** Promoted `93c9e49` (`dpl_Do1DKwXWSAr88YkE7GW8pz1d4vp7`) to [Famailink](https://famailink-mvp.vercel.app/family). All 257 tests, lint, type checks and the production build passed. Confirmed the deployed membership source matched the corrected file. Normal disposable logins rendered the four Tree controls on both Tree and welcome, Home notices, Family, Preferences and Share. The signed-out screens directed visitors to login. All four new API paths rejected anonymous requests. The post-fix runtime check found no family or Tree errors. Removed the disposable accounts, relationships and profiles. No design decision change during promotion.
+- **Limits.** The older production validator reported 23 failures. It lacks the required credential version and expects an HTTP redirect where the app streams a login redirect. With normal sign-in, catalog, preview, recompute status, defaults and exceptions all returned 200. Historical recompute results and administrator-only screens were not revalidated. The cron secret is configured. The next scheduled execution, physical phone gestures and actual invitation mail delivery remain unobserved.
 
 - **Production checks.** Applied the four-table migration and verified all eight named objects. On release `a108897`, isolated disposable accounts confirmed regular login, the full 168-hour deadline, sibling objections, private suggestions, rejection of an unconfirmed death and immediate succession after confirmation. Removed the test records from all nine affected tables. No real invitations or messages were sent.
 - **Tree rendering correction.** After sign-in, opening Tree returned HTTP 200 but the React stream failed. Vercel logged a server component serialization error. The membership dictionary returned from `loadNetwork` had a null prototype. Keep the internal lookup and return a plain record to React. The new assertion reproduced the failure. Check the signed-in page content and runtime errors as well as HTTP status. No design decision change for this correction.
