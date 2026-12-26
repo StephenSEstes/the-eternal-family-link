@@ -16,3 +16,10 @@ export function pilotConfig() {
 export function inPasskeyPilot(personId: string) {
   return pilotConfig()?.personId === personId;
 }
+
+export function invitationConfig() {
+  const pilot=pilotConfig();
+  const [coordinator,contactHash,extra]=(process.env.FAMAILINK_PILOT_CONTACTS || "").trim().split(":");
+  if (!pilot || !coordinator || coordinator===pilot.personId || !/^[a-f0-9]{64}$/.test(contactHash) || extra!==undefined) return null;
+  return {...pilot,coordinator,contactHash};
+}

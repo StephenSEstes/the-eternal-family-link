@@ -4,6 +4,21 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Deploy the Ruth-only first passkey invitation and verify without sending (2026-12-26)
+  Priority: High
+  - Supersedes the preview-only hold below for implementation and deployment. Do not issue a production link or send any messages. Steve must review the final copy and explicitly approve sending.
+  - Require the configured pilot, pinned member and coordinator addresses, enabled related admin and a recent password session to issue. Show Steve the exact one-button email before sending. On deliberate issuance only, withdraw prior pending invitations, use a new 30-minute secret in the URL fragment and store a purpose-specific digest. Do not upgrade other invitations.
+  - Add the welcome page and first-enrollment API actions. Validate without granting access. On device verification check origin, challenge, live accounts, role, relationship, block, expiry, credential changes and withdrawal. Commit one grant, one credential, one consumed invitation and two private outbox entries atomically, then set the normal revocable passkey session. Preserve password fallback and existing EFL behavior.
+  - Add Oracle delivery records, immediate dispatch, authorized retry and coordinator failure visibility. Test cancellation, failure, rollback, wrong account, duplicate submissions, password changes, isolated virtual WebAuthn, and two separate mail payloads with mocked delivery. Update rollout and release notes.
+  - Run lint, type, isolated tests and production build on the approved release. Apply additive DDL and scoped production settings, push and deploy only Famailink. Verify signed-out boundaries, invalid-link handling, no issued invitation or delivery, unchanged credentials and return the invitation for review. Real activation, mail and device sign-in await approval.
+
+- [ ] Review the single-use invitation and two registration notices (2026-12-26)
+  Priority: High
+  - Design and local preview only. The deployed pilot below still requires an existing password. Record the approved exception for first enrollment, its risk, and the proposed 30-minute lifetime in designchoices.md. Keep the current invitation and accounts untouched.
+  - Replace the Testing Center passkey sample with a fictional one-button email, setup on the recipient’s device and simulated confirmation. Show the two private email previews only after success. Include cancellation, unsupported device, failed save, expired or consumed link, delayed notice, sign-out, passkey return and password fallback.
+  - No API, database, production or email changes in this review. A future rollout needs a fresh scoped invitation to the confirmed account address, transactional acceptance and credential storage, single-use enforcement, and separate retryable notices to the member and Steve. Never upgrade existing invitations. Keep other users and EFL unchanged.
+  - Rebuild the standalone sample, exercise the primary path and error states on narrow and desktop layouts, confirm no external requests, and update the prototype README. Give Steve a clickable preview. Keep implementation, deployment, live trials and all sending on hold.
+
 - [ ] Preserve existing login names at activation and prepare an optional Ruth-first passkey pilot (2026-12-26)
   Priority: High
   - Reproduce a preexisting local account with a space in its username. The invite formatter removes spaces, acceptance commits, then buildSession searches for the shortened name and cannot find the account. Test the route through signed-session readback with a disposable fixture. Use the verified account's actual username for acceptance and session creation, retaining old invite compatibility. Preserve app gates, password proof, roles and shared EFL records.

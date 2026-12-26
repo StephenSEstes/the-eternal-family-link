@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { checkFirstInvitation, completeFirstInvitation, invitationDigest, LinkError } from "@/lib/auth/pilot-invitation";
+import { dispatchRegistrationNotices } from "@/lib/auth/pilot-delivery";
 import {
   generateAuthenticationOptions, generateRegistrationOptions,
   verifyAuthenticationResponse, verifyRegistrationResponse,
@@ -13,7 +15,7 @@ const lifetime = 120;
 const flags = {httpOnly:true, secure:true, sameSite:"strict" as const, path:"/"};
 type Ceremony = {
   challenge: string;
-  action: "enroll" | "login";
+  action: "enroll" | "login" | "first";
   expires: number;
   origin: string;
   pilot: string;
@@ -53,7 +55,33 @@ export async function POST(request: NextRequest) {
   // Keep the pilot identifier out of public sign-in options and cookies.
   const pilot = signPasskeyChallenge("pilot:"+personId);
   try {
-    const {action,credential} = await request.json();
+    const {action,credential,secret} = await request.json();
+    if(action==="first-check" || action==="first-options" || action==="first"){
+      const hash=invitationDigest(secret);
+      const sessionId=signPasskeyChallenge("invitation:"+hash);
+      if(action!=="first"){
+        await checkFirstInvitation(hash,action==="first-options");
+        if(action==="first-check") return reply({ok:true,firstName:"Ruth",coordinator:"Steve"});
+        const options=await generateRegistrationOptions({
+          rpID,rpName:"Famailink",userName:"Famailink member",timeout:90000,attestationType:"none",
+          authenticatorSelection:{residentKey:"required",requireResidentKey:true,userVerification:"required"},
+        });
+        return challengeResponse(options,{action:"first",origin,pilot,handle:options.user.id,sessionId});
+      }
+      const c=pending(request);
+      if(c.action!=="first" || c.origin!==origin || c.pilot!==pilot || c.sessionId!==sessionId ||
+        !c.handle || c.expires<=Date.now()) return reply({error:"restart"},400);
+      const result=await verifyRegistrationResponse({
+        response:credential,expectedChallenge:c.challenge,expectedOrigin:origin,expectedRPID:rpID,requireUserVerification:true,
+      });
+      if(!result.verified || !result.registrationInfo.userVerified) return reply({error:"restart"},400);
+      const session=await completeFirstInvitation(hash,c.expires,result.registrationInfo.credential,c.handle);
+      const response=reply({ok:true});
+      response.cookies.set(cookie,"",{...flags,maxAge:0});
+      setSessionCookie(response,session);
+      after(()=>dispatchRegistrationNotices().catch(()=>console.error("Registration notices need review")));
+      return response;
+    }
     if (action==="login-options") {
       const options = await generateAuthenticationOptions({rpID,userVerification:"required",timeout:90000});
       return challengeResponse(options,{action:"login",origin,pilot});
@@ -113,7 +141,8 @@ export async function POST(request: NextRequest) {
     response.cookies.set(cookie,"",{...flags,maxAge:0});
     setSessionCookie(response,{...session,passkeyId:key.CREDENTIAL_ID});
     return response;
-  } catch {
+  } catch (error) {
+    if(error instanceof LinkError) return reply({error:error.message},400);
     // Avoid account, database or authenticator details in public errors.
     return reply({error:"restart"},400);
   }

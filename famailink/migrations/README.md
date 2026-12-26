@@ -1,3 +1,12 @@
+# Single-use enrollment · December 26, 2026
+
+The first-use exception requires the earlier passkey tables, Gmail, CRON_SECRET and the additive `2026-12-26-passkey-notices.sql` migration. Apply once with the app wallet and confirm the new table is empty and constraints validated. Set production-only sensitive `FAMAILINK_PILOT_CONTACTS` to the coordinator person ID, a colon and lowercase SHA-256 hex of the compact JSON array [pilot ID, pilot account email, coordinator ID, coordinator account email]. Use trimmed lowercase addresses confirmed independently against profiles. Never include an address, secret or live URL in release logs. These names and messages are for this pair only.
+
+1. Check the virtual authenticator suite below, including the single-use path. Verify /welcome with a missing and invented fragment, the protected /administration/invite/passkey page and signed-out API denials. No open, send, notice retry, or real account activation during release checks.
+2. Only after approval, Steve signs in with his password and opens Administration → Invite User → Review passkey invitation within five minutes. Confirm recipient address independently, approve replacement and send once. The previous link keeps its old rules until replaced. A live first-use invitation blocks duplicate issuance. The fragment is removed on load. Return to the email after refresh.
+3. The invitation ID authenticates the grant, expiry and current account version. Acceptance consumes it and queues two notices atomically. Check delivery status on the same review page. Pending jobs retry through the existing daily push cron up to three total attempts. Check sent mail before manually handling a stalled or ambiguous delivery. No mail provider guarantees exactly-once delivery.
+4. To stop issuance and completion, unset the contacts setting and redeploy. Withdraw active pilot links. To suspend an already registered key, disable the passkey pilot and redeploy. Preserve delivery records and reconcile pending notices privately. General password access remains available.
+
 # Famailink passkey pilot · staged for review
 
 This additive release needs separate deployment and invitation approvals. No test may consume a relative’s token, reset a shared password, sign in as that person or send mail. Keep the pilot to the intended member.

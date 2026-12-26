@@ -419,7 +419,7 @@ async function insertInviteRecord(record: InviteRecord) {
   });
 }
 
-async function writeInvite(connection: Connection, record: InviteRecord) {
+export async function writeInvite(connection: Connection, record: InviteRecord) {
   await connection.execute(
     `INSERT INTO invites (
          invite_id, family_group_key, person_id, invite_email, auth_mode, role, local_username, family_groups_json,
@@ -455,7 +455,7 @@ async function writeInvite(connection: Connection, record: InviteRecord) {
 
 const memberPrefix = "tree-";
 
-async function memberTarget(db: Connection, actor: string, id: string) {
+export async function memberTarget(db: Connection, actor: string, id: string) {
   const admin = await checkMember(db, actor, true);
   const family = await readFamily(db, actor);
   const person = family.records.find((r) => r.PERSON_ID === id);

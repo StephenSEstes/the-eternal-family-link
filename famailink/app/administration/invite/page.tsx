@@ -4,6 +4,7 @@ import { FamailinkChrome } from "@/components/FamailinkChrome";
 import { InviteAdminClient } from "@/components/InviteAdminClient";
 import { isGmailSendingConfigured } from "@/lib/auth/email";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
+import { invitationConfig } from "@/lib/auth/passkey-config";
 import { canAdministerInvites, listInviteDirectoryPeople } from "@/lib/invite/store";
 
 export default async function InviteAdministrationPage() {
@@ -28,6 +29,8 @@ export default async function InviteAdministrationPage() {
           </p>
         </div>
         <div className="masthead-actions">
+          {inviteAdmin && invitationConfig()?.coordinator===session.personId &&
+            <Link className="secondary-button" href="/administration/invite/passkey">Review passkey invitation</Link>}
           <Link className="secondary-button" href="/administration">
             Back
           </Link>

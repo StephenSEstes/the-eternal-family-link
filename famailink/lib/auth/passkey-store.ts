@@ -4,6 +4,7 @@ import oracledb from "oracledb";
 import { withConnection } from "@/lib/oci/client";
 import { inPasskeyPilot } from "./passkey-config";
 import type { FamailinkSession } from "./session";
+import type { Connection } from "@/lib/family/network.server";
 
 type StoredKey = {
   CREDENTIAL_ID: string;
@@ -46,6 +47,17 @@ type Change =
   | { kind: "enroll"; credential: WebAuthnCredential; handle: string }
   | { kind: "login"; id: string; previous: number; next: number };
 
+export async function insertFirstKey(db: Connection, session: FamailinkSession,
+  credential: WebAuthnCredential, handle: string, stamp: string) {
+  await db.execute(
+    `INSERT INTO famailink_passkeys
+     (person_id,credential_id,user_handle,public_key_b64,sign_count,account_version,created_at)
+     VALUES (:personId,:keyId,:userHandle,:publicData,:signCount,:versionTag,:stamp)`,
+    {personId:session.personId,versionTag:session.credentialVersion,keyId:credential.id,userHandle:handle,
+      publicData:Buffer.from(credential.publicKey).toString("base64url"),signCount:credential.counter,stamp},
+  );
+}
+
 export async function saveVerified(
   session: FamailinkSession, challenge: string, expires: number, change: Change,
 ) {
@@ -64,12 +76,7 @@ export async function saveVerified(
         const {credential,handle} = change;
         // A password change invalidates the old key. A current key requires explicit removal.
         await db.execute("DELETE FROM famailink_passkeys WHERE person_id=:personId AND account_version<>:versionTag",account);
-        await db.execute(
-          `INSERT INTO famailink_passkeys
-           (person_id,credential_id,user_handle,public_key_b64,sign_count,account_version,created_at)
-           VALUES (:personId,:keyId,:userHandle,:publicData,:signCount,:versionTag,:stamp)`,
-          {...account,keyId:credential.id,userHandle:handle,publicData:Buffer.from(credential.publicKey).toString("base64url"),signCount:credential.counter,stamp:now},
-        );
+        await insertFirstKey(db,session,credential,handle,now);
       } else {
         const updated = await db.execute(
           `UPDATE famailink_passkeys SET sign_count=:newCount

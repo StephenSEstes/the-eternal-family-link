@@ -53,7 +53,7 @@ export function isGmailSendingConfigured() {
   return getGmailConfig() !== null;
 }
 
-export async function sendPlainTextEmail(input: { to: string; subject: string; text: string }) {
+export async function sendPlainTextEmail(input: { to: string; subject: string; text: string; html?: string }) {
   const config = getGmailConfig();
   if (!config) {
     throw new Error("Outbound Gmail is not configured.");
@@ -61,15 +61,25 @@ export async function sendPlainTextEmail(input: { to: string; subject: string; t
 
   const auth = getGmailAuthClient(config);
   const gmail = google.gmail({ version: "v1", auth });
+  const boundary="famailink-alternative";
+  const alternative=(format:string,body:string)=>[
+    "--"+boundary,`Content-Type: text/${format}; charset=UTF-8`,"Content-Transfer-Encoding: base64","",
+    Buffer.from(body,"utf8").toString("base64").match(/.{1,76}/g)?.join("\r\n"),
+  ].join("\r\n");
   const rawMessage = [
     `From: Famailink <${sanitizeHeader(config.senderEmail)}>`,
     `To: ${sanitizeHeader(input.to)}`,
     `Subject: ${sanitizeHeader(input.subject)}`,
     "MIME-Version: 1.0",
+    ...(input.html ? [
+      `Content-Type: multipart/alternative; boundary="${boundary}"`, "",
+      alternative("plain",input.text), alternative("html",input.html), "--"+boundary+"--",
+    ] : [
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: 8bit",
     "",
     input.text.replace(/\r?\n/g, "\r\n"),
+    ]),
   ].join("\r\n");
 
   await gmail.users.messages.send({

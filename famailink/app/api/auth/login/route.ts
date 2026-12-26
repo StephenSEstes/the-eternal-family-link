@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyPassword } from "@/lib/auth/password";
 import { buildSession, setSessionCookie } from "@/lib/auth/session";
 import { resolveLocalUserByCredentials } from "@/lib/family/store";
-import { inPasskeyPilot } from "@/lib/auth/passkey-config";
+import { inPasskeyPilot, invitationConfig } from "@/lib/auth/passkey-config";
 
 type LoginBody = {
   username?: string;
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     passwordHash: user.passwordHash,
   });
   const pilot = inPasskeyPilot(session.personId);
-  if (pilot) session.passwordVerifiedAt = Date.now();
+  if (pilot || invitationConfig()?.coordinator===session.personId) session.passwordVerifiedAt = Date.now();
   const response = NextResponse.json({
     ok: true,
     ...(pilot ? { passkeyPilot:true } : {}),

@@ -4,10 +4,11 @@ import {createRoot} from "react-dom/client";
 import {beforeEach,afterEach,expect,it,vi} from "vitest";
 import {PasskeySetup} from "@/components/PasskeySetup";
 import {InviteAcceptClient} from "@/components/InviteAcceptClient";
-import {runPasskeyAction} from "@/lib/auth/passkey-client";
+import {runPasskeyAction,checkInvitation} from "@/lib/auth/passkey-client";
+import {FirstPasskey} from "@/components/FirstPasskey";
 
 vi.mock("next/image",()=>({default:()=>null}));
-vi.mock("@/lib/auth/passkey-client",()=>({runPasskeyAction:vi.fn()}));
+vi.mock("@/lib/auth/passkey-client",()=>({runPasskeyAction:vi.fn(),checkInvitation:vi.fn()}));
 let host,root;
 const render=view=>act(async()=>root.render(view));
 const button=text=>[...host.querySelectorAll("button")].find(b=>b.textContent===text);
@@ -24,6 +25,31 @@ afterEach(async()=>{
   await act(async()=>root.unmount());
   delete navigator.credentials;
   vi.unstubAllGlobals();
+});
+it("clears the fragment, waits for a deliberate tap and permits cancellation before registration",async()=>{
+  const secret="a".repeat(43);
+  history.replaceState(null,"","/welcome#"+secret);
+  checkInvitation.mockResolvedValue({firstName:"Sample",coordinator:"Alex"});
+  runPasskeyAction.mockRejectedValueOnce(new Error("cancel")).mockResolvedValueOnce(undefined);
+  await render(<FirstPasskey/>);
+  expect(location.hash).toBe("");
+  expect(host.textContent).toContain("Welcome, Sample!");
+  expect(host.querySelector("input")).toBeNull();
+  expect(runPasskeyAction).not.toHaveBeenCalled();
+  await act(async()=>button("Set up my passkey").click());
+  expect(host.textContent).toContain("wasn’t confirmed");
+  await act(async()=>button("Try again").click());
+  expect(runPasskeyAction).toHaveBeenLastCalledWith("first",secret);
+  expect(host.textContent).toContain("You and Alex");
+  expect(host.querySelector("a").getAttribute("href")).toBe("/tree?welcome=1");
+});
+it.each(["used","expired","unavailable"])("does not offer enrollment on a %s invitation",async reason=>{
+  history.replaceState(null,"","/welcome#"+"b".repeat(43));
+  checkInvitation.mockRejectedValueOnce(new Error(reason));
+  await render(<FirstPasskey/>);
+  expect(host.textContent).toContain(reason);
+  expect(host.querySelector("button")).toBeNull();
+  expect(runPasskeyAction).not.toHaveBeenCalled();
 });
 it("prefills the shared username and keeps invitation recovery separate from setup",async()=>{
   await render(<InviteAcceptClient pilot token="fake" initialInvite={{

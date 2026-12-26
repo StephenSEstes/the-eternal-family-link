@@ -13,6 +13,12 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-first-key-20261226"></a>
+## 2026-12-26 (Famailink single-use invitation)
+
+- **Code and design change.** The existing invitation required a password and sent a returning user through recovery before setup. The new administrator-reviewed, 30-minute link authorizes one first enrollment for the pinned pilot account. Older links keep their password checks. Require device verification, recheck eligibility and atomically commit membership, passkey, acceptance and two private registration notices.
+- **Verify.** Exercise a virtual device, separate simulated messages, stale and reused links, eligibility changes, transaction rollback and independent retry. Check deployed signed-out protections without issuing a link, contacting a member or changing credentials. See [migration and rollback](../famailink/migrations/README.md#single-use-enrollment--december-26-2026).
+
 <a id="famailink-passkey-pilot-20261226"></a>
 ## 2026-12-26 (Famailink spaced usernames and optional passkeys, live one-person pilot)
 
