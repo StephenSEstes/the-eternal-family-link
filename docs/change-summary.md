@@ -14,12 +14,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Rollback Notes`:
 
 <a id="famailink-passkey-pilot-20261226"></a>
-## 2026-12-26 (Famailink spaced usernames and optional passkeys, pending deployment)
+## 2026-12-26 (Famailink spaced usernames and optional passkeys, live one-person pilot)
 
 - **Code issue.** A compacted invitation for an existing spaced username passed password verification and committed access before session creation failed with the shortened name. The regression fixture failed at the acceptance API. Preserve the verified local login through invitation acceptance and session readback. Keep shared credentials unchanged.
 - **Design change.** Steve selected passkeys with password fallback and a one-person rollout. Require current password proof before enrollment, device user verification, a pinned HTTPS origin and a current app grant. Use SimpleWebAuthn, single-use challenges and a revocable public key. Add setup, sign-in, Settings and recovery paths. The local sample demonstrates the one-button invitation. No invitation is authorized by this entry.
 - **Local evidence.** All 284 tests across 51 files passed, including user-verified enrollment and sign-in with a Chromium virtual authenticator, revocation, wrong account, password changes and the spaced username regression. Lint, type checking and the production build passed. Checked the simulated invitation at 320, 390, 736 and 1120 pixels. These results do not establish deployed Oracle or physical device behavior.
-- **Verify and roll back.** See [passkey rollout](../famailink/migrations/README.md#famailink-passkey-pilot--staged-for-review). Test the spaced username, nonparticipant denial, virtual authenticator, duplicate submission, password change and removal. Oracle migration, deployed verification and the physical device trial remain pending. Disable the pilot with the two server settings while retaining the username fix.
+- **Release.** All 279 tests in 51 files passed on the clean release, excluding unrelated local changes. Verified all 266 uploaded source files against `fca2298` and promoted `dpl_EA6e1wD5Z7owMEb7MFYiWcqr9mhA` to [production](https://famailink-mvp.vercel.app). Applied the Oracle migration and verified both new tables and 12 validated constraints.
+- **Production checks.** Checked password fallback, the passkey button and password recovery at 390 and 1120 pixels. Protected pages redirected to login and private APIs returned 401. Sign-in options required user verification on the production domain. Signed-out enrollment and wrong-origin requests returned 403. Both passkey tables remained empty and the existing invitation stayed pending. No invitation was sent or password changed.
+- **Remaining trial and rollback.** Hold the invitation for Steve’s explicit approval. Verify activation, enrollment, sign-out and sign-in on the pilot member’s own device. See [passkey rollout](../famailink/migrations/README.md#famailink-passkey-pilot--staged-for-review) to disable the pilot with the two server settings while retaining the username fix. No design decision change in this verification update.
 
 <a id="famailink-landmark-review-20261225"></a>
 ## 2026-12-26 (Famailink nearby landmark review, live)
