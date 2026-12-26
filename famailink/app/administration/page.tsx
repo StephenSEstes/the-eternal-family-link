@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
 import { canAdministerInvites } from "@/lib/invite/store";
+import { inPasskeyPilot } from "@/lib/auth/passkey-config";
 
 export default async function AdministrationPage() {
   const session = await getSessionFromCookieStore();
@@ -42,6 +43,11 @@ export default async function AdministrationPage() {
       <PrivacyAccessControls choices={choices} blocked={blocked} accounts={accounts} viewerPersonId={session.personId} />
       {inviteAdmin && <VisionUsage accounts={accounts} />}
       <section className="admin-option-grid">
+        {inPasskeyPilot(session.personId) && <Link className="admin-option-card" href="/passkeys">
+          <span className="admin-option-kicker">Sign-in</span>
+          <strong>Manage passkey</strong>
+          <span>Use your device’s face, fingerprint or screen lock to sign in.</span>
+        </Link>}
         <Link className="admin-option-card" href="/rules-tree">
           <span className="admin-option-kicker">Default Rules</span>
           <strong>Rules Tree</strong>

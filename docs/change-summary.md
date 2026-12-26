@@ -13,6 +13,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-passkey-pilot-20261226"></a>
+## 2026-12-26 (Famailink spaced usernames and optional passkeys, pending deployment)
+
+- **Code issue.** A compacted invitation for an existing spaced username passed password verification and committed access before session creation failed with the shortened name. The regression fixture failed at the acceptance API. Preserve the verified local login through invitation acceptance and session readback. Keep shared credentials unchanged.
+- **Design change.** Steve selected passkeys with password fallback and a one-person rollout. Require current password proof before enrollment, device user verification, a pinned HTTPS origin and a current app grant. Use SimpleWebAuthn, single-use challenges and a revocable public key. Add setup, sign-in, Settings and recovery paths. The local sample demonstrates the one-button invitation. No invitation is authorized by this entry.
+- **Local evidence.** All 284 tests across 51 files passed, including user-verified enrollment and sign-in with a Chromium virtual authenticator, revocation, wrong account, password changes and the spaced username regression. Lint, type checking and the production build passed. Checked the simulated invitation at 320, 390, 736 and 1120 pixels. These results do not establish deployed Oracle or physical device behavior.
+- **Verify and roll back.** See [passkey rollout](../famailink/migrations/README.md#famailink-passkey-pilot--staged-for-review). Test the spaced username, nonparticipant denial, virtual authenticator, duplicate submission, password change and removal. Oracle migration, deployed verification and the physical device trial remain pending. Disable the pilot with the two server settings while retaining the username fix.
+
 <a id="famailink-landmark-review-20261225"></a>
 ## 2026-12-26 (Famailink nearby landmark review, live)
 

@@ -9,6 +9,8 @@ export type FamailinkSession = {
   personId: string;
   expiresAt: string;
   credentialVersion: string;
+  passwordVerifiedAt?: number;
+  passkeyId?: string;
 };
 
 const COOKIE_NAME = "famailink_session";
@@ -32,6 +34,11 @@ function signingSecret() {
 
 function signPayload(payloadPart: string) {
   return createHmac("sha256", signingSecret()).update(payloadPart).digest("base64url");
+}
+
+// Separate purpose from login cookies. This cookie cannot create a session.
+export function signPasskeyChallenge(payload: string) {
+  return signPayload("famailink-webauthn:" + payload);
 }
 
 function encodeSessionPayload(payload: FamailinkSession) {
@@ -105,6 +112,10 @@ export function clearSessionCookie(response: NextResponse) {
 async function validateSession(token: string) {
   const session = decodeSessionPayload(token);
   if (!session) return null;
+  if (session.passkeyId) {
+    const { activePasskey } = await import("./passkey-store");
+    if (!await activePasskey(session)) return null;
+  }
   // Read current enabled/local credentials on every request. Never cache authorization across requests.
   const accounts = await listLocalUsersByUsername(session.username);
   return accounts.some((account) => account.personId === session.personId

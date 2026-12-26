@@ -174,7 +174,7 @@ function mapInviteRecord(row: Record<string, unknown>): InviteRecord {
     inviteEmail: normalizeEmail(getCell(row, "INVITE_EMAIL")),
     authMode: (normalizeLower(getCell(row, "AUTH_MODE")) as "google" | "local" | "either") || "local",
     role: normalizeRole(getCell(row, "ROLE")),
-    localUsername: normalizeUsername(getCell(row, "LOCAL_USERNAME")),
+    localUsername: getCell(row, "LOCAL_USERNAME"),
     status: normalizeLower(getCell(row, "STATUS")) === "accepted" ? "accepted" : normalizeLower(getCell(row, "STATUS")) === "revoked" ? "revoked" : "pending",
     tokenHash: getCell(row, "TOKEN_HASH"),
     expiresAt: getCell(row, "EXPIRES_AT"),
@@ -267,7 +267,7 @@ async function getLocalUserByPersonId(personId: string): Promise<LocalUserRow | 
     return row
       ? {
           personId: getCell(row, "PERSON_ID"),
-          username: normalizeUsername(getCell(row, "USERNAME")),
+          username: getCell(row, "USERNAME"),
           userEmail: normalizeEmail(getCell(row, "USER_EMAIL")),
           role: normalizeRole(getCell(row, "ROLE")),
         }
@@ -276,7 +276,7 @@ async function getLocalUserByPersonId(personId: string): Promise<LocalUserRow | 
 }
 
 async function listLocalUsersByUsername(username: string): Promise<LocalUserRow[]> {
-  const normalized = normalizeUsername(username);
+  const normalized = normalizeLower(username);
   if (!normalized) return [];
 
   return withConnection(async (connection) => {
@@ -348,7 +348,7 @@ async function ensureInviteEmailAvailable(inviteEmail: string, personId: string)
 
 async function resolveInviteLocalUsername(person: PersonRow, preferredUsername: string) {
   const existingLocalUser = await getLocalUserByPersonId(person.personId);
-  const resolvedUsername = normalizeUsername(existingLocalUser?.username || preferredUsername || suggestLocalUsername(person));
+  const resolvedUsername = existingLocalUser?.username || normalizeUsername(preferredUsername || suggestLocalUsername(person));
   if (!resolvedUsername || resolvedUsername.length < 3) {
     throw new Error("Local sign-in requires a username with at least 3 characters.");
   }
@@ -367,7 +367,7 @@ async function resolveInviteLocalUsername(person: PersonRow, preferredUsername: 
           AND TRIM(person_id) <> :personId
           AND (NULLIF(TRIM(expires_at), '') IS NULL OR TRIM(expires_at) >= :nowIso)`,
       {
-        localUsername: resolvedUsername,
+        localUsername: normalizeLower(resolvedUsername),
         personId: person.personId,
         nowIso: new Date().toISOString(),
       },
@@ -724,9 +724,13 @@ export async function getInvitePresentationByToken(token: string): Promise<Invit
   const person = await getPerson(record.personId);
   const presentation = toPresentation(record);
   const existingLogin = await getLocalUserByPersonId(record.personId);
+  // Keep account names private on member invites. Only restore a matching admin hint.
+  const matchingHint = existingLogin && record.status === "pending" && !isExpired(record.expiresAt)
+    && normalizeUsername(existingLogin.username) === normalizeUsername(record.localUsername);
   return {
     ...presentation,
-    localUsername:existingLogin&&record.inviteId.startsWith(memberPrefix)?"":presentation.localUsername,
+    localUsername: existingLogin && record.inviteId.startsWith(memberPrefix)
+      ? "" : matchingHint ? existingLogin.username : presentation.localUsername,
     requiresExistingLogin: Boolean(existingLogin),
     personDisplayName: person?.displayName || record.personId,
   };
@@ -821,6 +825,7 @@ export async function acceptInviteWithLocal(token: string, username: string, pas
       const existing = await connection.execute("SELECT * FROM user_access WHERE TRIM(person_id) = :personId", { personId: invite.personId }, OUT_FORMAT);
       const users = existing.rows ?? [];
       let userEmail = `${normalizedUsername}@local`;
+      let accountUsername = normalizedUsername;
       if (users.length) {
         const user = users[0];
         const truthy = (value: string) => ['y','yes','true','1'].includes(value.toLowerCase());
@@ -831,6 +836,8 @@ export async function acceptInviteWithLocal(token: string, username: string, pas
           throw new Error("Use your existing active local username and password. This invite cannot reset or enable an existing account.");
         }
         userEmail = getCell(user, "USER_EMAIL");
+        // Older invitations removed spaces. The session must use the verified account's actual login.
+        accountUsername = getCell(user, "USERNAME");
       } else {
         const error = validatePasswordComplexity(password);
         if (error) throw new Error(error);
@@ -851,12 +858,12 @@ export async function acceptInviteWithLocal(token: string, username: string, pas
       await connection.execute(`UPDATE invites SET status = 'accepted', local_username = :username,
         accepted_at = :acceptedAt, accepted_by_email = :email, accepted_auth_mode = 'local'
         WHERE invite_id = :inviteId AND family_group_key = 'famailink'`,
-      { username: normalizedUsername, acceptedAt: timestamp, email: invite.inviteEmail, inviteId: invite.inviteId }, { autoCommit: false });
+      { username: accountUsername, acceptedAt: timestamp, email: invite.inviteEmail, inviteId: invite.inviteId }, { autoCommit: false });
       await connection.commit();
-      return { userEmail, personId: invite.personId };
+      return { userEmail, username: accountUsername, personId: invite.personId };
     } catch (error) { await connection.rollback(); throw error; }
   });
   const invite = await getInvitePresentationByToken(token);
   if (!invite) throw new Error("Invite was accepted. Please sign in to continue.");
-  return { invite, username: normalizedUsername, userEmail: account.userEmail, redirectPath: "/tree?welcome=1" };
+  return { invite, username: account.username, userEmail: account.userEmail, redirectPath: "/tree?welcome=1" };
 }

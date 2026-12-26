@@ -4,6 +4,9 @@ import { fixtureDb } from "./sqlite-fixture.mjs";
 import { acceptInviteWithLocal, getInvitePresentationByToken } from "@/lib/invite/store";
 import { hashPassword } from "@/lib/auth/password";
 import { withConnection } from "@/lib/oci/client";
+import { NextRequest } from "next/server";
+import { POST as activate } from "@/app/api/invite/[token]/route";
+import { getSessionFromRequest } from "@/lib/auth/session";
 vi.mock("@/lib/oci/client", () => ({ withConnection: vi.fn() }));
 let fixture;
 const password = "Fixture-password-123";
@@ -38,6 +41,30 @@ beforeEach(() => {
   });
 });
 afterEach(() => fixture.db.close());
+it.each([false,true])("activates a compacted invitation with the original spaced login (pilot %s)", async pilot => {
+  vi.stubEnv("FAMAILINK_SESSION_SECRET", "test-only-secret");
+  vi.stubEnv("FAMAILINK_PASSKEY_PERSON_ID",pilot?"bob":"someone-else");
+  vi.stubEnv("FAMAILINK_PASSKEY_ORIGIN","https://example.test");
+  try {
+    fixture.db.prepare("INSERT INTO user_access(person_id,username,user_email,role,local_access,is_enabled,password_hash) VALUES ('bob','Bob Jones','bob@example.test','USER','TRUE','TRUE',?)").run(hashPassword(password));
+    fixture.db.exec("UPDATE invites SET local_username='bobjones'");
+    expect((await getInvitePresentationByToken("test-token")).localUsername).toBe("Bob Jones");
+    const request = new NextRequest("https://example.test/api/invite/test-token", {
+      method: "POST", body: JSON.stringify({action:"accept_local",username:"bobjones",password}),
+    });
+    const response = await activate(request,{params:Promise.resolve({token:"test-token"})});
+    const payload = await response.json();
+    expect(payload.error).toBeUndefined();
+    expect(response.status).toBe(200);
+    expect(payload.redirectPath).toBe(pilot?"/passkeys?welcome=1":"/tree?welcome=1");
+    const cookie = response.headers.get("set-cookie").split(";")[0];
+    const session = await getSessionFromRequest(new NextRequest("https://example.test/tree",{headers:{cookie}}));
+    expect(session).toMatchObject({personId:"bob",username:"Bob Jones"});
+    expect(Boolean(session.passwordVerifiedAt)).toBe(pilot);
+    expect(fixture.db.prepare("SELECT local_username FROM invites").get().local_username).toBe("Bob Jones");
+    expect(JSON.stringify(payload)).not.toContain("passwordHash");
+  } finally { vi.unstubAllEnvs(); }
+});
 it("atomically provisions app access and consumes the invitation once", async () => {
   await acceptInviteWithLocal("test-token", "bob", password);
   expect(fixture.db.prepare("SELECT role FROM user_access WHERE person_id='bob'").get().role).toBe("USER");

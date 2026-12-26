@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { acceptInviteWithLocal, getInvitePresentationByToken } from "@/lib/invite/store";
 import { buildSession, setSessionCookie } from "@/lib/auth/session";
+import { inPasskeyPilot } from "@/lib/auth/passkey-config";
 
 function normalize(value?: unknown) {
   return String(value ?? "").trim();
@@ -31,15 +32,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
 
   try {
     const accepted = await acceptInviteWithLocal(token, normalize(body.username), String(body.password ?? ""));
-    const response = NextResponse.json({ ok: true, ...accepted });
-    setSessionCookie(
-      response,
-      await buildSession({
-        userEmail: accepted.userEmail,
-        username: accepted.username,
-        personId: accepted.invite.personId,
-      }),
-    );
+    const session = await buildSession({
+      userEmail: accepted.userEmail,
+      username: accepted.username,
+      personId: accepted.invite.personId,
+    });
+    const pilot = inPasskeyPilot(session.personId);
+    const response = NextResponse.json({
+      ok: true, ...accepted, redirectPath: pilot ? "/passkeys?welcome=1" : accepted.redirectPath,
+    });
+    if (pilot) session.passwordVerifiedAt = Date.now();
+    setSessionCookie(response, session);
     return response;
   } catch (error) {
     return NextResponse.json(

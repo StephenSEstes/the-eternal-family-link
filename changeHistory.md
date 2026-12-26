@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-26 (pending) — Preserve spaced usernames during invitation activation and add optional passkeys for one pilot member. See [pilot notes](docs/change-summary.md#famailink-passkey-pilot-20261226).
+
 - 2026-12-26 (live, `c8144d6`) — Deployed combined landmark review. Radcliffe Camera ranked first with sample GPS and family context. Verified mobile comparison, access boundaries and confirmed readback. See [Oxford production checks](docs/change-summary.md#famailink-landmark-review-20261225).
 
 - 2026-12-25 (live, `a6dc7c5`) — Verified Photo Memories details, Share context and access controls. Configured Vision-only production key and verified consent and face checks. Landmark recognition awaits Google billing and retest. See [scope and checks](docs/change-summary.md#famailink-photo-places-20261225).

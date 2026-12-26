@@ -8,6 +8,7 @@ import type { InvitePresentation } from "@/lib/invite/types";
 type InviteAcceptClientProps = {
   token: string;
   initialInvite: InvitePresentation;
+  pilot?: boolean;
 };
 
 function formatExpiry(value: string) {
@@ -22,7 +23,7 @@ function formatExpiry(value: string) {
   }).format(new Date(parsed));
 }
 
-export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientProps) {
+export function InviteAcceptClient({ token, initialInvite, pilot }: InviteAcceptClientProps) {
   const [invite, setInvite] = useState(initialInvite);
   const [username, setUsername] = useState(initialInvite.localUsername);
   const [password, setPassword] = useState("");
@@ -34,8 +35,8 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
     if (invite.status === "accepted") return "Invite Already Used";
     if (invite.status === "expired") return "Invite Expired";
     if (invite.status === "revoked") return "Invite Not Available";
-    return "Activate Famailink Access";
-  }, [invite.status]);
+    return pilot ? "Welcome to Famailink" : "Activate Famailink Access";
+  }, [invite.status,pilot]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,7 +69,7 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
         return;
       }
       if (payload.invite) setInvite(payload.invite);
-      window.location.href = payload.redirectPath;
+      window.location.replace(payload.redirectPath);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Invite acceptance failed.");
     } finally {
@@ -91,7 +92,9 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
       {invite.status === "pending" ? (
         <>
           <p className="lead">
-            This invite is for <strong>{invite.personDisplayName}</strong>. {invite.requiresExistingLogin ? "Enter your existing local username and password to approve Famailink access. Your password and other app access will not change." : "Choose a username and password to activate Famailink access."}
+            This invite is for <strong>{invite.personDisplayName}</strong>. {invite.requiresExistingLogin
+              ? pilot ? "Enter your password for The Eternal Family Link once. Then you can set up a passkey for future visits." : "Enter your existing local username and password to approve Famailink access. Your password and other app access will not change."
+              : "Choose a username and password to activate Famailink access."}
           </p>
 
           <div className="invite-summary-list">
@@ -137,17 +140,23 @@ export function InviteAcceptClient({ token, initialInvite }: InviteAcceptClientP
               />
             </label> : null}
             <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? "Activating..." : "Activate And Open Famailink"}
+              {busy ? "Activating..." : pilot ? "Continue" : "Activate And Open Famailink"}
             </button>
           </form>
 
-          <div className="invite-access-list">
+          {pilot && invite.requiresExistingLogin ? (
+            <details className="login-note">
+              <summary>Forgot your password?</summary>
+              <p>Reset it in The Eternal Family Link using the email above. Then return to this invitation with your new password.</p>
+              <a href="https://the-eternal-family-link.vercel.app/forgot-password" target="_blank" rel="noopener noreferrer">Reset password in a new tab</a>
+            </details>
+          ) : <div className="invite-access-list">
             <h2>Included Access</h2>
             <p className="muted" style={{ margin: "8px 0 0" }}>
               This invite activates your Famailink login. After sign-in, Famailink uses the relationships already linked
               to your profile for tree, sharing, and subscription defaults.
             </p>
-          </div>
+          </div>}
         </>
       ) : invite.status === "accepted" ? (
         <>

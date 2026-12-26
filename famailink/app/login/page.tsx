@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { BrandMark } from "@/components/FamailinkChrome";
 import { InstallFamailink } from "@/components/InstallFamailink";
 import { loginDestination } from "@/lib/auth/landing";
+import { hasPasskeyHint, runPasskeyAction } from "@/lib/auth/passkey-client";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -12,9 +13,34 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [device, setDevice] = useState(false);
+  const [usingKey, setUsingKey] = useState(false);
+  const [manage, setManage] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const management = params.get("managePasskey")==="1";
+    setManage(management);
+    setDevice(!management && !!window.PublicKeyCredential && !!navigator.credentials
+      && (hasPasskeyHint() || params.get("passkey")==="1"));
+  }, []);
+
+  async function signInWithPasskey() {
+    setUsingKey(true);
+    setError("");
+    try {
+      await runPasskeyAction("login");
+      window.location.href = loginDestination(window.location.search);
+    } catch {
+      setError("Passkey sign-in wasn’t completed. Try again or use your username and password.");
+    } finally {
+      setUsingKey(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || usingKey) return;
     setError("");
     try {
       setBusy(true);
@@ -28,7 +54,7 @@ export default function LoginPage() {
         setError(String(payload.error ?? "Login failed."));
         return;
       }
-      window.location.href = loginDestination(window.location.search);
+      window.location.href = manage && payload.passkeyPilot ? "/passkeys" : loginDestination(window.location.search);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Login failed.");
     } finally {
@@ -46,10 +72,15 @@ export default function LoginPage() {
             <small>Famailink MVP</small>
           </span>
         </div>
-        <h1 className="title">Local Sign In</h1>
-        <p className="lead">
+        <h1 className="title">{manage ? "Confirm your password" : device ? "Welcome back" : "Local Sign In"}</h1>
+        {device ? <div className="login-form">
+          <button className="primary-button" disabled={busy || usingKey} onClick={signInWithPasskey}>
+            {usingKey ? "Waiting for your device…" : "Sign in with a passkey"}
+          </button>
+          <p className="muted">Or sign in with your password</p>
+        </div> : <p className="lead">
           Use your username and password to sign in to your Famailink tree and preferences.
-        </p>
+        </p>}
         <form className="login-form" onSubmit={onSubmit}>
           <label className="field">
             <span className="field-label">Username</span>
@@ -78,11 +109,11 @@ export default function LoginPage() {
             />
             Show password
           </label>
-          <button className="primary-button" type="submit" disabled={busy}>
+          <button className={device?"secondary-button":"primary-button"} type="submit" disabled={busy || usingKey}>
             {busy ? "Signing in..." : "Sign in"}
           </button>
         </form>
-        {error ? <p className="error-text">{error}</p> : null}
+        {error ? <p className="error-text" role="alert">{error}</p> : null}
         <p className="login-note">
           <Link href="/forgot-password">Forgot Password?</Link>
         </p>

@@ -1,5 +1,10 @@
 # Design Choices
 
+## 2026-12-26
+
+- **Famailink passkey pilot.** Steve chose passkeys with a password fallback after a relative had difficulty moving between reset and invitation messages. For Famailink this supersedes password-only sign-in for the selected pilot member. Preserve the existing local account, recovery and initial password proof. Never treat possession of an invitation as sufficient to replace an existing login. Preserve the verified username including spaces when creating the session.
+- **Scope and privacy.** Restrict enrollment and authentication to one server-selected person on one configured HTTPS origin. Require a recent password sign-in for enrollment or removal, a discoverable credential and device user verification. Use single-use challenges. Retain public credential material only. Device unlock and biometrics stay with the device. Recheck live access and credential version, including after password changes. Keep password sign-in available when unsupported, skipped, canceled or disabled. No EFL sign-in changes. The first invitation needs Steve’s separate review before sending.
+
 ## 2026-12-25
 
 - **Nearby landmark review.** Steve approved combining recognition, GPS and family context because the Oxford photo produced either a nearby theatre or no clear match. Keep public site coordinates in an offline Wikidata index. Use photo GPS for approximate distances only during the authorized analysis. When GPS is missing, distinguish sites near a Google prediction from a camera location. Match names in the current post’s caption, topic and five most recent visible replies. One consented Google request may return several candidates under the existing monthly cap. Reordering or filtering requires no new analysis. Show the sources and let the member compare, skip or correct before final confirmation. Save only the chosen name and evidence category in the existing details object. Never save a shortlist, distances or coordinates.
