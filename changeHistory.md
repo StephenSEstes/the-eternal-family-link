@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-25 (live, `a6dc7c5`) — Verified Photo Memories places, device and photographer details, Share context and access controls on the production alias. See [scope and checks](docs/change-summary.md#famailink-photo-places-20261225).
+- 2026-12-25 (live, `a6dc7c5`) — Verified Photo Memories details, Share context and access controls. Configured Vision-only production key and verified consent and face checks. Landmark recognition awaits Google billing and retest. See [scope and checks](docs/change-summary.md#famailink-photo-places-20261225).
 
 - 2026-12-25 (live, `93c9e49`) — Famailink phone tree, invitations and welcome, family administration, seven-day objections, confirmed deaths, succession and private Share suggestions. Verified the migration, corrected Tree rendering and checked the production alias with disposable accounts. See [scope and verification](docs/change-summary.md#famailink-tree-20261225).
 
