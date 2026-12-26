@@ -1,5 +1,5 @@
 import { it, expect, beforeEach, vi } from "vitest";
-import { captureDate, validDate, validReview, pointAt } from "@/lib/media/memories";
+import { captureDate, validDate, validReview, pointAt, emptyDetails } from "@/lib/media/memories";
 import { GET, POST } from "@/app/api/memories/route";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { loadMemory, memorySource } from "@/lib/media/memories.server";
@@ -32,7 +32,7 @@ it("requires an authorized source before reading bytes, and rechecks after recog
   memorySource.mockResolvedValueOnce({ FILE_ID: "file" }).mockResolvedValueOnce(null);
   analyzeMemory.mockResolvedValue({ faces: [] });
   expect((await POST(request())).status).toBe(404);
-  expect(analyzeMemory).toHaveBeenCalledWith("viewer", { FILE_ID: "file" }, false);
+  expect(analyzeMemory).toHaveBeenCalledWith("viewer", { FILE_ID: "file" }, false, false);
   memorySource.mockResolvedValue({ FILE_ID: "file" });
   expect((await POST(request())).headers.get("cache-control")).toContain("no-store");
 });
@@ -51,6 +51,11 @@ it("keeps tap locations proportional and rejects unknown IDs, duplicates and inv
   ])
     expect(validReview({ ...review, faces }, ["a"], "1987")).toBe(false);
   expect(validReview({ ...review, revision: -1 }, ["a"], "1987")).toBe(false);
+  const details={...emptyDetails(),landmark:"Radcliffe Camera",evidence:{landmark:"landmark"}};
+  expect(validReview({...review,details},["a"],"1987")).toBe(true);
+  for(const bad of [{...details,gps:[1,2]}, {...details,evidence:{landmark:"gps"}}, {...details,evidence:{location:"gps"}},
+    {...details,landmark:"x".repeat(161)},{...details,photographer:"Amy"},null])
+    expect(validReview({...review,details:bad},["a"],"1987")).toBe(false);
 });
 it("preserves unknown dates, partial dates and the camera's local calendar date", () => {
   expect(captureDate("2024:02:29 23:59:00", "IMG_20230304.jpg")).toEqual({

@@ -23,8 +23,12 @@ async function memories(request: NextRequest) {
     if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
       return respond({ error: "invalid_type" }, 415);
     const body = await request.json().catch(() => null);
-    if (typeof body?.match !== "boolean") return respond({ error: "invalid_request" }, 400);
-    const result = await analyzeMemory(viewer, row, body.match);
+    if (
+      typeof body?.match !== "boolean" ||
+      (body.landmarks !== undefined && typeof body.landmarks !== "boolean")
+    )
+      return respond({ error: "invalid_request" }, 400);
+    const result = await analyzeMemory(viewer, row, body.match, body.landmarks === true);
     if (!(await memorySource(viewer, fileId, postId))) return respond({ error: "unavailable" }, 404);
     return respond(result);
   } catch (error) {

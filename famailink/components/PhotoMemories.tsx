@@ -5,7 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ShareDialog } from "./ShareUI";
 import { ActionFeedback } from "./ActionFeedback";
+import { FamilyStory, MemorySummary, PlaceFields, dayInReply } from "./PlaceMemory";
 import {
+  detailKeys,
+  emptyDetails,
+  validDetails,
+  type DetailKey,
+  type Evidence,
   pointAt,
   precisionLabels,
   validDate,
@@ -103,9 +109,37 @@ function Editor({
   const [precision, setPrecision] = useState(data.review.precision);
   const [source, setSource] = useState(data.review.source);
   const [match, setMatch] = useState(false);
+  const [landmarks, setLandmarks] = useState(false);
+  const [details, setDetails] = useState(data.review.details ?? emptyDetails);
+  const [reviewing, setReviewing] = useState(false);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (reviewing) reviewButton.current?.focus();
+  }, [reviewing]);
+  const showPlaces =
+    spots.length === 0 ||
+    !!data.review.details ||
+    detailKeys.some((k) => !!details[k]) ||
+    !!details.evidence.story;
+  function changeDetail(key: DetailKey, value: string, evidence: Evidence) {
+    setDetails((prev) => ({
+      ...prev,
+      [key]: value,
+      evidence: { ...prev.evidence, [key]: value ? evidence : undefined },
+    }));
+  }
+  function changeStory(text: string, evidence: Evidence) {
+    setDescription(text);
+    setDetails((prev) => ({ ...prev, evidence: { ...prev.evidence, story: text ? evidence : undefined } }));
+  }
+  function applyDate(value: string, evidence: typeof source) {
+    setPrecision("exact");
+    setDate(value);
+    setSource(evidence);
+  }
   const [suggestions, setSuggestions] = useState<Suggestions>();
   const [asking, setAsking] = useState(false);
-  const [question, setQuestion] = useState("Who’s in this photo, and when was it taken?");
+  const [question, setQuestion] = useState("");
   const [replies, setReplies] = useState(data.replies);
   const [imageError, setImageError] = useState(false);
   const [ratio, setRatio] = useState(1);
@@ -189,10 +223,12 @@ function Editor({
     }
   }
   async function analyze() {
+    const search = landmarks && data.landmarkEnabled && spots.length === 0;
+    setLandmarks(false);
     const res = await fetch(url(data.fileId, data.postId), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ match }),
+      body: JSON.stringify({ match, ...(search ? { landmarks: true } : {}) }),
     });
     if (!res.ok) throw Error("Analysis unavailable. You can still tap the photo and enter details.");
     const result: Suggestions = await res.json();
@@ -205,10 +241,26 @@ function Editor({
     openSpot(null);
     setMessage(
       result.notice ||
-        (fresh.length
+        (fresh.length || keep.length
           ? "Review the suggestions before saving."
-          : "No new faces found. Tap the photo to add a person."),
+          : "Review the place, camera and family story. Only details you choose will be saved."),
     );
+  }
+  function reviewedDetails() {
+    const draft = { ...details, evidence: { ...details.evidence } };
+    for (const key of detailKeys) {
+      draft[key] = draft[key].trim();
+      if (!draft[key]) delete draft.evidence[key];
+    }
+    if (!description.trim()) delete draft.evidence.story;
+    return draft;
+  }
+  function review() {
+    if (!validDate(date, precision)) return setError("Check the photo date or choose Unknown.");
+    if (!validDetails(reviewedDetails())) return setError("Check the place and photographer fields.");
+    setError("");
+    setMessage("");
+    setReviewing(true);
   }
   async function save() {
     if (!validDate(date, precision)) throw Error("Check the photo date or choose Unknown.");
@@ -223,7 +275,13 @@ function Editor({
         label,
         description,
         photoDate: date,
-        review: { revision: data.review.revision, faces, precision, source: date ? source : "unknown" },
+        review: {
+          revision: data.review.revision,
+          faces,
+          precision,
+          source: date ? source : "unknown",
+          ...(showPlaces ? { details: reviewedDetails() } : {}),
+        },
       }),
     });
     if (res.status === 409)
@@ -255,10 +313,21 @@ function Editor({
   const year = precision === "year" || precision === "approx";
   const thread =
     "/conversations?" + new URLSearchParams({ circleId: data.circleId, conversationId: data.conversationId });
+  const summary = (
+    <MemorySummary
+      details={reviewedDetails()}
+      label={label}
+      story={description}
+      date={date}
+      precision={precision}
+      names={ids.map((id) => people.get(id) || "Linked relative")}
+    />
+  );
   if (done)
     return (
       <div className="pm-panel">
         <h3 role="status">Photo memory saved</h3>
+        {showPlaces && summary}
         <p>{ids.length} linked. Only members with access to this conversation can view the photo.</p>
         {ids.map((id) => (
           <Link key={id} href={"/tree?personId=" + encode(id)}>
@@ -270,10 +339,44 @@ function Editor({
         </button>
       </div>
     );
+  if (reviewing)
+    return (
+      <div className="pm-panel">
+        <h3>Review memory</h3>
+        <p className="pm-caption">
+          Visible in {data.group} · {data.topic}
+        </p>
+        <ActionFeedback pending={busy} message={error} error={!!error} />
+        {summary}
+        {!details.photographer.trim() && (
+          <small>No photographer credit. The original contributor stays on the post.</small>
+        )}
+        <div className="pm-actions pm-bar">
+          <button
+            ref={reviewButton}
+            disabled={!!busy}
+            onClick={() => {
+              setReviewing(false);
+              setError("");
+            }}
+          >
+            Back to edit
+          </button>
+          <button
+            disabled={!!busy}
+            className="primary-button"
+            onClick={() => void run("Saving photo memory…", save)}
+          >
+            Confirm &amp; save
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="pm-panel">
       <p className="pm-caption">
         {data.group} · {data.topic}
+        {data.contributor && " · Shared by " + data.contributor}
       </p>
       <ActionFeedback pending={busy} message={error || message} error={!!error} />
       <fieldset disabled={!!busy} className="pm-body">
@@ -336,7 +439,7 @@ function Editor({
             </div>
           )}
           <div className="pm-bar">
-            <small>Tap a face to identify it</small>
+            <small>{showPlaces ? "People connected to this memory" : "Tap a face to identify it"}</small>
             <button onClick={() => openSpot(-1)}>Link by name</button>
           </div>
           {active !== null && (
@@ -436,22 +539,43 @@ function Editor({
             ))}
           </div>
           <details className="pm-tools" open={!suggestions || undefined}>
-            <summary>Find faces and photo details</summary>
+            <summary>Find people, places and camera details</summary>
             <small>Use OCI Vision on this photo. Suggestions stay private until you save.</small>
             <label className="pm-check">
               <input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} />
               Suggest names from reviewed photos in this conversation
             </label>
+            {data.landmarkEnabled && !spots.length && (
+              <label className="pm-check">
+                <input type="checkbox" checked={landmarks} onChange={(e) => setLandmarks(e.target.checked)} />
+                <span>
+                  Look for a landmark with Google Cloud Vision
+                  <small>
+                    {" "}
+                    If Oracle detects no faces, send a resized copy without metadata to Google for this
+                    analysis. Detection can miss people.
+                  </small>
+                </span>
+              </label>
+            )}
             <button onClick={() => void run("Checking faces and camera details…", analyze)}>
               Analyze photo
             </button>
           </details>
         </section>
         <section>
+          {showPlaces && (
+            <PlaceFields
+              details={details}
+              change={changeDetail}
+              hints={suggestions?.place}
+              contributor={data.contributor}
+            />
+          )}
           {suggestions && (
             <div className="pm-picker">
-              <strong>Suggestions</strong>
-              {caption && (
+              <strong>{showPlaces ? "Capture date" : "Suggestions"}</strong>
+              {caption && !showPlaces && (
                 <>
                   <p>{caption}</p>
                   <div className="pm-bar">
@@ -463,13 +587,7 @@ function Editor({
                 </>
               )}
               {suggestions.date ? (
-                <button
-                  onClick={() => {
-                    setPrecision("exact");
-                    setDate(suggestions.date);
-                    setSource(suggestions.source);
-                  }}
-                >
+                <button onClick={() => applyDate(suggestions.date, suggestions.source)}>
                   Use {suggestions.date} · {suggestions.source === "camera" ? "Camera date" : "Filename clue"}
                 </button>
               ) : (
@@ -481,15 +599,24 @@ function Editor({
             Title
             <input maxLength={512} value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
-          <label>
-            Description
-            <textarea
-              rows={3}
-              maxLength={12000}
+          {showPlaces ? (
+            <FamilyStory
+              data={data}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              change={changeStory}
+              source={details.evidence.story}
             />
-          </label>
+          ) : (
+            <label>
+              Description
+              <textarea
+                rows={3}
+                maxLength={12000}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </label>
+          )}
           <label>
             Date precision
             <select value={precision} onChange={(e) => changePrecision(e.target.value as Precision)}>
@@ -517,7 +644,9 @@ function Editor({
                   ? "From camera metadata"
                   : source === "filename"
                     ? "From filename · Verify before saving"
-                    : "Entered by family"}
+                    : source === "reply"
+                      ? "From family reply"
+                      : "Entered by family"}
               </small>
             </label>
           )}
@@ -526,7 +655,12 @@ function Editor({
             <div className="pm-picker">
               <label>
                 Ask {data.group}
-                <textarea ref={questionField} maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} />
+                <textarea
+                  ref={questionField}
+                  maxLength={500}
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                />
               </label>
               <small>This sends a reply to {data.topic}. Group members may receive an alert.</small>
               <button disabled={!question.trim()} onClick={() => void run("Posting your question…", ask)}>
@@ -537,24 +671,69 @@ function Editor({
           {!!replies.length && (
             <details>
               <summary>Recent replies ({replies.length})</summary>
-              {replies.map((r, i) => (
-                <p key={i}>
-                  <strong>{r.author}</strong> {r.text}
-                </p>
-              ))}
+              {replies.map((r, i) => {
+                const day = dayInReply(r.text);
+                return (
+                  <div key={i} className="pm-reply">
+                    <p>
+                      <strong>{r.author}</strong> {r.text}
+                    </p>
+                    {showPlaces && (
+                      <div className="pm-bar">
+                        {day && <button onClick={() => applyDate(day, "reply")}>Use {day}</button>}
+                        {r.author && r.author !== "You" && r.author.length <= 160 && (
+                          <button onClick={() => changeDetail("photographer", r.author, "reply")}>
+                            Credit {r.author} as photographer
+                          </button>
+                        )}
+                        {!description.includes(r.text) && description.length + r.text.length + 1 <= 12000 && (
+                          <button
+                            onClick={() =>
+                              changeStory([description, r.text].filter(Boolean).join("\n"), "reply")
+                            }
+                          >
+                            Add reply to story
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
               <Link href={thread}>Open conversation</Link>
             </details>
           )}
         </section>
       </fieldset>
       <div className="pm-bar pm-actions">
-        <button disabled={!!busy} onClick={() => setAsking(!asking)}>
+        <button
+          disabled={!!busy}
+          onClick={() => {
+            if (!asking && !question)
+              setQuestion(
+                showPlaces
+                  ? "Who took this photo, where were we and what do you remember about that day?"
+                  : "Who’s in this photo, and when was it taken?",
+              );
+            setAsking(!asking);
+          }}
+        >
           {asking ? "Cancel question" : "Ask family"}
         </button>
         {active !== null ? (
-          <button disabled={!!busy} onClick={() => openSpot(null)}>Back to details</button>
+          <button disabled={!!busy} onClick={() => openSpot(null)}>
+            Back to details
+          </button>
+        ) : showPlaces ? (
+          <button disabled={!!busy || asking} className="primary-button" onClick={review}>
+            Review &amp; save
+          </button>
         ) : (
-          <button disabled={!!busy || asking} className="primary-button" onClick={() => void run("Saving photo memory…", save)}>
+          <button
+            disabled={!!busy || asking}
+            className="primary-button"
+            onClick={() => void run("Saving photo memory…", save)}
+          >
             Save memory
           </button>
         )}

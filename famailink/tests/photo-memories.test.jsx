@@ -6,6 +6,9 @@ import { PhotoMemories } from "@/components/PhotoMemories";
 
 const person = { personId: "sam", displayName: "Sam Morgan" };
 const data = {
+  contributor: "Amy Estes",
+  landmarkEnabled: true,
+  caption: "Evening walk",
   postId: "post",
   fileId: "f",
   circleId: "g",
@@ -19,7 +22,7 @@ const data = {
   review: { source: "unknown", precision: "unknown", revision: 2, faces: [] },
   taggedPeople: [{ personId: "emma", displayName: "Emma" }],
   people: [person],
-  replies: [],
+  replies: [{author:"Amy Estes", text:"December 22nd, 2025 with Grandma."}],
 };
 let root, host, requests, saved;
 const button = (label) => [...host.querySelectorAll("button")].find((b) => b.textContent.trim() === label);
@@ -97,4 +100,43 @@ it("asks only after explicit send and uses the original post's reply route", asy
   await click(button("Send question"));
   expect(requests[0][0]).toBe("/api/conversations/circles/g/conversations/c/posts/post/comments");
   expect(host.textContent).toContain("Question posted");
+});
+
+it("requires explicit place and photographer approval and a final save before writing", async()=>{
+  const answer={faces:[],date:"2025-12-22",source:"camera",description:"A scene with sky and clouds.",label:"Sky",notice:"",
+    place:{landmark:"Radcliffe Camera",camera:"iPhone",location:"Oxford, England",locationSource:"gps"}};
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>answer});
+  const consent=[...host.querySelectorAll("input[type=checkbox]")].find(el=>el.parentElement.textContent.includes("Google"));
+  await click(consent);
+  await click(button("Analyze photo"));
+  expect(JSON.parse(fetch.mock.calls[1][1].body).landmarks).toBe(true);
+  expect(consent.checked).toBe(false);
+  expect(host.textContent).not.toContain("sky and clouds");
+  await click(button("Use Radcliffe Camera · Landmark recognition"));
+  await click(button("Use Oxford, England · Near photo GPS · GeoNames"));
+  await click(button("Use iPhone · Camera metadata"));
+  await click(button("Use 2025-12-22 · Camera date"));
+  await click(button("Add to story"));
+  await click(button("Review & save"));
+  expect(host.textContent).toContain("No photographer credit");
+  expect(host.textContent).toContain("Family caption");
+  expect(host.textContent).toContain("Evening walk");
+  expect(requests).toEqual([]);
+  await click(button("Back to edit"));
+  await click(button("Confirm Amy Estes took it"));
+  await click(button("Review & save"));
+  fetch.mockRejectedValueOnce(new TypeError("offline"));
+  await click(button("Confirm & save"));
+  expect(host.textContent).toContain("draft is still here");
+  await click(button("Confirm & save"));
+  expect(requests[0][1]).toMatchObject({personIds:["emma"],photoDate:"2025-12-22",
+    review:{faces:[],details:{landmark:"Radcliffe Camera",camera:"iPhone",photographer:"Amy Estes",
+      evidence:{landmark:"landmark",location:"gps",story:"share",photographer:"contributor"}}}});
+});
+it("can take just a date from a reply without copying the comment or crediting the sender",async()=>{
+  await click(button("Use 2025-12-22"));
+  await click(button("Review & save"));
+  await click(button("Confirm & save"));
+  expect(requests[0][1]).toMatchObject({description:"Family caption",photoDate:"2025-12-22",
+    review:{source:"reply",details:{photographer:""}}});
 });

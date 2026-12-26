@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-25 (production release) — Photo Memories adds places, device and photographer details, Share context and optional landmark recognition. Applied the additive migration. See [scope and checks](docs/change-summary.md#famailink-photo-places-20261225).
+
 - 2026-12-25 (live, `93c9e49`) — Famailink phone tree, invitations and welcome, family administration, seven-day objections, confirmed deaths, succession and private Share suggestions. Verified the migration, corrected Tree rendering and checked the production alias with disposable accounts. See [scope and verification](docs/change-summary.md#famailink-tree-20261225).
 
 - 2026-12-24 (live) — Famailink Vision limits and Settings approvals deployed in `2250279`. Oracle monthly alerts are active. See [release checks](docs/change-summary.md).

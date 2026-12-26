@@ -173,6 +173,34 @@
   padding-block: 8px;
 }
 .pm-panel .pm-caption { margin: 0; }
+.pm-places, .pm-detail, .pm-summary {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.pm-detail, .pm-reply, .pm-summary > div {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.pm-panel .pm-detail button, .pm-panel .pm-reply button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  justify-content: flex-start;
+  color: var(--accent-strong);
+}
+.pm-summary { margin: 0; }
+.pm-summary dt { font-size: 13px; color: var(--text-muted); }
+.pm-summary dd { margin: 3px 0 0; font-weight: 600; white-space: pre-wrap; }
+.pm-tools label small { display: block; margin-top: 4px; }
+.pm-panel .pm-check span { min-width: 0; }
+.pm-detail-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.pm-panel .pm-detail input, .pm-panel .pm-detail button { min-width: 0; min-height: 44px; }
+.pm-panel .pm-detail-line button { padding: 6px; border: none; background: transparent; }
+.pm-panel .pm-detail-line small { display: block; font-weight: 400; }
+.pm-panel .pm-detail-line button:first-child { color: var(--text); }
+.pm-panel .pm-detail:first-child .pm-detail-line button:first-child { font-size: 18px; font-weight: 650; }
 .pm-panel :is(input, textarea, select, summary, button) { scroll-margin-block: 60px 80px; }
 .pm-panel .pm-actions button {
   flex: auto;

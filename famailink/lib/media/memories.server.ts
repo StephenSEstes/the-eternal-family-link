@@ -9,7 +9,8 @@ import {
   listPeopleLite,
   listRelationshipsLite,
 } from "@/lib/family/store";
-import type { MemoryData, MemoryPerson, Review } from "./memories";
+import { validDetails, type MemoryData, type MemoryPerson, type Review } from "./memories";
+import { landmarkEnabled } from "./landmarks.server";
 
 const format = { outFormat: oracledb.OUT_FORMAT_OBJECT };
 type Row = Record<string, string>;
@@ -63,7 +64,10 @@ export async function photoPeople(viewer: string, circleId: string) {
 export async function memorySource(viewer: string, fileId: string, postId: string) {
   return withConnection(async (db) => {
     const result = await db.execute(
-      `SELECT p.post_id,p.thread_id,p.conversation_id,a.file_id,a.media_id,a.label,a.description,
+      `SELECT p.post_id,p.thread_id,p.conversation_id,p.author_display_name,p.caption_text,
+        a.file_id,a.media_id,a.label,a.description,v.details_json,
+        CASE WHEN EXISTS (SELECT 1 FROM famailink_photo_faces f WHERE f.file_id=a.file_id)
+          THEN 1 ELSE 0 END AS has_faces,
         a.file_name,a.photo_date,a.original_object_key,a.file_size_bytes,v.date_precision,v.date_source,v.revision,
         COALESCE(m.group_display_name,g.audience_label,'Family group') AS group_name,c.title AS topic
       ${source()} ${fileId ? "AND p.file_id=:fileId" : "AND v.file_id IS NULL"} ${postId ? "AND p.post_id=:postId" : ""}
@@ -108,6 +112,11 @@ export async function loadMemory(viewer: string, row: Row): Promise<MemoryData> 
               : "exact")) as Review["precision"],
       faces: [],
     };
+    if (row.DETAILS_JSON) {
+      const details: unknown = JSON.parse(row.DETAILS_JSON);
+      if (!validDetails(details)) throw Error("invalid_photo_details");
+      review.details = details;
+    }
     const taggedPeople: MemoryPerson[] = [];
     for (const r of links.rows as Row[]) {
       taggedPeople.push({ personId: r.ENTITY_ID, displayName: r.NAME });
@@ -124,6 +133,9 @@ export async function loadMemory(viewer: string, row: Row): Promise<MemoryData> 
       review,
       taggedPeople,
       people,
+      contributor: row.AUTHOR_DISPLAY_NAME || "",
+      caption: (row.CAPTION_TEXT || "").slice(0, 1200),
+      landmarkEnabled: landmarkEnabled() && Number(row.HAS_FACES) === 0,
       group: row.GROUP_NAME,
       topic: row.TOPIC,
       postId: row.POST_ID,

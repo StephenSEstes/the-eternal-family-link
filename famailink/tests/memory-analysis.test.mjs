@@ -2,14 +2,17 @@ import { it, expect, vi, afterEach } from "vitest";
 import sharp from "sharp";
 import { analyzeMemory } from "@/lib/media/memory-analysis.server";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
-import { photoPeople, referencePhotos } from "@/lib/media/memories.server";
+import { photoPeople, referencePhotos, memorySource } from "@/lib/media/memories.server";
+import { withConnection } from "@/lib/oci/client";
+import { nearbyCity } from "@/lib/media/photo-location.server";
+vi.mock("@/lib/oci/client",()=>({withConnection:vi.fn()}));
 import { reserveVision } from "@/lib/media/vision-budget.server";
 vi.mock("@/lib/media/vision-budget.server", () => ({ reserveVision: vi.fn(async () => "ok") }));
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock("@/lib/oci/object-storage", () => ({ readOciUploadObject: vi.fn() }));
 vi.mock("@/lib/oci/auth", () => ({ getOciAuthenticationProvider: () => ({ provider: {} }) }));
-vi.mock("@/lib/media/memories.server", () => ({ photoPeople: vi.fn(), referencePhotos: vi.fn() }));
+vi.mock("@/lib/media/memories.server", () => ({ memorySource:vi.fn(),photoPeople: vi.fn(), referencePhotos: vi.fn() }));
 vi.mock("oci-aivision", () => ({ AIServiceVisionClient: class { endpoint="https://example.test"; } }));
 vi.mock("oci-common", () => ({
   DefaultRequestSigner: class {},
@@ -19,7 +22,65 @@ vi.mock("oci-common", () => ({
 const row={ FILE_NAME:"scan-2024-07-06.jpg", FILE_SIZE_BYTES:"800", ORIGINAL_OBJECT_KEY:"private", THREAD_ID:"g" };
 const fixture=()=>sharp({create:{width:30,height:30,channels:3,background:"green"}})
   .withExif({IFD2:{DateTimeOriginal:"1987:07:04 10:05:03"}}).jpeg().toBuffer();
-afterEach(()=>{vi.unstubAllEnvs();vi.resetAllMocks();});
+afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();vi.resetAllMocks();});
+
+const oxford={...row, FILE_ID:"sample",POST_ID:"post",HAS_FACES:0,CAPTION_TEXT:"private caption",AUTHOR_DISPLAY_NAME:"Amy Estes"};
+async function preparePlace(){
+  vi.stubEnv("OCI_REGION","region");vi.stubEnv("OCI_VISION_COMPARTMENT_OCID","private-compartment");
+  vi.stubEnv("FAMAILINK_GOOGLE_VISION_KEY","test-key");
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>({responses:[{
+    landmarkAnnotations:[{description:"Radcliffe Camera",score:0.99,locations:[{latLng:{latitude:51.75,longitude:-1.25}}]}]
+  }]})}));
+  memorySource.mockResolvedValue(oxford);
+  withConnection.mockResolvedValue(true);
+  const bytes=await sharp({create:{width:1800,height:100,channels:3,background:"blue"}})
+    .withExif({IFD0:{Make:"Apple",Model:"iPhone 16 Pro"},IFD2:{DateTimeOriginal:"2025:12:22 23:35:04"},
+      IFD3:{GPSLatitudeRef:"N",GPSLongitudeRef:"W",GPSLatitude:"51/1 45/1 12/1",GPSLongitude:"1/1 15/1 14/1"}})
+    .jpeg().toBuffer();
+  readOciUploadObject.mockResolvedValue(bytes);
+  send.mockResolvedValue({ok:true,json:async()=>({detectedFaces:null,faceDetectionModelVersion:"2.0.13",errors:[]})});
+}
+it("resolves the camera date and city locally, sends only resized pixels after consent",async()=>{
+  await preparePlace();
+  const basic=await analyzeMemory("me",oxford,false);
+  expect(basic).toMatchObject({date:"2025-12-22",source:"camera",place:{camera:"Apple iPhone 16 Pro",location:"Oxford, England",locationSource:"gps"}});
+  expect(fetch).not.toHaveBeenCalled();
+  const result=await analyzeMemory("me",oxford,false,true);
+  expect(result.place.landmark).toBe("Radcliffe Camera");
+  expect(fetch).toHaveBeenCalledOnce();
+  const [url,request]=fetch.mock.calls[0];
+  expect(url).toBe("https://vision.googleapis.com/v1/images:annotate");
+  const payload=JSON.parse(request.body);
+  const bytes=Buffer.from(payload.requests[0].image.content,"base64");
+  expect(payload).toEqual({requests:[{image:{content:expect.any(String)},features:[{type:"LANDMARK_DETECTION",maxResults:1}]}]});
+  const metadata=await sharp(bytes).metadata();
+  expect(metadata.exif).toBeUndefined();expect(metadata.width).toBe(1600);
+  expect(JSON.stringify(result)).not.toMatch(/private caption|Estes|test-key|51\.75|latitude|longitude/i);
+  expect(await nearbyCity(0,0)).toBeUndefined();expect(await nearbyCity(95,-1)).toBeUndefined();
+});
+it("never exports on absent detection, errors, detected or reviewed faces, lost access or disabled configuration",async()=>{
+  await preparePlace();
+  const clear={detectedFaces:null,faceDetectionModelVersion:"2.0.13",errors:[]};
+  for(const scene of [{},{detectedFaces:null},{...clear,errors:[{}]},{...clear,detectedFaces:[{}]},
+    {...clear,detectedFaces:undefined},{...clear,faceDetectionModelVersion:null},{...clear,errors:null}]){
+    send.mockResolvedValueOnce({ok:true,json:async()=>scene});
+    await analyzeMemory("me",oxford,false,true);
+  }
+  await analyzeMemory("me",{...oxford,HAS_FACES:1},false,true);
+  memorySource.mockResolvedValueOnce(undefined);
+  await analyzeMemory("me",oxford,false,true);
+  vi.stubEnv("FAMAILINK_GOOGLE_VISION_KEY","");
+  await analyzeMemory("me",oxford,false,true);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(withConnection).not.toHaveBeenCalled();
+});
+it("retains local evidence through provider failures and resolves a landmark city without EXIF GPS",async()=>{
+  await preparePlace();
+  fetch.mockRejectedValueOnce(Error("unavailable"));
+  expect(await analyzeMemory("me",oxford,false,true)).toMatchObject({place:{location:"Oxford, England"},notice:expect.stringContaining("unavailable")});
+  readOciUploadObject.mockResolvedValue(await fixture());
+  expect((await analyzeMemory("me",oxford,false,true)).place).toMatchObject({location:"Oxford, England",locationSource:"landmark"});
+});
 
 it("retains camera data without Vision, without comparing any reference photos",async()=>{
   vi.stubEnv("OCI_REGION","");

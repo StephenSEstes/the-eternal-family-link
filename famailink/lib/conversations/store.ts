@@ -1756,6 +1756,10 @@ export async function replaceConversationPostTags(input: {
         date_source=:dateSource,revision=revision+1 WHERE file_id=:fileId`,fields);
       else await connection.execute(`INSERT INTO famailink_photo_reviews(file_id,date_precision,date_source)
         VALUES (:fileId,:precisionValue,:dateSource)`,fields);
+      // Older clients can update other fields without erasing reviewed place details.
+      if(input.review.details!==undefined)await connection.execute(
+        "UPDATE famailink_photo_reviews SET details_json=:details WHERE file_id=:fileId",
+        {fileId,details:JSON.stringify(input.review.details)});
       await connection.execute("DELETE FROM famailink_photo_faces WHERE file_id=:fileId",{fileId});
       for(const f of faces)await connection.execute(`INSERT INTO famailink_photo_faces
         (file_id,person_id,center_x,center_y,face_width,face_height) VALUES (:fileId,:personId,:x,:y,:w,:h)`,

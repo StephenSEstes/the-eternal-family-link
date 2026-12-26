@@ -6,7 +6,9 @@ import { AIServiceVisionClient } from "oci-aivision";
 import { getOciAuthenticationProvider } from "@/lib/oci/auth";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
 import { captureDate, type Region, type Suggestions } from "./memories";
-import { photoPeople, referencePhotos } from "./memories.server";
+import { memorySource, photoPeople, referencePhotos } from "./memories.server";
+import { findLandmark, landmarkEnabled } from "./landmarks.server";
+import { nearbyCity } from "./photo-location.server";
 import { reserveVision } from "./vision-budget.server";
 
 type Row = Record<string, string>;
@@ -15,7 +17,25 @@ type Detection = {
   embeddings?: number[];
 };
 type Label = { name: string; confidence: number };
-type Insight = { detectedFaces?: Detection[]; labels?: Label[]; imageObjects?: Label[]; errors?: unknown[] };
+type Insight = {
+  detectedFaces?: Detection[] | null;
+  faceDetectionModelVersion?: string;
+  labels?: Label[];
+  imageObjects?: Label[];
+  errors?: unknown[];
+};
+
+// OCI Phoenix returns explicit null for zero faces. A missing field or model
+// version is inconclusive, as is any partial failure or malformed face.
+function noFaces(scene: Insight) {
+  return (
+    typeof scene.faceDetectionModelVersion === "string" &&
+    !!scene.faceDetectionModelVersion.trim() &&
+    Array.isArray(scene.errors) &&
+    scene.errors.length === 0 &&
+    (scene.detectedFaces === null || (Array.isArray(scene.detectedFaces) && scene.detectedFaces.length === 0))
+  );
+}
 class VisionLimit extends Error {}
 async function vision(viewer: string, bytes: Buffer, match = false): Promise<Insight> {
   const region = process.env.OCI_REGION?.trim();
@@ -49,9 +69,11 @@ async function vision(viewer: string, bytes: Buffer, match = false): Promise<Ins
   });
   const permission = await reserveVision(viewer, features.length, !match);
   if (permission !== "ok") {
-    throw new VisionLimit(permission === "daily"
-      ? "You’ve reached today’s analysis limit. Ask an administrator for 25 more or wait until midnight UTC. You can still tag people manually."
-      : "The monthly photo analysis limit has been reached. You can still tag people manually.");
+    throw new VisionLimit(
+      permission === "daily"
+        ? "You’ve reached today’s analysis limit. Ask an administrator for 25 more or wait until midnight UTC. You can still tag people manually."
+        : "The monthly photo analysis limit has been reached. You can still tag people manually.",
+    );
   }
   const response = await httpClient.send(request);
   if (!response.ok) throw Error("vision_unavailable");
@@ -143,15 +165,45 @@ async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Sugges
   }
 }
 
-export async function analyzeMemory(viewer: string, row: Row, match: boolean): Promise<Suggestions> {
+export async function analyzeMemory(
+  viewer: string,
+  row: Row,
+  match: boolean,
+  landmarks = false,
+): Promise<Suggestions> {
   const data = await original(row);
-  const exif = await exifr.parse(data, { pick: ["DateTimeOriginal"], reviveValues: false }).catch(() => null);
+  const exif = await exifr
+    .parse(data, {
+      pick: [
+        "DateTimeOriginal",
+        "Make",
+        "Model",
+        "GPSLatitude",
+        "GPSLatitudeRef",
+        "GPSLongitude",
+        "GPSLongitudeRef",
+      ],
+      reviveValues: false,
+    })
+    .catch(() => null);
+  const camera = [exif?.Make, exif?.Model]
+    .filter((v): v is string => typeof v === "string" && !!v.trim())
+    .map((v) => v.trim())
+    .join(" ")
+    .replace(/\p{Cc}/gu, "")
+    .slice(0, 160)
+    .trim();
+  const location =
+    /^[NS]$/.test(exif?.GPSLatitudeRef) && /^[EW]$/.test(exif?.GPSLongitudeRef)
+      ? await nearbyCity(exif.latitude, exif.longitude).catch(() => undefined)
+      : undefined;
   const result: Suggestions = {
     ...captureDate(exif?.DateTimeOriginal, row.FILE_NAME || ""),
     faces: [],
     label: "",
     description: "",
     notice: "",
+    place: { camera, ...(location ? { location, locationSource: "gps" } : {}) },
   };
   try {
     const bytes = await prepare(data);
@@ -190,17 +242,49 @@ export async function analyzeMemory(viewer: string, row: Row, match: boolean): P
         : "";
     if (scene.errors?.length)
       result.notice = "Some suggestions are unavailable. Tap the photo to identify anyone missed.";
+    if (landmarks && !count && landmarkEnabled()) {
+      if (!noFaces(scene) || Number(row.HAS_FACES) !== 0) {
+        result.notice = "Landmark search skipped. We couldn’t confirm a face-free photo.";
+      } else {
+        try {
+          const current = await memorySource(viewer, row.FILE_ID, row.POST_ID);
+          if (
+            !current ||
+            Number(current.HAS_FACES) !== 0 ||
+            current.ORIGINAL_OBJECT_KEY !== row.ORIGINAL_OBJECT_KEY
+          )
+            throw Error("photo_changed");
+          const hint = await findLandmark(bytes);
+          if (hint.notice) result.notice = hint.notice;
+          if (hint.landmark) {
+            result.place = {
+              ...result.place,
+              landmark: hint.landmark,
+              ...(!location && hint.location ? { location: hint.location, locationSource: "landmark" } : {}),
+            };
+          }
+        } catch {
+          result.notice = "Landmark search unavailable. You can still enter a place.";
+        }
+      }
+    }
     if (match && count) {
       try {
         await matchNames(viewer, row, bytes, result.faces);
         if (!result.faces.some((f) => f.suggestion))
           result.notice = "No clear name matches in the reviewed photos in this conversation.";
       } catch (error) {
-        result.notice = error instanceof VisionLimit ? error.message : "Name matching is unavailable. Tap a face to identify it.";
+        result.notice =
+          error instanceof VisionLimit
+            ? error.message
+            : "Name matching is unavailable. Tap a face to identify it.";
       }
     }
   } catch (error) {
-    result.notice = error instanceof VisionLimit ? error.message : "Vision is unavailable. Tap the photo to identify people manually.";
+    result.notice =
+      error instanceof VisionLimit
+        ? error.message
+        : "Vision is unavailable. Review camera clues or enter details manually.";
   }
   return result;
 }

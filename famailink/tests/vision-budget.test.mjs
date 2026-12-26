@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { withConnection } from "@/lib/oci/client";
+import { reserveLandmark, findLandmark } from "@/lib/media/landmarks.server";
 import { monthlyLimit, reserveVision, approveVision, visionUsage } from "@/lib/media/vision-budget.server";
 import { GET, PUT } from "@/app/api/memories/usage/route";
 import { requireRouteSession } from "@/lib/auth/guards";
@@ -19,6 +20,8 @@ beforeEach(() => {
   db.function("nvl", (a,b)=>a??b);
   db.exec(`CREATE TABLE famailink_vision_budget(budget_id PRIMARY KEY,month_utc,operations);
     INSERT INTO famailink_vision_budget VALUES(1,'2026-12',0);
+    CREATE TABLE famailink_landmark_budget(budget_id PRIMARY KEY,month_utc,operations);
+    INSERT INTO famailink_landmark_budget VALUES(1,'2026-12',899);
     CREATE TABLE famailink_vision_daily(person_id PRIMARY KEY,day_utc,attempts,extra_attempts DEFAULT 0,approved_by);
     CREATE TABLE famailink_app_access(person_id,app_role,is_enabled);
     CREATE TABLE user_access(person_id,is_enabled);
@@ -41,7 +44,21 @@ beforeEach(() => {
     rollback(){db.exec("ROLLBACK");this.release()},
   }));
 });
-afterEach(()=>{db.close();vi.useRealTimers();vi.unstubAllEnvs()});
+afterEach(()=>{db.close();vi.useRealTimers();vi.unstubAllEnvs();vi.unstubAllGlobals()});
+
+it("limits concurrent landmark requests, does not refund failed sends and rolls over independently",async()=>{
+  expect(await Promise.all([reserveLandmark(),reserveLandmark()])).toEqual([true,false]);
+  vi.stubEnv("FAMAILINK_GOOGLE_VISION_KEY","sample");
+  vi.stubGlobal("fetch",vi.fn().mockRejectedValue(Error("timeout")));
+  expect((await findLandmark(Buffer.from("sample"))).notice).toMatch(/limit/);
+  expect(fetch).not.toHaveBeenCalled();
+  vi.setSystemTime(new Date("2027-01-01T00:00Z"));
+  await expect(findLandmark(Buffer.from("sample"))).rejects.toThrow("timeout");
+  expect(db.prepare("select * from famailink_landmark_budget").get()).toMatchObject({operations:1,month_utc:"2027-01"});
+  db.exec("delete from famailink_landmark_budget");
+  await expect(findLandmark(Buffer.from("sample"))).rejects.toThrow("budget_unavailable");
+  expect(fetch).toHaveBeenCalledOnce();
+});
 
 it("serializes competing requests and resets by UTC month",async()=>{
   vi.stubEnv("FAMAILINK_VISION_MONTHLY_LIMIT","4");

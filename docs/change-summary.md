@@ -13,6 +13,13 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-photo-places-20261225"></a>
+## 2026-12-25 (Famailink places and family stories, production release)
+
+- **Code and schema change.** Analyze a photo without faces. The old editor suggested a generic scene and prompted for people. The analyzer read only the capture date and the review schema lacked place and photographer details. Add a checked JSON field to the existing locked review, keep its original date evidence, and use the existing description for the approved family story.
+- **Design change.** Steve approved offline city hints from original GPS, explicit photographer credit and family review of the current photo’s Share context. Optional Google landmark detection requires a dedicated key, explicit consent, a successful face-free Oracle check and a separate 900/month budget. The Phoenix Oxford sample returned null faces with model version 2.0.13 and no errors. Reject missing detection signals and partial failures. No family metadata is sent to Google.
+- **Verification.** Applied the [additive migration](../famailink/migrations/README.md#photo-memories-places-rollout). The original review remained, all six constraints validated and the counter started at zero. Lint, typecheck, 269 tests and production build passed. Verify isolation, opt-in, attribution, unchanged originals, stale edits and readback on the live alias. Google stays off until configured. Restore the preceding app if needed, retaining the new data.
+
 <a id="famailink-tree-20261225"></a>
 ## 2026-12-25 (Famailink family tree, live)
 

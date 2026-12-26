@@ -1,6 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
-import { memorySource, referencePhotos } from "@/lib/media/memories.server";
+import { loadMemory, memorySource, referencePhotos } from "@/lib/media/memories.server";
+vi.mock("@/lib/oci/object-storage",()=>({mediaObjectUrl:()=>"/private"}));
+vi.mock("@/lib/access/blocks",()=>({listBlockedPersonIds:async()=>[]}));
+vi.mock("@/lib/family/store",()=>({
+  listPeopleLite:async()=>[],listRelationshipsLite:async()=>[],
+  buildFamilyGraph:()=>({peopleById:new Map()}),computeTreeHitsForViewer:()=>new Map()
+}));
 import { withConnection } from "@/lib/oci/client";
 vi.mock("@/lib/oci/client", () => ({ withConnection: vi.fn() }));
 let db;
@@ -23,6 +29,11 @@ beforeEach(() => {
     INSERT INTO share_posts VALUES('p','g','c','f','famailink-person','active',2),('old','g','c','old','famailink-person','active',1);
     INSERT INTO media_assets VALUES('f','m','Title',NULL,'img.jpg',NULL,'private',888,'image'),('old','o','Earlier',NULL,'pic.jpg',NULL,'older',555,'image');
     INSERT INTO famailink_photo_reviews VALUES('old','unknown','unknown',1);
+    ALTER TABLE share_posts ADD author_display_name;
+    ALTER TABLE share_posts ADD caption_text;
+    ALTER TABLE famailink_photo_reviews ADD details_json;
+    CREATE TABLE share_post_comments(post_id,author_display_name,comment_text,comment_status,created_at);
+    CREATE TABLE people(person_id,display_name,first_name,last_name);
     INSERT INTO famailink_photo_faces VALUES('old','relative',.5,.6,.1,.1);
     INSERT INTO media_links VALUES('o','person','relative','famailink-person','media');`);
   withConnection.mockImplementation((fn) =>
@@ -37,6 +48,21 @@ beforeEach(() => {
   );
 });
 afterEach(() => db.close());
+it("loads a legacy review and returns only the current post's clues alongside saved details",async()=>{
+  const prior=await memorySource("me","old","old");
+  expect((await loadMemory("me",prior)).review.details).toBeUndefined();
+  const details={landmark:"Radcliffe Camera",location:"Oxford, England",camera:"iPhone",photographer:"",
+    evidence:{landmark:"landmark",location:"gps",camera:"camera"}};
+  db.prepare("INSERT INTO famailink_photo_reviews VALUES('f','unknown','unknown',1,?)").run(JSON.stringify(details));
+  db.exec("UPDATE share_posts SET caption_text='Only this caption',author_display_name='Amy' WHERE post_id='p'");
+  db.exec("INSERT INTO share_post_comments VALUES('old','Sam','Other photo','active',1),('p','Amy','Walking','active',1)");
+  const current=await memorySource("me","f","p");
+  const result=await loadMemory("me",current);
+  expect(result).toMatchObject({contributor:"Amy",caption:"Only this caption",review:{details,revision:1}});
+  expect(result.replies).toEqual([{author:"Amy",text:"Walking"}]);
+  expect(current.HAS_FACES).toBe(0);
+  expect(prior.HAS_FACES).toBe(1);
+});
 it("links the exact source, skips reviewed photos on Home and never looks through a removed link", async () => {
   const source = await memorySource("me", "", "");
   expect(source.FILE_ID).toBe("f");

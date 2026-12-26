@@ -31,7 +31,10 @@ it("saves confirmed placements with the original metadata under one lock and rej
     review: { revision: 0, precision: "approx", source: "manual",
       faces: [{ personId: "sam", x: .25, y: .5, width: .2, height: .2 }] },
   };
-  const result = await replaceConversationPostTags(input);
+  const details={landmark:"Radcliffe Camera",location:"Oxford, England",camera:"iPhone",photographer:"Amy",
+    evidence:{landmark:"landmark",location:"gps",camera:"camera",photographer:"contributor"}};
+  const result = await replaceConversationPostTags({...input,review:{...input.review,details}});
+  expect(writes.find(w=>w.sql.includes("details_json")).binds).toEqual({fileId:"f",details:JSON.stringify(details)});
   expect(result.media.photoDate).toBe("Around 1987");
   expect(writes.find(w=>w.sql.includes("INSERT INTO famailink_photo_faces")).binds)
     .toEqual({ fileId: "f", personId: "sam", x: .25, y: .5, w: .2, h: .2 });
@@ -39,6 +42,9 @@ it("saves confirmed placements with the original metadata under one lock and rej
   expect(writes.find(w=>w.sql.includes("MERGE INTO media_links")).binds.personId).toBe("sam");
   expect(writes.some(w=>w.sql.includes("original_object_key"))).toBe(false);
   revision = 1;
+  writes.length=0;
+  await replaceConversationPostTags({...input,review:{...input.review,revision}});
+  expect(writes.some(w=>w.sql.includes("details_json"))).toBe(false);
   commit.mockClear();
   writes.length = 0;
   await expect(replaceConversationPostTags(input)).rejects.toThrow("stale_photo");

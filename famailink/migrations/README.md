@@ -1,3 +1,13 @@
+# Photo Memories places rollout
+
+The [places migration](2026-12-25-memory-places.sql) is additive. Before promotion, use the app connection in `lib/oci/client.ts` to check for the nullable `FAMAILINK_PHOTO_REVIEWS.DETAILS_JSON` column and the `FAMAILINK_LANDMARK_BUDGET` table. Apply only missing statements once. Check the JSON constraint and the single counter row with ID 1. Never reset an existing counter. Original photos and prior review rows require no changes.
+
+Landmark recognition defaults to off. To enable it, use a dedicated server-only `FAMAILINK_GOOGLE_VISION_KEY` restricted to the Cloud Vision API in the intended project. Do not reuse sign-in or Drive credentials. Confirm the project’s [pricing and usage](https://cloud.google.com/vision/pricing) first. Famailink limits its own [landmark requests](https://cloud.google.com/vision/docs/detecting-landmarks) to 900 per UTC month across all instances sharing this database. Other clients and services can still incur charges. Remove the variable and redeploy to disable Google. No external lookup is required for GPS location, camera information or family context.
+
+The server bundles `lib/media/cities.tsv.gz`, derived from [GeoNames cities5000](https://download.geonames.org/export/dump/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). From `famailink`, run `node migrations/prepare-memory-cities.mjs path/to/cities5000.zip` to refresh the filtered names, country and region codes and city centers. The nearest city within 20 km is only an approximation. Verify the file is in the deployed API trace.
+
+On a deployed candidate, use isolated test members and disposable photos. Check no metadata, a known local date near midnight, city suggestion, unchanged bytes, manual corrections, omitted photographer, selective reply use, confirmed save, second-member readback, stale edit and denial outside the conversation. If configured, test a public landmark sample with opt-in. Check that the Google counter moves once and stays unchanged without opt-in or with a face. Clean up only the disposable rows and objects. Leave monthly counters intact. Roll back by restoring the previous app and retaining both schema additions.
+
 # Coming suggestions rollout
 
 [2026-12-23-suggestions.sql](2026-12-23-suggestions.sql) was applied to production on 2026-12-23. Verified five columns, eight validated constraints and three valid indexes including the primary key. No backfill was needed. The app never creates the table at runtime. The steps below cover a new schema.
