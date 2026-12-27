@@ -1,5 +1,6 @@
 import "server-only";
 
+import { modelFromRows, type Model, type Inheritance } from "./family-rules";
 import { randomUUID } from "node:crypto";
 import oracledb from "oracledb";
 import {
@@ -394,9 +395,15 @@ export async function replaceSubscriptionDefaults(
 ) {
   await ensureSchema();
 
+  await withConnection(async connection=>{
+    await writeSubscriptionDefaults(connection,viewerPersonId,rows);
+    await connection.commit();
+  });
+}
+
+async function writeSubscriptionDefaults(connection:any,viewerPersonId:string,rows:Parameters<typeof replaceSubscriptionDefaults>[1]) {
   const timestamp = nowIso();
   const normalizedViewer = normalize(viewerPersonId);
-  await withConnection(async (connection) => {
     await connection.execute(
       "DELETE FROM subscription_default_rules WHERE viewer_person_id = :viewerPersonId",
       { viewerPersonId: normalizedViewer },
@@ -424,8 +431,7 @@ export async function replaceSubscriptionDefaults(
       );
     }
 
-    await connection.commit();
-  });
+
 }
 
 export async function listSubscriptionPersonExceptions(
@@ -627,11 +633,17 @@ export async function listAllShareDefaults(): Promise<ShareDefaultRule[]> {
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT rule_id, owner_person_id, relationship_category, lineage_side, share_vitals, share_stories, share_media, share_conversations, is_active, created_at, updated_at
-         FROM owner_share_default_rules`,
+              , i.choices
+         FROM owner_share_default_rules d LEFT JOIN famailink_rule_inheritance i ON i.person_id=d.owner_person_id`,
       {},
       OUT_FORMAT,
     );
     const rows = (result.rows ?? []) as Record<string, unknown>[];
+    const saved = new Map<string, Inheritance>();
+    for(const row of rows) {
+      const owner=getCell(row,"OWNER_PERSON_ID");
+      if(!saved.has(owner) && row.CHOICES) saved.set(owner,JSON.parse(String(row.CHOICES)));
+    }
     return normalizeShareDefaults(
       rows.map((row) => ({
         ruleId: getCell(row, "RULE_ID"),
@@ -649,7 +661,7 @@ export async function listAllShareDefaults(): Promise<ShareDefaultRule[]> {
         createdAt: getCell(row, "CREATED_AT"),
         updatedAt: getCell(row, "UPDATED_AT"),
       })),
-    );
+    ).map(rule=>({...rule,conversationSide:saved.get(rule.ownerPersonId)?.conversations?.[rule.relationshipCategory]}));
   });
 }
 
@@ -666,9 +678,15 @@ export async function replaceShareDefaults(
 ) {
   await ensureSchema();
 
+  await withConnection(async connection=>{
+    await writeShareDefaults(connection,ownerPersonId,rows);
+    await connection.commit();
+  });
+}
+
+async function writeShareDefaults(connection:any,ownerPersonId:string,rows:Parameters<typeof replaceShareDefaults>[1],preserveConversations=false) {
   const timestamp = nowIso();
   const normalizedOwner = normalize(ownerPersonId);
-  await withConnection(async (connection) => {
     await connection.execute(
       "DELETE FROM owner_share_default_rules WHERE owner_person_id = :ownerPersonId",
       { ownerPersonId: normalizedOwner },
@@ -695,7 +713,7 @@ export async function replaceShareDefaults(
           shareVitals: toDbBool(!isDisabled && Boolean(row.shareVitals)),
           shareStories: toDbBool(!isDisabled && Boolean(row.shareStories)),
           shareMedia: toDbBool(!isDisabled && Boolean(row.shareMedia)),
-          shareConversations: toDbBool(!isDisabled && Boolean(row.shareConversations)),
+          shareConversations: toDbBool(Boolean(row.shareConversations) && (!isDisabled || preserveConversations)),
           isActive: toDbBool(true),
           createdAt: timestamp,
           updatedAt: timestamp,
@@ -710,8 +728,7 @@ export async function replaceShareDefaults(
       { ownerPersonId: normalizedOwner },
       { autoCommit: false },
     );
-    await connection.commit();
-  });
+
 }
 
 export async function listSharePersonExceptions(ownerPersonId: string): Promise<SharePersonException[]> {
@@ -1335,4 +1352,59 @@ export async function buildDerivedSummary(viewerPersonId: string): Promise<Acces
     lastComputedAt: latestComputedAt,
     mapVersion,
   };
+}
+
+/** Keep inheritance separate from the effective rules read by Home and profile access. */
+export async function readFamilyRules(personId:string) {
+  const [record,subs,shares]=await Promise.all([
+    withConnection(async connection=>{
+      const result=await connection.execute("SELECT revision, choices FROM famailink_rule_inheritance WHERE person_id=:personId",{personId},OUT_FORMAT);
+      return result.rows?.[0] as {REVISION:string;CHOICES:string}|undefined;
+    }),
+    listSubscriptionDefaults(personId),listShareDefaults(personId)
+  ]);
+  const inheritance=record?JSON.parse(record.CHOICES) as Inheritance:undefined;
+  const model=modelFromRows(subs,shares,inheritance);
+  const revision=record?.REVISION??"";
+  const version=[revision,...subs.map(r=>r.ruleId),...shares.map(r=>r.ruleId)].join("|");
+  return {version,revision,model,subs,shares,inheritance};
+}
+export async function saveFamilyRules(personId:string,current:Awaited<ReturnType<typeof readFamilyRules>>,model:Model) {
+  const {base,pins,rules}=model;
+  // The previous combined rule used the same family side for every scope. Keep
+  // conversation summaries on their original side when the profile side changes.
+  const sides:Inheritance['sides']={}, conversations:Inheritance['conversations']={};
+  for(const row of current.shares){
+    const c=row.relationshipCategory;
+    sides[c]=rules[c].sharing;
+    if(row.shareConversations) conversations[c]=current.inheritance?.conversations?.[c]??row.lineageSelection;
+  }
+  const bind={personId,revision:randomUUID(),choices:JSON.stringify({base,pins,sides,conversations})};
+  return withConnection(async connection=>{
+    try {
+      const result=current.revision
+        ?await connection.execute(`UPDATE famailink_rule_inheritance SET revision=:revision,choices=:choices
+          WHERE person_id=:personId AND revision=:previous`,{...bind,previous:current.revision},{autoCommit:false})
+        :await connection.execute(`INSERT INTO famailink_rule_inheritance (person_id,revision,choices) VALUES (:personId,:revision,:choices)`,bind,{autoCommit:false});
+      if(result.rowsAffected!==1) return false;
+      const changed=current.subs.filter(r=>rules[r.relationshipCategory].updates!==r.lineageSelection);
+      if(changed.length) await writeSubscriptionDefaults(connection,personId,current.subs.map(({relationshipCategory:c})=>({
+        relationshipCategory:c,lineageSelection:rules[c].updates
+      })));
+      const next=current.shares.map(row=>{
+        const c=row.relationshipCategory;
+        const rule=rules[c];
+        const before=current.model.rules[c];
+        if(rule.sharing===before.sharing && rule.shareVitals===before.shareVitals && rule.shareMedia===before.shareMedia && rule.shareStories===before.shareStories) return row;
+        return {...row,lineageSelection:rule.sharing,shareVitals:rule.shareVitals,shareMedia:rule.shareMedia,shareStories:rule.shareStories};
+      });
+      if(next.some((row,i)=>row!==current.shares[i])) await writeShareDefaults(connection,personId,next,true);
+      await connection.commit();
+      return true;
+    } catch(error) {
+      await connection.rollback();
+      if((error as {errorNum?:number}).errorNum===1) return false;
+      throw error;
+    }
+  });
 }

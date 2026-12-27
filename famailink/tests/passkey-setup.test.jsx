@@ -41,7 +41,7 @@ it("clears the fragment, waits for a deliberate tap and permits cancellation bef
   await act(async()=>button("Try again").click());
   expect(runPasskeyAction).toHaveBeenLastCalledWith("first",secret);
   expect(host.textContent).toContain("You and Alex");
-  expect(host.querySelector("a").getAttribute("href")).toBe("/tree?welcome=1");
+  expect(host.querySelector("a").getAttribute("href")).toBe("/?tour=all");
 });
 it.each(["used","expired","unavailable"])("does not offer enrollment on a %s invitation",async reason=>{
   history.replaceState(null,"","/welcome#"+"b".repeat(43));
@@ -70,9 +70,9 @@ it("allows skipping and retrying when device authorization is canceled",async()=
   expect(host.querySelector('[role="alert"]').textContent).toContain("try again");
   expect(button("Continue without setup").disabled).toBe(false);
   await act(async()=>button("Set up a passkey").click());
-  expect(button("Open my family tree")).toBeTruthy();
+  expect(button("Continue to Famailink")).toBeTruthy();
 });
-it("retains the tree path when WebAuthn is unavailable",async()=>{
+it("retains the welcome path when WebAuthn is unavailable",async()=>{
   vi.stubGlobal("PublicKeyCredential",undefined);
   await render(setup);
   expect(button("Set up a passkey")).toBeUndefined();

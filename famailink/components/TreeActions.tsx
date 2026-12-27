@@ -847,7 +847,7 @@ export function useTreeActions({ viewer, focus, graph, network, welcome, pathIds
     ),
     members: (
       <button
-        className="tree-control-btn"
+        className="tree-control-btn" data-tour="members"
         onClick={() => {
           setFilter("");
           show("members");

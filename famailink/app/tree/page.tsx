@@ -16,6 +16,7 @@ export default async function TreePage({
   const session = await getSessionFromCookieStore();
   if (!session) redirect("/login");
 
+  if ((await searchParams).welcome === "1") redirect("/?tour=welcome");
   const [snapshot, recomputeStatus, { visibilityRows, subscriptionRows }, network, blocked] = await Promise.all([
     buildTreeLabSnapshot(session.personId),
     getRecomputeStatus(session.personId),
@@ -34,7 +35,7 @@ export default async function TreePage({
     personIds,
   });
 
-  const { personId: target, focus, welcome, addParent } = await searchParams;
+  const { personId: target, focus, addParent } = await searchParams;
   const initialPersonId = target && personIds.includes(target) ? target : undefined;
   return (
     <TreeClient
@@ -44,7 +45,6 @@ export default async function TreePage({
       initialFocus={focus && personIds.includes(focus) ? focus : undefined}
       pathIds={personIds.filter((id) => !blocked.includes(id))}
       network={network}
-      welcome={welcome === "1"}
       session={{
         username: session.username,
         personId: session.personId,

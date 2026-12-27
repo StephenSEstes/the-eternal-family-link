@@ -4,6 +4,10 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Deploy reviewed Famailink Settings and first-visit tutorials (2026-12-27)
+  - Isolate the approved release from unpublished Home messaging and local prototype work. Replace the invitation-first landing with a signed-in overview, optional guided Home, Share and Family Tree lessons, skip hint and replay from initials and Settings. Keep returning sign-ins, enrollment, membership and delivery unchanged.
+  - Group Settings by task, retaining device, security and authorized admin controls. Use one relationship-aware picker for individual exceptions, sharing review and blocks. Include group mute controls, four family switches, relationship and individual exceptions, advanced Rules Tree and the diagnostic fallback. Preserve hidden conversation permissions, block precedence and per-member ownership. Persist settings through authenticated server operations, with no data backfill.
+  - Validate accessibility and mobile layouts, cancellation, error and retry, inheritance, protected routes and confirmation. Run tests, lint, types and production build against the isolated release. Commit the approved files with decision and release notes, push famailink-mvp, verify the staged deployment, promote and verify the production alias. No live messages, invitations or changes to members during testing.
 - [ ] Recover the two passkey confirmation emails (2026-12-26)
   Priority: High
   - Reproduce the pending-job claim against Oracle with a nonmatching ID and rollback. Both notices were pending at zero attempts. Oracle rejects the reserved bind name PRIOR before delivery. Change only the parameter and add a regression check. No schema, interface or sign-in change.

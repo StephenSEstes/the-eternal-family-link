@@ -14,7 +14,7 @@ export function PasskeySetup({username,welcome,recent,unavailable,registered}:Pr
   const [error,setError]=useState("");
   const [result,setResult]=useState("");
   useEffect(()=>setSupported(window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials),[]);
-  const next=welcome?"/tree?welcome=1":"/administration";
+  const next=welcome?"/?tour=welcome":"/administration";
 
   async function update() {
     if (busy) return;
@@ -49,7 +49,7 @@ export function PasskeySetup({username,welcome,recent,unavailable,registered}:Pr
         </>}
       {error&&<p className="error-text" role="alert">{error}</p>}
       <button className={result?"primary-button":"secondary-button"} disabled={busy} onClick={()=>window.location.replace(next)}>
-        {welcome?(result?"Open my family tree":"Continue without setup"):"Back to Settings"}
+        {welcome?(result?"Continue to Famailink":"Continue without setup"):"Back to Settings"}
       </button>
     </div>
   </section></main>;

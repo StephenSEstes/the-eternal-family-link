@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-27 — Famailink Settings, Access & Sharing and optional guided tutorials. See [release checks](docs/change-summary.md#famailink-settings-20261227).
+
 - 2026-12-27 (live, `ba2b079`) — Verified the passkey email fix on Oracle, including independent retry and duplicate prevention. See [production checks](docs/change-summary.md#2026-12-27-famailink-passkey-notification-fix-live).
 
 - 2026-12-26 — Recovered both passkey notices once and corrected the Oracle claim parameter. See [incident and verification](docs/change-summary.md#famailink-notice-bind-20261226).

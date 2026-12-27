@@ -1,5 +1,11 @@
 # Design Choices
 
+## 2026-12-27 · Famailink Settings and first visit
+
+Steve approved replacing the invitation-first welcome and the older administration-first rules layout. New members get a short introduction, a choice of guided lessons or Home, and a reminder at their initials if they skip. Returning sign-ins go to Home. Replay is available from the initials and Settings. Lessons must never send a message, change settings or issue invitations on a member’s behalf.
+
+Access & Sharing groups family defaults, searchable exceptions and review, blocks and muted groups. Keep Rules Tree and Full Preferences under Advanced. The tree and Settings edit the same personal choices. Distinguish incoming Home updates from profile details, media and stories. Omit the Conversations checkbox because profile preferences do not determine access to content shared within a conversation. Preserve the separate stored conversation permissions and group membership checks. Keep device alerts, sign-in and administrator tools separate.
+
 ## 2026-12-26
 
 ### Single-use first invitation · approved for the one-person pilot

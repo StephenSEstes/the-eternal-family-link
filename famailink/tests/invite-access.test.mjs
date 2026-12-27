@@ -56,7 +56,7 @@ it.each([false,true])("activates a compacted invitation with the original spaced
     const payload = await response.json();
     expect(payload.error).toBeUndefined();
     expect(response.status).toBe(200);
-    expect(payload.redirectPath).toBe(pilot?"/passkeys?welcome=1":"/tree?welcome=1");
+    expect(payload.redirectPath).toBe(pilot?"/passkeys?welcome=1":"/?tour=welcome");
     const cookie = response.headers.get("set-cookie").split(";")[0];
     const session = await getSessionFromRequest(new NextRequest("https://example.test/tree",{headers:{cookie}}));
     expect(session).toMatchObject({personId:"bob",username:"Bob Jones"});

@@ -1,4 +1,5 @@
 "use client";
+import { originalScopes, profileFields, profileOverride, profilePayload } from "@/lib/access/family-rules";
 import { useTreeActions } from "./TreeActions";
 import { useTreeMap, type MapControls } from "./useTreeMap";
 import type { Network } from "@/lib/family/network";
@@ -206,7 +207,7 @@ type TargetSubscriptionExceptionPayload = {
   effect: EffectType;
 };
 
-type TargetShareExceptionPayload = TargetSubscriptionExceptionPayload & SharingScopeSettings;
+type TargetShareExceptionPayload = ReturnType<typeof profilePayload>;
 
 type TargetPersonSettingsState = {
   targetPersonId: string;
@@ -222,10 +223,9 @@ type PersonSettingsSaveResponse = {
 };
 
 const SHARING_SCOPE_OPTIONS: Array<{ field: keyof SharingScopeSettings; label: string }> = [
-  { field: "shareVitals", label: "Vitals" },
+  { field: "shareVitals", label: "Personal details" },
   { field: "shareStories", label: "Stories" },
-  { field: "shareMedia", label: "Media" },
-  { field: "shareConversations", label: "Conversations" },
+  { field: "shareMedia", label: "Photos and videos" },
 ];
 
 function PreferenceModeControl({
@@ -333,15 +333,6 @@ function subscriptionPayloadFromException(row: SubscriptionPersonException | nul
   };
 }
 
-function sharePayloadFromException(row: SharePersonException | null, defaults: SharingScopeSettings): TargetShareExceptionPayload | null {
-  if (!row) return null;
-  const scopes = sharingScopesFromException(row, defaults);
-  return {
-    targetPersonId: row.targetPersonId,
-    effect: row.effect,
-    ...scopes,
-  };
-}
 
 function replaceTargetRow<T extends { targetPersonId: string }>(
   rows: T[],
@@ -1188,11 +1179,11 @@ function RelativeModal({
 
                         <div className="preference-row is-sharing">
                           <div className="preference-copy">
-                            <span className="preference-title">You Share With This Person</span>
+                            <span className="preference-title">What I share on my profile</span>
                             <span className="preference-detail">
                               {settings.sharingUseDefault
                                 ? "Your rules apply. Name, gender and relationships stay visible in the tree."
-                                : "Custom sharing to this person"}
+                                : "Custom profile settings. Members can still see your posts in Share."}
                             </span>
                           </div>
                           <div className="preference-controls share-controls">
@@ -1954,7 +1945,7 @@ export function TreeClient({
         shareException,
         subscriptionUseDefault: !subscriptionException,
         receiveUpdates: subscriptionException ? subscriptionException.effect === "allow" : (subscriptionRow?.isSubscribed ?? true),
-        sharingUseDefault: !shareException,
+        sharingUseDefault: !profileOverride(shareException),
         sharingDefaults: state.sharingDefaults,
         sharingScopes: shareException ? sharingScopesFromException(shareException, state.sharingDefaults) : state.sharingDefaults,
       });
@@ -1984,19 +1975,12 @@ export function TreeClient({
           targetPersonId,
           effect: settings.receiveUpdates ? ("allow" as const) : ("deny" as const),
         };
-    const sharesAnyScope = Object.values(settings.sharingScopes).some(Boolean);
-    const nextShareException = settings.sharingUseDefault
-      ? null
-      : {
-          targetPersonId,
-          effect: sharesAnyScope ? ("allow" as const) : ("deny" as const),
-          shareVitals: settings.sharingScopes.shareVitals,
-          shareStories: settings.sharingScopes.shareStories,
-          shareMedia: settings.sharingScopes.shareMedia,
-          shareConversations: settings.sharingScopes.shareConversations,
-        };
+    const before = settings.shareException ? sharingScopesFromException(settings.shareException, settings.sharingDefaults) : settings.sharingDefaults;
+    const patch = originalScopes(settings.shareException);
+    for (const f of profileFields) if (before[f] !== settings.sharingScopes[f]) patch[f] = settings.sharingScopes[f];
+    const nextShareException = profilePayload(settings.shareException, settings.sharingUseDefault ? null : patch);
     const originalSubscriptionException = subscriptionPayloadFromException(settings.subscriptionException);
-    const originalShareException = sharePayloadFromException(settings.shareException, settings.sharingDefaults);
+    const originalShareException = profilePayload(settings.shareException, originalScopes(settings.shareException));
     const savePayload: {
       targetPersonId: string;
       subscriptionException?: TargetSubscriptionExceptionPayload | null;
@@ -2211,7 +2195,7 @@ export function TreeClient({
                 </div>
               </div>
               <div className="tree-choices">
-                <button className="tree-control-btn" onClick={() => selectPerson(effectiveFocusedPersonId)}>
+                <button className="tree-control-btn" data-tour="profile" onClick={() => selectPerson(effectiveFocusedPersonId)}>
                   View Profile
                 </button>
                 {actions.add}

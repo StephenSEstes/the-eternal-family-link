@@ -865,5 +865,5 @@ export async function acceptInviteWithLocal(token: string, username: string, pas
   });
   const invite = await getInvitePresentationByToken(token);
   if (!invite) throw new Error("Invite was accepted. Please sign in to continue.");
-  return { invite, username: account.username, userEmail: account.userEmail, redirectPath: "/tree?welcome=1" };
+  return { invite, username: account.username, userEmail: account.userEmail, redirectPath: "/?tour=welcome" };
 }

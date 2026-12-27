@@ -13,6 +13,15 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-settings-20261227"></a>
+## 2026-12-27 (Famailink Settings and guided tours)
+
+- **Code change.** After activation the app opened the invitation panel. Settings mixed administrative tools and personal rules, and blocking used a native list. The reviewed experience existed only in the offline prototype.
+- **Release.** Offer the introduction, optional lessons and replay from the initials. Group personal choices in Access & Sharing with searchable individual controls, family defaults and exceptions, blocked people, muted groups and advanced rules. Keep authorization, Share membership, sign-in and the unpublished Home messaging work outside the change.
+- **Storage.** Applied the additive family settings migration using Famailink’s Oracle connection. The inheritance table started empty with four validated constraints. No member backfill. The editor stores field exceptions and preserves conversation sides separately. See [schema notes](data-schema.md#famailink-sharing-preferences-2026-12-27).
+- **Checks.** The isolated release passed 304 tests, including virtual passkey enrollment, plus lint and type checks. A local production build completed with an existing CSS compatibility warning in memories.css. Verify the final archive in Vercel.
+- **Verify.** Check new and returning visits, skip and replay, name and relationship search, edit and cancel, inherited choices, blocks, mute, role gating and protected routes. Run tests, lint, types and build before promotion. Before rollback check for diverging profile and conversation sides as described in the migration notes. Keep existing member choices.
+
 ## 2026-12-27 (Famailink passkey notification fix, live)
 
 - **Release.** Promoted `ba2b079` as `dpl_FzW6v7FUeVRrwnPJvUuZGoKK1SRw` after matching all 274 uploaded files to the tested source. All 299 tests, lint, type checks and production builds passed. No design decision change.

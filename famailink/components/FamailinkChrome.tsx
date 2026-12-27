@@ -1,5 +1,6 @@
 "use client";
 
+import { Tutorial } from "./Tutorial";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -53,6 +54,7 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
   const total = unread ?? count;
 
   return (
+    <>
     <header className="app-chrome">
       <Link className="app-brand" href="/">
         <BrandMark />
@@ -111,6 +113,8 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
               <Link className="secondary-button" href="/administration" aria-current={active === "administration" ? "location" : undefined} onClick={() => setMenuOpen(false)}>
                 <NavigationLabel>Settings</NavigationLabel>
               </Link>
+              <button className="secondary-button" onClick={()=>window.location.assign("/?tour=all")}>Start tutorial</button>
+              {["home","conversations","tree"].includes(active) && <a className="secondary-button" href="?tour=section">Tour this page</a>}
               <form action="/api/auth/logout" method="post">
                 <button className="secondary-button" type="submit">
                   Sign out
@@ -121,5 +125,7 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
         ) : null}
       </div>
     </header>
+    {active!=="conversations" && <Tutorial page={active}/>}
+    </>
   );
 }

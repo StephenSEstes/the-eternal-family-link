@@ -109,7 +109,7 @@ it("honors saved mail, hides the secret and contact, requires no admin and shows
   expect(network.members.outside).toBeUndefined();
   await expect(invite()).rejects.toThrow(/pending/);
   const result = await acceptInviteWithLocal(token, "guest", "Fixture-password-123");
-  expect(result.redirectPath).toBe("/tree?welcome=1");
+  expect(result.redirectPath).toBe("/?tour=welcome");
   expect(one("SELECT app_role FROM famailink_app_access WHERE person_id='guest'").app_role).toBe("USER");
   await expect(acceptInviteWithLocal(token, "guest", "Fixture-password-123")).rejects.toThrow(/active/);
   expect((await history("admin")).some((r) => r.author === "alex Morgan" && r.state === "accepted")).toBe(true);

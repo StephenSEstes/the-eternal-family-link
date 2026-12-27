@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Private media URLs require the signed-in viewer. */
 "use client";
+import { Tutorial } from "./Tutorial";
 
 import { type CSSProperties, type ChangeEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
@@ -1054,6 +1055,7 @@ export function ConversationsClient({
 
   return (
     <main className={`shell share-shell${selectedCircle ? " reading-share" : ""}`}>
+      <Tutorial page="conversations"/>
       {!selectedCircle && <FamailinkChrome active="conversations" username={session.username} personId={session.personId} unread={circles.reduce((sum,c)=>sum+c.unreadCount,0)} />}
       {!composerOpen && !managementDialog && !tagDialog && !newTopicOpen && actionFeedback}
 

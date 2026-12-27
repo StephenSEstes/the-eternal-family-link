@@ -203,19 +203,18 @@ it("shows gender without Vitals and saves a restriction without opting into othe
   await click(button("Updates & Sharing"));
   await click(button("Custom", host.querySelector('[aria-label="Sharing mode"]')));
   const checks = [...host.querySelectorAll(".share-controls input")];
-  expect(checks.map((input) => input.checked)).toEqual([true, false, false, false]);
+  expect(checks.map((input) => input.checked)).toEqual([true, false, false]);
   await click(checks[0]);
   await click(button("Save and Apply"));
   expect(writes).toEqual([
     {
       targetPersonId: "Mom",
       shareException: {
-        targetPersonId: "Mom",
         effect: "deny",
         shareVitals: false,
-        shareStories: false,
-        shareMedia: false,
-        shareConversations: false,
+        shareStories: null,
+        shareMedia: null,
+        shareConversations: null,
       },
     },
   ]);

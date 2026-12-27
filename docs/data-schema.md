@@ -24,6 +24,10 @@ The [suggestions table](../famailink/migrations/2026-12-23-suggestions.sql) stor
 
 `famailink_suggestions` uses indexes on (author_person_id, created_at, suggestion_id) and (created_at, suggestion_id) for member and administrator history. Only the author and active Famailink administrators can read a submission. Display names come from the current person records.
 
+## Famailink sharing preferences (2026-12-27)
+
+The additive table **famailink_rule_inheritance** uses person_id (128 bytes, primary key), revision (64 bytes, optimistic concurrency) and choices (4000 bytes, validated JSON). It records the four family defaults, which fields individual relationship rules override, and independent profile and conversation sides. It contains no conversation content, authentication data or group membership. Missing rows need no backfill. Effective defaults remain in subscription_default_rules and owner_share_default_rules. The authenticated family-rules endpoint updates the editor state and effective rules in one transaction.
+
 ## Famailink access additions (2026-12-12; applied during authorized release)
 
 Migration: `famailink/migrations/2026-12-12-access.sql`. These tables must be provisioned before deploying the dependent app; runtime code does not create or grandfather grants automatically.

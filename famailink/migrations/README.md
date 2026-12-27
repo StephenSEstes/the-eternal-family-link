@@ -1,3 +1,7 @@
+## Family sharing defaults · December 27, 2026
+
+Apply 2026-12-27-family-settings.sql once before deployment with the app connection. Verify validated checks and an empty table. Existing relationship and person rules remain authoritative. Keep this metadata through a rollback. Before reverting to code with one lineage for all profile scopes, check for different profile and conversation sides and reconcile those rules first.
+
 # Single-use enrollment · December 26, 2026
 
 The first-use exception requires the earlier passkey tables, Gmail, CRON_SECRET and the additive `2026-12-26-passkey-notices.sql` migration. Apply once with the app wallet and confirm the new table is empty and constraints validated. Set production-only sensitive `FAMAILINK_PILOT_CONTACTS` to the coordinator person ID, a colon and lowercase SHA-256 hex of the compact JSON array [pilot ID, pilot account email, coordinator ID, coordinator account email]. Use trimmed lowercase addresses confirmed independently against profiles. Never include an address, secret or live URL in release logs. These names and messages are for this pair only.

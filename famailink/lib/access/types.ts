@@ -29,6 +29,7 @@ export type SubscriptionPersonException = {
 };
 
 export type ShareDefaultRule = {
+  conversationSide?: DefaultLineageSelection;
   ruleId: string;
   ownerPersonId: string;
   relationshipCategory: RelationshipCategory;
@@ -55,6 +56,7 @@ export type SharePersonException = {
 };
 
 export type AccessCatalogPerson = {
+  gender?: string;
   personId: string;
   displayName: string;
   relationships: RelationshipHit[];

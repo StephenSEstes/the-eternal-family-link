@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { WelcomeChoices } from "./Tutorial";
 import { BrandMark } from "@/components/FamailinkChrome";
 import { checkInvitation, runPasskeyAction } from "@/lib/auth/passkey-client";
 
@@ -57,7 +58,7 @@ export function FirstPasskey(){
         <button className="primary-button" onClick={register}>{step==="ready"?"Set up my passkey":"Try again"}</button>
         <small>Your biometric information stays on your device. We’ll email you and {names.coordinator} when setup is complete.</small>
       </>}
-      {step==="saved" && <a className="primary-button" href="/tree?welcome=1">Open my family tree</a>}
+      {step==="saved" && <WelcomeChoices/>}
       {(step==="used" || step==="retry" || step==="unsupported") &&
         <a className="secondary-button" href="/login?passkey=1">Go to sign-in</a>}
     </div>

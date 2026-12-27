@@ -133,7 +133,7 @@ function evaluateShareDefaultScope(
   const matchedRules = rules.filter((rule) => {
     const sides = viewerHitsFromOwner.get(rule.relationshipCategory);
     if (!sides) return false;
-    return sideMatches(rule.lineageSelection, sides);
+    return sideMatches(scope === "conversations" ? rule.conversationSide ?? rule.lineageSelection : rule.lineageSelection, sides);
   });
 
   if (!matchedRules.length) {
@@ -366,6 +366,7 @@ export async function buildAccessCatalog(viewerPersonId: string): Promise<Access
       return {
         personId,
         displayName: person?.displayName ?? personId,
+        gender: person?.gender,
         relationships: serializeRelationshipHitMap(hits),
       };
     })

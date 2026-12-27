@@ -1,76 +1,95 @@
-import { listOwnBlocks } from "@/lib/access/blocks";
-import { listAppAccounts } from "@/lib/access/accounts";
-import { buildAccessCatalog } from "@/lib/access/preview";
-import { listConversationCirclesForPerson } from "@/lib/conversations/store";
-import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
-import { ShareSettings } from "@/components/ShareSettings";
-import { VisionUsage } from "@/components/VisionUsage";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
 import { canAdministerInvites } from "@/lib/invite/store";
 import { inPasskeyPilot } from "@/lib/auth/passkey-config";
+import { listOwnBlocks } from "@/lib/access/blocks";
+import { listAppAccounts } from "@/lib/access/accounts";
+import { buildAccessCatalog } from "@/lib/access/preview";
+import { listConversationCirclesForPerson } from "@/lib/conversations/store";
+import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
+import { PushNotificationsControl } from "@/components/PushNotificationsControl";
+import { VisionUsage } from "@/components/VisionUsage";
+import { Tutorials } from "@/components/Tutorial";
+import { Blocked, MutedGroups } from "@/components/SettingsControls";
+import { Sharing } from "@/components/Sharing";
+import { relation } from "@/lib/access/relation";
 
-export default async function AdministrationPage() {
-  const session = await getSessionFromCookieStore();
-  if (!session) {
-    redirect("/login");
+const titles={settings:"Settings",access:"Access & Sharing",family:"Family Sharing Preferences",review:"Review my sharing",
+  blocked:"Blocked people",muted:"Muted groups",notifications:"Notifications",security:"Sign-in & Security",tutorials:"Tutorials",admin:"Administration"};
+type Section=keyof typeof titles;
+
+function row(section:Section,detail:string){
+  return <Link className="fl-option" href={"/administration?section="+section} prefetch={false}>
+    <strong>{titles[section]}</strong><small>{detail}</small></Link>;
+}
+export default async function AdministrationPage({searchParams}:{searchParams:Promise<{section?:string}>}) {
+  const session=await getSessionFromCookieStore();
+  if(!session)redirect("/login");
+  const {personId,username}=session;
+  const query=(await searchParams).section;
+  const section:Section=query && Object.hasOwn(titles,query)?query as Section:"settings";
+  const admin=(section==="settings" || section==="admin") && await canAdministerInvites(personId);
+  if(section==="admin" && !admin) redirect("/administration");
+  const pilot=inPasskeyPilot(personId);
+  const child=["family","review","blocked","muted"].includes(section);
+  async function screen(){
+    switch(section){
+      case "settings":return <>
+        <div className="fl-banner">{username}</div>
+        {row("access","Manage sharing rules, personal exceptions, blocks and muted groups.")}
+        {row("notifications","Choose which alerts and previews appear on this device.")}
+        {row("security",pilot?"Manage your passkey and sign-in options.":"View your sign-in details and password help.")}
+        {row("tutorials","Take a tour or revisit one part of Famailink.")}
+        {admin && row("admin","Manage accounts, usage, imports and invitations.")}
+      </>;
+      case "access":return <>
+        {row("family","Set family defaults and make exceptions for relationships or people.")}
+        {row("review","Find a relative to review or change what you receive and share.")}
+        {row("blocked","Manage your blocked list.")}
+        {row("muted","Silence group alerts without leaving a conversation.")}
+        <details><summary>Advanced</summary>
+          <Link className="fl-option" href="/rules-tree"><strong>Rules Tree</strong><small>Compare and edit relationship defaults by generation.</small></Link>
+          <Link className="fl-option" href="/preferences"><strong>Full Preferences</strong><small>Review the table, exceptions and diagnostics.</small></Link>
+        </details>
+      </>;
+      case "notifications":return <PushNotificationsControl/>;
+      case "security":return <>
+        <p>Signed in as <strong>{username}</strong></p>
+        {pilot && <Link className="fl-option" href="/passkeys">Manage passkey</Link>}
+        <Link className="fl-option" href="/forgot-password">Password help</Link>
+      </>;
+      case "tutorials":return <Tutorials/>;
+      case "admin":{
+        const accounts=await listAppAccounts();
+        return <>
+          <Link className="fl-option" href="/administration/invite">Invite User</Link>
+          <Link className="fl-option" href="/administration/whatsapp">Import from WhatsApp</Link>
+          <PrivacyAccessControls accounts={accounts} viewerPersonId={personId}/>
+          <VisionUsage accounts={accounts}/>
+        </>;
+      }
+      case "muted":{
+        const groups=await listConversationCirclesForPerson(personId);
+        return <MutedGroups groups={groups.map(({circleId,title,mutedUntil})=>({circleId,title,mutedUntil}))}/>;
+      }
+      case "blocked":{
+        const [{people},groups,blocked]=await Promise.all([buildAccessCatalog(personId),listConversationCirclesForPerson(personId),listOwnBlocks(personId)]);
+        const choices=new Map(groups.flatMap(group=>group.members).filter(p=>p.personId!==personId)
+          .map(({personId,displayName})=>[personId,{personId,displayName,relation:"Group member"}]));
+        for(const p of people)choices.set(p.personId,{personId:p.personId,displayName:p.displayName,relation:relation(p)});
+        return <Blocked people={Array.from(choices.values())} blocked={blocked}/>;
+      }
+      default:return <Sharing view={section}/>;
+    }
   }
-  const inviteAdmin = await canAdministerInvites(session.personId);
-
-  const [{ people: related }, circles, blocked, accounts] = await Promise.all([
-    buildAccessCatalog(session.personId), listConversationCirclesForPerson(session.personId),
-    listOwnBlocks(session.personId), inviteAdmin ? listAppAccounts() : Promise.resolve([]),
-  ]);
-  const choices = Array.from(new Map([...related, ...circles.flatMap((circle) => circle.members)]
-    .map((person) => [person.personId, { personId: person.personId, displayName: person.displayName }])).values());
-  return (
-    <main className="shell">
-      <FamailinkChrome active="administration" username={session.username} personId={session.personId} />
-      <section className="masthead admin-masthead">
-        <div>
-          <p className="eyebrow">Your account</p>
-          <h1 className="title">Settings</h1>
-          <ShareSettings circles={circles.map(({circleId,title,mutedUntil})=>({circleId,title,mutedUntil}))} />
-          <p className="lead">
-            Your connected family can see your name, gender and relationships. Personal details are shared by default.
-            Change your sharing rules here or open a relative in Family Tree to restrict what you share with that person.
-          </p>
-        </div>
-      </section>
-
-      <PrivacyAccessControls choices={choices} blocked={blocked} accounts={accounts} viewerPersonId={session.personId} />
-      {inviteAdmin && <VisionUsage accounts={accounts} />}
-      <section className="admin-option-grid">
-        {inPasskeyPilot(session.personId) && <Link className="admin-option-card" href="/passkeys">
-          <span className="admin-option-kicker">Sign-in</span>
-          <strong>Manage passkey</strong>
-          <span>Use your device’s face, fingerprint or screen lock to sign in.</span>
-        </Link>}
-        <Link className="admin-option-card" href="/rules-tree">
-          <span className="admin-option-kicker">Default Rules</span>
-          <strong>Rules Tree</strong>
-          <span>Graphical relationship defaults for subscriptions and sharing.</span>
-        </Link>
-        <Link className="admin-option-card" href="/preferences">
-          <span className="admin-option-kicker">Diagnostics</span>
-          <strong>Full Preferences</strong>
-          <span>Table fallback, preview, recompute status, and detailed exception tables.</span>
-        </Link>
-        {inviteAdmin && <Link className="admin-option-card" href="/administration/whatsapp">
-          <span className="admin-option-kicker">Administration</span>
-          <strong>Import from WhatsApp</strong>
-          <span>Preview one family chat and its attachments before sharing with a group.</span>
-        </Link>}
-        {inviteAdmin ? (
-          <Link className="admin-option-card" href="/administration/invite">
-            <span className="admin-option-kicker">Administration</span>
-            <strong>Invite User</strong>
-            <span>Create local Famailink invites and optionally send the invite email directly.</span>
-          </Link>
-        ) : null}
-      </section>
-    </main>
-  );
+  return <main className="shell">
+    <FamailinkChrome active="administration" username={username} personId={personId}/>
+    <section className="fl-settings">
+      {section!=="settings" && <Link className="fl-return" href={child?"/administration?section=access":"/administration"}>‹ {child?"Access & Sharing":"Settings"}</Link>}
+      <h1>{titles[section]}</h1>
+      {await screen()}
+    </section>
+  </main>;
 }
