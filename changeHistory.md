@@ -7,6 +7,8 @@ This file is a quick release-log entry point.
 
 ## Latest
 
+- 2026-12-26 — Recovered both passkey notices once and corrected the Oracle claim parameter. See [incident and verification](docs/change-summary.md#famailink-notice-bind-20261226).
+
 - 2026-12-26 (live, `7f75a66`) — Deployed the single-use first passkey invitation and separate registration notices. Verified 299 tests and production access checks. No email sent. See [verification and rollback](docs/change-summary.md#famailink-first-key-20261226).
 
 - 2026-12-26 (live, `fca2298`) — Preserved spaced usernames during invitation activation and enabled optional passkeys for one pilot member. Verified signed-out production behavior. Invitation held for approval and device trial pending. See [pilot notes](docs/change-summary.md#famailink-passkey-pilot-20261226).

@@ -166,6 +166,12 @@ it.each([
 it("retries only the failed private notice and never includes the link",async()=>{
   const token=await issue();
   await complete(token);
+  // SQLite accepts :prior, but Oracle rejects the reserved bind before either email can send.
+  const execute=fixture.connection.execute;
+  fixture.connection.execute=async(sql,binds)=>{
+    if (/:prior\b/i.test(sql)) throw new Error("ORA-01745: invalid host/bind variable name");
+    return execute(sql,binds);
+  };
   sendPlainTextEmail.mockRejectedValueOnce(new Error("offline"));
   await dispatchRegistrationNotices();
   expect(one("SELECT count(*) n FROM famailink_passkey_notices WHERE delivery_state='pending'").n).toBe(1);

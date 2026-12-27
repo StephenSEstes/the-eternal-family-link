@@ -4,6 +4,11 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Recover the two passkey confirmation emails (2026-12-26)
+  Priority: High
+  - Reproduce the pending-job claim against Oracle with a nonmatching ID and rollback. Both notices were pending at zero attempts. Oracle rejects the reserved bind name PRIOR before delivery. Change only the parameter and add a regression check. No schema, interface or sign-in change.
+  - Repeat the Oracle probe, check independent retries and run release checks. Use the corrected claim only for the two approved notices after checking for prior sends and matching the original addresses. Reconcile delivery state, sent mail, available inbox evidence and failures without contacting other people or reissuing the invitation. Release the permanent fix on deployment approval.
+
 - [ ] Deploy the Ruth-only first passkey invitation and verify without sending (2026-12-26)
   Priority: High
   - Supersedes the preview-only hold below for implementation and deployment. Do not issue a production link or send any messages. Steve must review the final copy and explicitly approve sending.

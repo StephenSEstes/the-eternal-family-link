@@ -23,7 +23,7 @@ export async function dispatchRegistrationNotices(){
     const claimed=await withConnection(async (db:Connection)=>{
       const result=await db.execute(`UPDATE famailink_passkey_notices SET delivery_state='sending',
         attempts=attempts+1,attempted_at=:stamp WHERE invite_id=:inviteId AND recipient=:audience
-        AND delivery_state='pending' AND attempts=:prior`,{...key,stamp:new Date().toISOString(),prior:Number(job.ATTEMPTS)});
+        AND delivery_state='pending' AND attempts=:expectedAttempts`,{...key,stamp:new Date().toISOString(),expectedAttempts:Number(job.ATTEMPTS)});
       await db.commit();
       return result.rowsAffected===1;
     });

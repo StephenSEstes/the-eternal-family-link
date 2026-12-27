@@ -13,6 +13,13 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-notice-bind-20261226"></a>
+## 2026-12-26 (Famailink passkey email recovery)
+
+- **Code issue.** After first enrollment both notices remained pending at zero attempts. The claim in `lib/auth/pilot-delivery.ts` used `:prior`, a reserved Oracle name. Running the exact statement with a nonmatching ID and rollback reproduced ORA-01745 before any Gmail call. SQLite accepted the bind, so the earlier simulation missed it.
+- **Fix.** Rename the parameter to `:expectedAttempts` in the statement and bind object, retaining the pending-state and attempt-count checks. The regression fixture now rejects the old name. No design decision change. No schema or authentication changes.
+- **Verification and recovery.** The same Oracle probe succeeded after the fix. Confirmed no previous messages and matched both recipients against the invitation and their existing accounts. Used the corrected claim and final update with the existing templates and connected Gmail account for just the two queued notices. Both rows showed sent with one attempt each. Verified two separate Gmail messages and the coordinator inbox copy. The recipient’s inbox is outside the connected mailbox.
+
 <a id="famailink-first-key-20261226"></a>
 ## 2026-12-26 (Famailink single-use invitation, live)
 
