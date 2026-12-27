@@ -13,6 +13,12 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+## 2026-12-27 (Famailink passkey notification fix, live)
+
+- **Release.** Promoted `ba2b079` as `dpl_FzW6v7FUeVRrwnPJvUuZGoKK1SRw` after matching all 274 uploaded files to the tested source. All 299 tests, lint, type checks and production builds passed. No design decision change.
+- **Verified.** Reproduced ORA-01745 with the old claim. Ran the release dispatcher against Oracle with temporary jobs, simulated email and rollback. One failed notice retried independently and a third run made no sends. Repeated after promotion. Both real notices stayed sent at one attempt each. Gmail showed no duplicates and no matching bounce. No live mail or shared push job was triggered.
+- **Live checks.** Confirmed the production alias, login, password recovery, welcome page and passkey options. Anonymous requests to private pages required sign-in and the retry endpoint returned 401. See the [incident below](#famailink-notice-bind-20261226).
+
 <a id="famailink-notice-bind-20261226"></a>
 ## 2026-12-26 (Famailink passkey email recovery)
 
