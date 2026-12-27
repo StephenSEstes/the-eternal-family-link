@@ -14,13 +14,15 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Rollback Notes`:
 
 <a id="famailink-settings-20261227"></a>
-## 2026-12-27 (Famailink Settings and guided tours)
+## 2026-12-27 (Famailink Settings and guided tours, live)
 
 - **Code change.** After activation the app opened the invitation panel. Settings mixed administrative tools and personal rules, and blocking used a native list. The reviewed experience existed only in the offline prototype.
 - **Release.** Offer the introduction, optional lessons and replay from the initials. Group personal choices in Access & Sharing with searchable individual controls, family defaults and exceptions, blocked people, muted groups and advanced rules. Keep authorization, Share membership, sign-in and the unpublished Home messaging work outside the change.
 - **Storage.** Applied the additive family settings migration using Famailink’s Oracle connection. The inheritance table started empty with four validated constraints. No member backfill. The editor stores field exceptions and preserves conversation sides separately. See [schema notes](data-schema.md#famailink-sharing-preferences-2026-12-27).
-- **Checks.** The isolated release passed 304 tests, including virtual passkey enrollment, plus lint and type checks. A local production build completed with an existing CSS compatibility warning in memories.css. Verify the final archive in Vercel.
-- **Verify.** Check new and returning visits, skip and replay, name and relationship search, edit and cancel, inherited choices, blocks, mute, role gating and protected routes. Run tests, lint, types and build before promotion. Before rollback check for diverging profile and conversation sides as described in the migration notes. Keep existing member choices.
+- **Checks.** The isolated release passed 304 tests, including virtual passkey enrollment, plus lint and type checks. A local production build completed with an existing CSS compatibility warning in memories.css. The final Vercel production build passed. All 285 uploaded files matched the release archive from `786b863`.
+- **Deployment.** Promoted `dpl_HVrMT8GdiMa44riWvnAWNEGckNio` to [Famailink](https://famailink-mvp.vercel.app/administration). Signed-out routes required login and the new API returned 401. A disposable member signed in normally on staging and production. Verified Settings, tutorials, sharing pages, advanced tools, Home, Share, Tree, 15 defaults and family search data. Member access to the admin section redirected to Settings. Staging also verified a family switch, recomputation, stale-write rejection, an individual exception inheriting the media default, and block and unblock. Removed both sets of test records. No invitations or messages sent.
+- **Coverage.** Tutorial interaction and keyboard search were checked in component tests. The deployed checks used HTTP and did not exercise a real invitation, device notifications or group alert changes. No design decision change during verification.
+- **Rollback.** Before rollback check for diverging profile and conversation sides as described in the migration notes. Keep existing member choices.
 
 ## 2026-12-27 (Famailink passkey notification fix, live)
 
