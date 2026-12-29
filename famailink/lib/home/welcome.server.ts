@@ -1,4 +1,5 @@
 import "server-only";
+import {askOpenAI} from "./openai.server";
 import oracledb from "oracledb";
 import { withConnection } from "@/lib/oci/client";
 import { homeProfiles } from "@/lib/access/preview";
@@ -71,20 +72,9 @@ export async function pictures(viewer:string,query:string,ids:string[]=[]):Promi
 
 export async function recommend(answers:Answers){
   const {category,action}=direction(answers);
-  const token=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
-  if(token)try{
-    const response=await fetch("https://ai-gateway.vercel.sh/v1/chat/completions",{
-      method:"POST",signal:AbortSignal.timeout(5000),cache:"no-store",
-      headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
-      body:JSON.stringify({model:"openai/gpt-4.1-mini",max_tokens:12,messages:[
-        {role:"system",content:"Select the next step in a family app. Honor explicit tasks. For hobbies consider a reflection question or photos. Return one word only: "+actions.join(", ")},
-        {role:"user",content:JSON.stringify({category,action})}
-      ]})
-    });
-    if(response.ok){
-      const choice=(await response.json()).choices?.[0]?.message?.content?.trim();
-      if(actions.includes(choice))return {action:choice,ai:true};
-    }
-  }catch{/* Continue with the local suggestion. */}
-  return {action,ai:false};
+  const choice=await askOpenAI(
+    "Select the next step in a family app. Honor explicit tasks. For hobbies consider a reflection question or photos. Return one word only: "+actions.join(", "),
+    JSON.stringify({category,action}),12,7000);
+  const selected=actions.find(value=>value===choice);
+  return selected?{action:selected,ai:true}:{action,ai:false};
 }

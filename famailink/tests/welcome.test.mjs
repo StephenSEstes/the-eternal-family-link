@@ -1,5 +1,5 @@
 import {it,expect,vi,beforeEach} from "vitest";
-import {direction} from "@/lib/home/welcome";
+import {aiNoticeVersion,direction} from "@/lib/home/welcome";
 import {POST} from "@/app/api/welcome/route";
 import {visit,pictures,saveVisit,recommend} from "@/lib/home/welcome.server";
 import {reflection} from "@/lib/home/reflection.server";
@@ -38,7 +38,10 @@ it("requires approval per reflection and sends only selected inputs",async()=>{
   const body={op:"question",text:"hello",ids:["one"],name:"Test"};
   expect((await send(body)).status).toBe(400);
   expect(reflection).not.toHaveBeenCalled();
+  expect((await send({...body,approved:true})).status).toBe(400);
+  await send({op:"finish",ai:true,answers});
+  expect(recommend).not.toHaveBeenCalled();
   reflection.mockResolvedValueOnce("When?");
-  await send({...body,approved:true,answers});
+  await send({...body,approved:true,answers,notice:aiNoticeVersion});
   expect(reflection).toHaveBeenCalledWith("a","hello","one","Test");
 });

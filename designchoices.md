@@ -1,5 +1,9 @@
 # Design Choices
 
+## 2026-12-29 • Direct OpenAI for the welcome pilot
+
+Steve approved using the existing OpenAI API billing and server-only production key because the Vercel gateway rejected requests. This supersedes the gateway and zero-retention requirement below. Disable completion storage and disclose default abuse-monitoring retention before sending. Require the current notice and opt-in for categories. For each reflection let the member choose story text, first photo and optionally its related name. Retain live access checks, image resizing and metadata removal. Never send private conversations or raw interview answers. Use local suggestions if OpenAI is unavailable.
+
 ## 2026-12-29 • Personal welcome pilot
 
 Approved exception to deferred private storage and AI. Enroll individual members by OCI row so existing members can start fresh without changing their accounts. Store answers and private memory text with media references separately from family records. Resolve permissions on each use. Operator reset clears interview only and increments revision. No public reset.

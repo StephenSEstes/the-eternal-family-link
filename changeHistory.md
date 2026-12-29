@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 • Famailink AI
+Connected the welcome pilot directly to OpenAI with retention notices and separate content choices. [Release details](docs/change-summary.md).
+
 ## 2026-12-29 • Famailink
 Added a resettable personal welcome and private photo memories for enrolled members. [Release details](docs/change-summary.md).
 

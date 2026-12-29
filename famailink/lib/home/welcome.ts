@@ -1,3 +1,4 @@
+export const aiNoticeVersion="openai-retention-v1";
 export const interests = ["Projects","Learning","Family time","Outdoors","Travel","Cooking","Books & music","Games & puzzles","Family stories","Gaming","Playing sports","Fishing","Crafting","Skiing"];
 export const goals = ["Remember birthdays","Explore the family tree","Talk privately","Save photos","Catch up","Reconnect","Save a story","Plan time together","Find common interests","Just exploring"];
 export type Answers = { interests:string[]; work:string; goals:string[]; now:string };

@@ -1,10 +1,11 @@
 "use client";
 
 import {useEffect,useRef,useState} from "react";
-import {actions,direction,goals,interests,type Action,type Answers,type Visit,type Photo} from "@/lib/home/welcome";
+import {aiNoticeVersion,actions,direction,goals,interests,type Action,type Answers,type Visit,type Photo} from "@/lib/home/welcome";
 import "./personal-welcome.css";
 
 type Step="hello"|"interests"|"work"|"goals"|"now"|"ideas"|"photos"|"write"|"review"|"saved";
+const retention="OpenAI may keep what you send and its response in abuse-monitoring logs for up to 30 days, or longer if required for safety or by law.";
 const empty:Answers={interests:[],work:"",goals:[],now:""};
 const labels={photos:"Find family photos",reflect:"Write a memory",message:"Send a message",tree:"Explore the family tree",calendar:"See upcoming dates"};
 async function request(viewer:string,op:string,body:object={},signal?:AbortSignal){
@@ -27,6 +28,9 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
   const [step,show]=useState<Step>();
   const [ai,setAI]=useState(false);
   const [choice,setChoice]=useState<{action:Action;ai:boolean}|null>(null);
+  const [includePhoto,setIncludePhoto]=useState(false);
+  const [includeName,setIncludeName]=useState(false);
+  const [includeText,setIncludeText]=useState(false);
   const [question,ask]=useState("");
   const [text,setText]=useState("");
   const [term,search]=useState("");
@@ -45,6 +49,7 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
     return ()=>controller.abort();
   },[viewer,attempt]);
   useEffect(()=>{
+    setIncludePhoto(false);setIncludeName(false);setIncludeText(false);
     const el=dialog.current;
     if(!el||!step)return;
     if(!el.open)el.showModal();
@@ -69,7 +74,7 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
     finally{setBusy(false);}
   };
   function finish(value:Answers){
-    void call("finish",{answers:value,ai},result=>{
+    void call("finish",{answers:value,ai:ai&&step==="now",notice:aiNoticeVersion},result=>{
       setVisit(result);setAnswers(value);setChoice(result.suggestion);show("ideas");
     });
   }
@@ -84,12 +89,12 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
   }
   async function guide(){
     setBusy(true);setError("");ask("");
-    const photo=selected[0];
+    const photo=includePhoto?selected[0]:undefined;
     try{
-      const result=await request(viewer,"question",{revision:visit!.revision,approved:true,text,
-        ids:photo?[photo.id]:[],name:photo?.name});
+      const result=await request(viewer,"question",{revision:visit!.revision,approved:true,notice:aiNoticeVersion,text:includeText?text:"",
+        ids:photo?[photo.id]:[],name:includeName?photo?.name:undefined});
       if(!result.question)throw Error();
-      ask(result.question);
+      ask(result.question);setIncludePhoto(false);setIncludeName(false);setIncludeText(false);
     }catch{setError("AI is unavailable. Try this instead. What made you smile that day?");}
     finally{setBusy(false);}
   }
@@ -143,7 +148,8 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
         {step==="now"&&<>
           <p>Something you want to get done, or something you’ve been enjoying lately?</p>
           <textarea aria-label="On my mind" maxLength={300} value={answers.now} onChange={e=>setAnswers({...answers,now:e.target.value})}/>
-          <label><input type="checkbox" checked={ai} onChange={e=>setAI(e.target.checked)}/> Ask AI to suggest a next step using only broad interest and activity categories.</label>
+          <label><input type="checkbox" checked={ai} onChange={e=>setAI(e.target.checked)}/> Ask OpenAI to suggest a next step using only broad interest and activity categories.</label>
+          {ai&&<small>{retention}</small>}
           <button className="pw-primary" onClick={()=>finish(answers)}>{answers.now?"Find my next step":"Use my other answers"}</button>
         </>}
         {step==="ideas"&&<>
@@ -175,11 +181,19 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
           {question&&<strong role="status">AI · {question}</strong>}
           <textarea aria-label="Memory" rows={5} maxLength={2000} value={text} onChange={e=>setText(e.target.value)}/>
           {(!!selected.length||!!text.trim())&&<details>
-            <summary>Ask AI a question about this moment</summary>
-            <p>Send only the following to an external AI service for one follow-up question. Include only what you’re comfortable sharing.</p>
-            {selected[0]&&<div className="pw-photos"><Picture photo={selected[0]}/></div>}
-            <p className="pw-story">{text}</p>
-            <button onClick={guide}>Send this to AI</button>
+            <summary>Ask OpenAI for a question about this moment</summary>
+            <p>Choose what to send to OpenAI for one follow-up question.</p>
+            {selected[0]&&<>
+              <div className="pw-photos"><Picture photo={selected[0]}/></div>
+              <label><input type="checkbox" checked={includePhoto} onChange={e=>{setIncludePhoto(e.target.checked);setIncludeName(false);}}/> Include this photo</label>
+              {includePhoto&&selected[0].name&&<div><label><input type="checkbox" checked={includeName} onChange={e=>setIncludeName(e.target.checked)}/> Include the name {selected[0].name}</label></div>}
+            </>}
+            {!!text.trim()&&<div>
+              <label><input type="checkbox" checked={includeText} onChange={e=>setIncludeText(e.target.checked)}/> Include this text</label>
+              <p className="pw-story">{text}</p>
+            </div>}
+            <p><small>{retention}</small></p>
+            <button disabled={!(includePhoto&&selected.length)&&!(includeText&&text.trim())} onClick={guide}>Send this to OpenAI</button>
           </details>}
           <button disabled={!text.trim()} className="pw-primary" onClick={()=>show("review")}>Review memory</button>
           <button onClick={()=>{pick([]);show("ideas");}}>Other ideas</button>

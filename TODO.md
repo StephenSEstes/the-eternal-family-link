@@ -1,5 +1,10 @@
 # Project TODO
 
+## 2026-12-29 • Direct OpenAI guidance
+- The gateway rejects guidance and reflection with billing verification errors. Use the approved production-only OpenAI secret and existing API billing. Keep OCI, login, enrollment and Home navigation unchanged.
+- Replace gateway requests with server-side OpenAI requests with storage disabled. Show retention terms before category guidance or individually selected story, photo and name. Require updated consent on the server and recheck media permissions. Keep local fallback.
+- Test request minimization, denied access, old clients and provider failures. Run lint, types, tests and build. Verify the protected and live releases with a disposable member and compare Home, Share and Tree timings to the reviewed reference. Finish when both AI actions return verified results without using family content.
+
 ## 2026-12-29 • Signed-in welcome pilot
 - Existing Home and device tutorials cannot start a member-specific interview. Preserve login, tabs and all existing content. Use an OCI pilot row per enrolled person, private interview and separate memory data, with revision checks and an operator-only interview reset.
 - Add a session-bound private API and a Home interview with interests, occupation, intent, current focus, actionable prompts, permitted photo selection and review. Use only approved inputs for optional AI guidance with local fallback. Keep Share explicit.

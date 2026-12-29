@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-29 • OpenAI pilot
+
+Opting into the AI suggestion or requesting a reflection fell back to scripted prompts because both handlers called a gateway that returned 403 for billing verification. Use direct OpenAI with the existing sensitive production key, disabled completion storage, retention notices and per-request selection. Verify with synthetic category and reflection requests, blocked older consent, photo permissions and navigation comparisons on candidate and production.
+
 ## 2026-12-29 • Personal welcome pilot
 
 Signing into Home after clearing device tutorials still showed no interview. Home had no server-side member welcome state. Added an enrolled-only Home flow with interests, occupation, goals, current focus, optional AI and private photo memories. See designchoices.md. Apply famailink/migrations/2026-12-29-welcome.sql before release. Verify with a disposable member, denied cross-member access, save and reload, explicit recipient choice and a stale write after clearing interview and incrementing revision. Run navigation on candidate and production.

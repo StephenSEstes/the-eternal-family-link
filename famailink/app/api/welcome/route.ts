@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { reflection } from "@/lib/home/reflection.server";
-import { parseAnswers } from "@/lib/home/welcome";
+import { aiNoticeVersion, parseAnswers } from "@/lib/home/welcome";
 import { pictures, recommend, saveVisit, visit } from "@/lib/home/welcome.server";
 
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -27,8 +27,8 @@ export async function POST(request:NextRequest){
       return reply(await pictures(viewer,body.query.trim(),ids));
     }
     if(body.op==="question"){
-      if(body.approved!==true||typeof body.text!=="string"||body.text.length>2000||ids.length>1||
-        (!ids.length&&!body.text.trim())||(ids.length&&typeof body.name!=="string"))return invalid();
+      if(body.notice!==aiNoticeVersion||body.approved!==true||typeof body.text!=="string"||body.text.length>2000||ids.length>1||
+        (!ids.length&&!body.text.trim())||(body.name!==undefined&&(!ids.length||typeof body.name!=="string")))return invalid();
       const question=await reflection(viewer,body.text,ids[0],ids.length?body.name:undefined).catch(()=>null);
       return reply({question});
     }
@@ -42,7 +42,7 @@ export async function POST(request:NextRequest){
       state.memories.unshift({text:body.text.trim(),ids});
     }else return invalid();
     if(!await saveVisit(viewer,state))return reply({},409);
-    const suggestion=body.op==="finish"&&body.ai===true&&state.interview?await recommend(state.interview):null;
+    const suggestion=body.op==="finish"&&body.ai===true&&body.notice===aiNoticeVersion&&state.interview?await recommend(state.interview):null;
     return reply({...state,revision:state.revision+1,suggestion});
   }catch{return reply({},503);}
 }
