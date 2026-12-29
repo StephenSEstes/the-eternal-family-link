@@ -39,15 +39,19 @@ self.addEventListener("push", (event) => {
         preview = !(await cache.match("/hide-share-previews"));
       } catch { /* Use generic text when the setting cannot be read. */ }
       const show = preview || payload.tag === "famailink-test";
+      // Group by conversation only when the browser can alert again on replacement.
+      // Leave sound and vibration to the device's notification settings.
+      const renotify = Boolean(payload.tag) && typeof Notification !== "undefined" && "renotify" in Notification.prototype;
       return self.registration.showNotification(show ? payload.title : fallback.title, {
-      body: show ? payload.body : fallback.body,
-      icon: "/android-chrome-192x192.png",
-      badge: "/favicon-32x32.png",
-      tag: payload.tag,
-      data: {
-        url: payload.url,
-        notificationId: payload.notificationId,
-      },
+        body: show ? payload.body : fallback.body,
+        icon: "/android-chrome-192x192.png",
+        badge: "/favicon-32x32.png",
+        tag: renotify ? payload.tag : payload.notificationId || "",
+        renotify,
+        data: {
+          url: payload.url,
+          notificationId: payload.notificationId,
+        },
       });
     })(),
   ]));

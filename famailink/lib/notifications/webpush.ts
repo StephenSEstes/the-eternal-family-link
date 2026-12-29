@@ -59,7 +59,7 @@ export async function sendWebPushMessage(subscription: PushDeliverySubscription,
     JSON.stringify(payload),
     {
       TTL: 60 * 60,
-      urgency: "normal",
+      urgency: "high",
     },
   );
 }

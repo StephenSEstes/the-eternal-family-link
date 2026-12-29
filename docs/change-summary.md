@@ -1,5 +1,11 @@
 # Change Summary
 
+## 2026-12-29 • Share message alerts
+- Reproduce by sending a message and a reply while the first alert stays visible. The worker reused one conversation tag without requesting another alert. The sender used normal urgency. Phone latency is still unmeasured.
+- Request high urgency for Share and device tests. Ask for another alert when replacing a notification, or use each message’s notification ID where that option is unavailable. Keep device sound and vibration preferences, preview privacy, access and retry checks. [Design rationale](../designchoices.md#2026-12-29--share-message-alerts).
+- Four of six new checks reproduced the old behavior. All six now pass, along with twelve access, retry and Share checks. At release, compare deployed navigation timing with the reviewed baseline. Measure consecutive alerts and tap-through on locked and backgrounded phones with sound, silent mode, Focus, hidden previews and muted groups.
+- Lint, types and production build passed. All 384 tests passed across the main run and a separate Chromium passkey run. Compare candidate and production with the reviewed median/p95 in ms over 20 repeats per screen. Home 351.5/357, Share 353.5/359 and Family Tree 348/354.
+
 ## 2026-12-29 • Quick photos and optional face suggestions
 - Reproduce by adding a private photo. Home and welcome offered capture, Tree lacked it, and the private store had no confirmed face regions. Reviewed direct messages required text.
 - Save on selection in Memories and personal Media. Use owner-scoped revisions, optional details, confirmed tags and on-demand Vision. Prepare a reviewed direct conversation for a photo without posting placeholder text. Apply famailink/migrations/2026-12-29-private-review.sql before rollout.

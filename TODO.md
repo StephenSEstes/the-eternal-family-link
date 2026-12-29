@@ -1,5 +1,11 @@
 # Project TODO
 
+## 2026-12-29 • Text-style Share alerts
+- Send two messages or a reply to the same conversation while the first alert is still visible. The sender uses normal Web Push urgency and the worker reuses the conversation tag without asking for another alert. Actual phone latency remains unmeasured.
+- First capture the sender options and worker output with synthetic messages. Request high urgency for Share and device tests. Request a fresh alert on replacement where supported and use the stable notification ID per message elsewhere. Leave sound, vibration, banners, lock screen and Focus to the phone.
+- Keep the existing APIs, database, message content, opt-in, hidden previews, mute, blocks, retry rules and tap destinations. No settings UI or migration. Run sender, worker, access and retry checks, the full suite including navigation, lint, types and build.
+- For release, compare deployed Home, Share and Family Tree timings with the reviewed baseline. On locked and backgrounded phones compare test alerts, messages and replies with sound enabled, silent and Focus, checking timing, no extra duplicate alert, hidden previews and correct tap destination. Confirm muted groups stay quiet. Close only after device verification.
+
 ## 2026-12-29 • Fast capture and private face review
 - Home and welcome currently contain upload controls, Tree lacks private capture, and private photos lack the confirmed face regions used by Share. Move capture to Memories and personal Media, keep direct attachments in Share, save privately on selection, and allow details later.
 - Extend existing owner-keyed private photos with collection, revision and reviewed details. Recheck current profile permissions for tree placement and face tags. Share OCI Vision detection, budget, geometry and conservative matching with conversation analysis, using only this viewer's other privately confirmed regions. Run only after opt-in. Offer manual correction and no-match states. Never persist vectors.
