@@ -16,6 +16,8 @@ Concise release notes for what changed, why it changed, and what to verify.
 <a id="famailink-release-1"></a>
 ## December 28, 2026 · Famailink Release 1
 
+- **Production.** Promoted the tested application tree from `0ab385a` to [Famailink](https://famailink-mvp.vercel.app/). All 356 tests passed. Production median / p95 in ms over 20 repeats each were Home 354 / 366, Share 349 / 356 and Family Tree 342 / 355. Home and Tree p95 rose 9 and 1 ms against Phase 0B. Earlier staging timeouts and cold connection delays are documented separately. Production access and interaction checks passed and all disposable rows were removed. No design decision change in the verification follow-up.
+
 - **Code and schema.** Group text sends previously opened a second confirmation every time. Topic creation had no source reference. Show the current audience, validate it on send, and preserve original messages with indexed branch and reply references. The additive migration ran outside the request path.
 - **Experience.** Five swipeable Home sections, a birthday-first banner and calendar, photo reply teasers, independent tutorial progress, manual branching and confirmed chronological Undo, author edits, emoji and a local meme composer. No AI processing, new tutorial copy or alerts.
 - **Verify.** Exercise source navigation, changed recipients, branch permissions, stale counts, later replies, age visibility and per-feature reset. Compare the deployed build with Phase 0B. See the [release report](famailink-release-1.md) for measurements, assumptions and limitations.

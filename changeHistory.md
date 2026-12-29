@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- December 28, 2026 · [Famailink Release 1](docs/change-summary.md#famailink-release-1) covers Home, Share, manual branches and Undo, calendar highlights and tutorial controls.
+- December 28, 2026 · [Famailink Release 1](docs/change-summary.md#famailink-release-1) is live. [Production checks and assumptions](docs/famailink-release-1.md) include all 60 repeats and the Home and Tree timing flags.
 
 - 2026-12-28 (live, `ad843b0`) — Connected Home, Share and searchable Memories under existing permissions. Life Stories deferred. All 60 repeat visits were below 500 ms. Home and Tree flagged against the unchanged benchmark. See [release checks and matched control](docs/change-summary.md#famailink-connected-local).
 

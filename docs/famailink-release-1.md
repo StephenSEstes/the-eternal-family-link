@@ -1,5 +1,7 @@
 # Famailink Release 1
 
+**Live December 28, 2026.** [Open Famailink](https://famailink-mvp.vercel.app/) · [Source revision 0ab385a](https://github.com/StephenSEstes/the-eternal-family-link/commit/0ab385a) · Vercel deployment `dpl_DaR8HtrqSDU3nExx5f5qRKMtoQUD`
+
 ## What to try
 
 1. Open [Home](https://famailink-mvp.vercel.app/). Check birthdays in the banner, then open the calendar. Select a name, expand the relationship and check the available message action.
@@ -27,9 +29,23 @@ The migration added two reference tables and two indexes. Oracle reported all fo
 
 Physical devices and larger family groups remain separate validation tasks. Browser automation does not establish hardware keyboard, camera picker or network behavior on a physical phone.
 
+On the production domain, the same disposable family exercised navigation and app permissions. Five signed-out requests were rejected. A mismatched viewer, changed recipients, a foreign reply ID and an attempt to edit someone else’s message were rejected. The fixture then exercised two nonconsecutive replies, an author edit, Enter to send, a stale count, a new confirmation, restoration and closure. The browser also created a second branch, returned to the source, followed automatic routing and used the Undo button. All 30 fixture records were removed. A full page load to Home took 1,963 ms in this check. The full page load and opening a specific conversation are separate from the repeat tab benchmark.
+
+The deployed checks used synthetic text and dates. They did not send a photo or meme into a real family chat. Review the media controls with a disposable image before depending on device-specific camera behavior. Device-local progress can reset when site data is cleared. Existing topic membership and group creation rules remain in effect.
+
 Lint, TypeScript, the production build and 356 automated tests passed. The final candidate passed signed-out denials, viewer mismatch, rejected audience changes, unauthorized edits, transactional rollback, nonconsecutive moves, Enter, later replies, stale confirmation and Undo. Browser checks covered 320, 390 and 1280 pixel widths, the birthday modal, gestures, the original topic link, emoji insertion and tutorial reset.
 
 ## Navigation measurements
+
+**Production met the 500 ms goal on all three screens.** The benchmark flagged Home and Family Tree against Phase 0B. None of the 63 navigation actions took longer than 100 ms to provide feedback. The production run recorded zero request or browser errors and removed all eight temporary records. The test process returned its regression warning status. The team has not adopted a different baseline.
+
+| Screen | First visit | Phase 0B median | Live median | Median change | Phase 0B p95 | Live p95 | p95 change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Home | 358 | 351.5 | 354 | +2.5 | 357 | 366 | +9 |
+| Share | 407 | 353.5 | 349 | −4.5 | 359 | 356 | −3 |
+| Family Tree | 454 | 348 | 342 | −6 | 354 | 355 | +1 |
+
+The Home p95 was below the same-day pre-release value of 414 ms. Tree’s p95 was within 1 ms of that control. These samples do not establish whether the remaining differences come from code or network variation. The next performance investigation should separate connection checkout from query time on cold requests and repeat the test on physical phones and larger groups. No privacy checks were relaxed or thresholds changed.
 
 The signed-in Chromium benchmark used the same one-relative, one-group fixture for each 390 × 844 run. Values are in milliseconds. Each pair gives median / p95 for 20 repeat visits per screen. The budget is under 500 ms for both. First visits are separate.
 
