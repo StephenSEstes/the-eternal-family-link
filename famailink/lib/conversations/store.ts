@@ -372,7 +372,7 @@ async function listMembersForCircles(connection: DbConnection, circleIds: string
        AND LOWER(TRIM(NVL(m.is_active, 'TRUE'))) <> 'false'
      ORDER BY m.thread_id, display_name`,
     binds,
-    OUT_FORMAT,
+    { ...OUT_FORMAT, prefetchRows: 128, fetchArraySize: 128 },
   );
   for (const row of result.rows ?? []) {
     const circleId = getCell(row, "THREAD_ID");

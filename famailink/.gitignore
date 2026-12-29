@@ -5,3 +5,9 @@ node_modules
 
 .vercel
 .vercel-project-patch.json
+
+# Only the reviewed navigation checks need to ship with regular tests.
+!/scripts/
+/scripts/*
+!/scripts/navigation-budget.mjs
+!/scripts/navigation-performance.mjs

@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { finishNavigation, startNavigation } from "@/lib/navigation-timing";
+import { setNavigationDay } from "@/lib/home/navigation-day";
 import { NavigationLabel } from "@/components/NavigationLabel";
 import { useShareUpdates } from "./useShareUpdates";
 
@@ -43,6 +44,11 @@ export function BrandMark() {
 }
 
 export function FamailinkChrome({ active, username, personId, unread }: FamailinkChromeProps) {
+  function goHome() {
+    if (active === "home") return;
+    setNavigationDay();
+    startNavigation("home");
+  }
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
     if (active !== "home") finishNavigation(active);
@@ -65,7 +71,7 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
   return (
     <>
     <header className="app-chrome">
-      <Link className="app-brand" href="/" onNavigate={() => { if (active !== "home") startNavigation("home"); }}>
+      <Link className="app-brand" href="/" prefetch={false} onNavigate={goHome}>
         <BrandMark />
         <span>
           <strong>Famailink</strong>
@@ -74,7 +80,7 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
       </Link>
 
       <nav className="app-tabs" aria-label="Famailink navigation">
-        <Link className={`app-tab${active === "home" ? " is-active" : ""}`} href="/" onNavigate={() => { if (active !== "home") startNavigation("home"); }} aria-current={active === "home" ? "page" : undefined}>
+        <Link className={`app-tab${active === "home" ? " is-active" : ""}`} href="/" prefetch={false} onNavigate={goHome} aria-current={active === "home" ? "page" : undefined}>
           <NavigationLabel>Home</NavigationLabel>
         </Link>
         <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations" onNavigate={() => { if (active !== "conversations") startNavigation("conversations"); }} aria-current={active === "conversations" ? "page" : undefined}>

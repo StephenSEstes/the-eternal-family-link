@@ -4,7 +4,7 @@ import path from "node:path";
 import oracledb from "oracledb";
 import { AsyncLocalStorage } from "node:async_hooks";
 
-type Operation = "home" | "home-session" | "share" | "tree" | "profile" | "unread" | "group-directory";
+type Operation = "home" | "home-session" | "share" | "tree" | "tree-membership" | "profile" | "unread" | "group-directory";
 type Totals = { checkouts: number; waitMs: number; maxWaitMs: number; workMs: number };
 const requests = new AsyncLocalStorage<Totals>();
 

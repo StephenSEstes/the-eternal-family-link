@@ -35,6 +35,7 @@ type Options = {
   viewer: string;
   focus: string;
   network?: Network;
+  membership?: Promise<Network | undefined>;
   welcome?: boolean;
   addParent?: boolean;
   pathIds?: string[];
@@ -125,8 +126,20 @@ function Sheet({
   );
 }
 
-export function useTreeActions({ viewer, focus, graph, network, welcome, pathIds, select, addParent }: Options) {
-  const [data, setData] = useState(network);
+export function useTreeActions({ viewer, focus, graph, network, membership: pendingNetwork, welcome, pathIds, select, addParent }: Options) {
+  const [loaded, setLoaded] = useState({ source: pendingNetwork, value: network, pending: !!pendingNetwork });
+  const waiting = loaded.source !== pendingNetwork || loaded.pending;
+  const data = waiting ? undefined : loaded.value;
+  const setData = (value: Network | undefined) => setLoaded({ source: pendingNetwork, value, pending: false });
+  useEffect(() => {
+    if (!pendingNetwork) return;
+    let current = true;
+    const finish = (value?: Network) => {
+      if (current) setLoaded({ source: pendingNetwork, value, pending: false });
+    };
+    void pendingNetwork.then(finish, () => finish());
+    return () => { current = false; };
+  }, [pendingNetwork]);
   const [page, setPage] = useState<Page | null>(welcome ? "welcome" : addParent ? "add" : null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -320,7 +333,7 @@ export function useTreeActions({ viewer, focus, graph, network, welcome, pathIds
             />
           </>
         )}
-        {!data ? (
+        {waiting ? <p role="status">Loading membership…</p> : !data ? (
           <button onClick={() => void run(reload)}>Retry membership</button>
         ) : isWelcome ? (
           eligible.length ? (
@@ -874,7 +887,9 @@ export function useTreeActions({ viewer, focus, graph, network, welcome, pathIds
     addParent: <button onClick={() => add("parent")}>Add parent</button>,
     modal: page && (
       <Sheet title={title[page]} busy={busy} close={close}>
-        {body()}
+        {waiting && (page === "edit" || page === "add" || page === "email" || page === "review")
+          ? <p role="status">Loading membership…</p>
+          : body()}
         {busy && <p role="status">Working…</p>}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}

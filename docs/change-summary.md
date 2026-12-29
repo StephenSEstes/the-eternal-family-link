@@ -13,6 +13,15 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-navigation-0b"></a>
+## 2026-12-28 (Famailink Phase 0B, pending deployment)
+
+- **Code and configuration.** Repeating the deployed Home → Share → Tree → Home circuit measured Home p95 of 1,117 ms and Tree p95 of 1,535 ms. Home made a second authenticated request. Tree waited for sequential membership and administration queries. Virginia compute also made repeated trips to Phoenix.
+- **Mitigation.** Configure San Francisco compute for the candidate. Tune fetch sizes for graph and group member reads. Batch calendar metadata and use the authenticated Home render for tab visits. Stream the authorized membership projection after the Tree map. Keep the existing fallback, access checks and live refreshes. No new fields or production data changes.
+- **Evidence.** Five paired read-only checks after warmup from the development machine measured median people, relationship and household reads of 138, 223 and 86 ms with the original options and 48, 46 and 47 ms with larger buffers. All three row counts matched. The combined calendar SELECT ran on Oracle. These are query timings, not deployed navigation measurements.
+- **Verification.** Follow the [regular navigation checks](../famailink/README.md#navigation-performance). Report slower screens and missing measurements. Validate local time, account changes, stale and blocked access, sign-out, invitation retry and live messages. Keep the prior Home messaging draft outside this release. No production result is claimed until the deployment is measured.
+- **Rollback.** Restore Phase 0A deployment `dpl_AncUKLrbfzw8FSPB4N4aJwSkb5YK`, retaining current data and permissions.
+
 <a id="famailink-navigation-20261228"></a>
 ## 2026-12-28 (Famailink Phase 0A, live)
 

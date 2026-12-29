@@ -16,6 +16,8 @@ beforeEach(()=>{
   homeProfiles.mockResolvedValue([{id:"member",name:"Member",birthDate:"1995-01-01"}, {id:"alice",name:"A",canVitals:false,subscribed:true,defaultSubscribed:true,birthDate:"1950-01-12"}]);
   db=new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE people(person_id TEXT,display_name TEXT,first_name TEXT,last_name TEXT);
+    CREATE TABLE attributes(entity_type TEXT,entity_id TEXT,attribute_type TEXT,attribute_type_category TEXT);
+    CREATE TABLE households(household_id TEXT,husband_person_id TEXT,wife_person_id TEXT,married_date TEXT);
     CREATE TABLE share_threads(thread_id TEXT, family_group_key TEXT,audience_type TEXT,thread_status TEXT,audience_label TEXT);
     CREATE TABLE share_thread_members(thread_id TEXT,person_id TEXT,is_active TEXT,group_display_name TEXT);
     CREATE TABLE famailink_home_items(item_id TEXT PRIMARY KEY,thread_id TEXT,author_person_id TEXT,item_kind TEXT,
@@ -30,7 +32,6 @@ beforeEach(()=>{
     INSERT INTO share_thread_members VALUES ('g','author','TRUE',NULL),('g','member','TRUE','My family');`);
   db.function("nvl",(x,y)=>x??y);
   withConnection.mockImplementation(fn=>fn({execute:async(sql,binds)=>{
-    if(sql.includes("FROM attributes")||sql.includes("FROM households"))return {rows:[]};
     const stmt=db.prepare(sql);
     if(sql.startsWith("INSERT")) {
       try{return {rowsAffected:stmt.run(binds).changes};}
@@ -40,6 +41,18 @@ beforeEach(()=>{
   }}));
 });
 afterEach(()=>db.close());
+it("batches calendar facts while enforcing Vitals grants and omitting private details", async () => {
+  const profiles = ["a","b"].map(id => ({ id, name: id, canVitals: true, subscribed: true }));
+  homeProfiles.mockResolvedValue(profiles);
+  db.exec(`INSERT INTO households VALUES ('h','a','b','1990-01-15');
+    INSERT INTO attributes VALUES ('person','b','death',NULL);`);
+  const result = await read();
+  expect(result.milestones).toMatchObject([{kind:"anniversary", info:"Wedding anniversary"}]);
+  expect(JSON.stringify(result)).not.toContain("1990");
+  expect(withConnection).toHaveBeenCalledTimes(3); // Calendar inputs, groups and personal announcements
+  profiles[1].canVitals = false;
+  expect((await read()).milestones).toEqual([]);
+});
 it("prefers the canonical headshot, excludes conversation images and respects separate media grants",async()=>{
   const relative={id:"alice",name:"Alice",birthDate:"1980-01-02",subscribed:true,canVitals:true,canMedia:true,
     connection:[{name:"Alice",relationship:"mother"}]};

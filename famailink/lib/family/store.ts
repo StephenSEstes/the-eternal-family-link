@@ -18,6 +18,8 @@ import {
 } from "@/lib/model/relationships";
 
 const OUT_FORMAT = { outFormat: oracledb.OUT_FORMAT_OBJECT };
+// Read narrow graph rows in larger batches. These sizes never limit the result.
+const graphRows = { ...OUT_FORMAT, prefetchRows: 512, fetchArraySize: 512 };
 
 export const CATEGORY_ORDER = RELATIONSHIP_CATEGORIES;
 export const CATEGORY_LABELS = RELATIONSHIP_LABELS;
@@ -566,7 +568,7 @@ export const listPeopleLite = cache(async function listPeopleLite(): Promise<Per
         WHERE TRIM(person_id) IS NOT NULL
         ORDER BY display_name`,
       {},
-      OUT_FORMAT,
+      graphRows,
     );
     const rows = (result.rows ?? []) as Record<string, unknown>[];
     return rows.map((row) => ({
@@ -587,7 +589,7 @@ export const listRelationshipsLite = cache(async function listRelationshipsLite(
           AND TRIM(to_person_id) IS NOT NULL
           AND TRIM(rel_type) IS NOT NULL`,
       {},
-      OUT_FORMAT,
+      graphRows,
     );
     const rows = (result.rows ?? []) as Record<string, unknown>[];
     return rows.map((row) => ({
@@ -609,7 +611,7 @@ export async function listHouseholdsLite(): Promise<HouseholdLite[]> {
         WHERE TRIM(household_id) IS NOT NULL
         ORDER BY household_id`,
       {},
-      OUT_FORMAT,
+      graphRows,
     );
     const rows = (result.rows ?? []) as Record<string, unknown>[];
     return rows.map((row) => ({

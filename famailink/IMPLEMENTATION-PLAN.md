@@ -12,6 +12,7 @@ This plan records Steve’s priorities and the [product assessment](PRODUCT-STRA
 | --- | --- | --- |
 | 0 | Verified baseline | Can the team reproduce current behavior and restore a family’s records and media? |
 | 0A | Responsive signed-in navigation | Can Home, Share and Tree load without database setup or redundant reads and keep permissions current? |
+| 0B | Repeat navigation under 500 ms | Do all three screens meet the budget with current permissions and no regression against the reviewed baseline? |
 | 1 | Home and Share | Can a person find and answer the right conversation without missing a family date? |
 | 2 | One sourced memory | Can a relative recover the story, correct it and control access? |
 | 3 | More and interviews | Do optional questions lead people to features they value without surprising them about sharing? |
@@ -91,6 +92,16 @@ Only Share met the one-second repeat p95 goal. Investigate the sequential family
 - Inspect the browser Performance panel for `famailink.home.ready`, `famailink.conversations.ready` and `famailink.tree.ready`. Each entry measures a tab navigation until the destination component mounts, or until Home data renders. Record each duration before repeating that destination. These measurements exclude direct page loads, photo decoding and later background updates. Record visible feedback separately using the browser timeline.
 - In a controlled deployment set `FAMAILINK_PERF=1` temporarily. Compare `famailink.performance` entries by operation. `elapsedMs` is server data preparation time. Home has separate session and data requests. `checkouts` counts connection attempts, `waitMs` includes pool initialization and checkout, `maxWaitMs` identifies the longest individual wait and `workMs` measures time inside connection callbacks. Concurrent calls overlap, so the sums can exceed elapsed time. These measurements do not isolate SQL execution time. Disable the flag after comparison.
 - Validate the map without opening a profile, then open a permitted relative, a blocked relative and self. Switching relatives or closing a dialog must discard late responses. Browse Share before opening Add Group, then check retries, family-side filters and recipient validation. Check unread totals against the inbox when a message arrives and when membership changes. Keep live refresh enabled throughout.
+
+### 0B · Keep repeat navigation under 500 ms
+
+**Code and configuration issue.** On a repeat Home visit the session check precedes a second authenticated calendar request. The calendar also waits for independent database reads. Tree blocks the map on a longer chain of membership, invitation and administration queries. The live app currently runs in Virginia and Oracle is in Phoenix. The regional contribution to latency is unmeasured.
+
+1. Test a single San Francisco function region closer to Oracle and larger fetch buffers only for narrow graph queries. Keep connection limits unchanged. Validate the production build and measure the full circuit again in a controlled deployment.
+2. Read the authorized calendar during the Home navigation request using a temporary date-only hint. Keep date validation, direct-entry fallback and explicit refresh after a write. Batch independent calendar lookups. Render the Tree once live permissions and graph data are ready and deliver the membership controls separately. Keep all authorization on the server.
+3. Run privacy and request-count regressions in the standard suite. For every release, run the [deployed navigation check](README.md#navigation-performance) on a controlled signed-in fixture. Keep one first circuit separate and at least 20 repeat visits per destination. Measure actual content readiness including the first group, usable map and populated Home. Continue checking pending feedback within 100 ms. Record only numeric timings, fixed screen names and aggregate errors.
+
+**Exit** — Each repeat median and p95 must be below 500 ms. Report any increase against the reviewed baseline to Steve with the route, before and after values, sample size and likely cause. Recheck noise with another matched run and agree on a resolution before accepting a regression or changing a baseline. Never count a spinner as ready. Test two accounts, a revoked grant, blocked relatives, failed requests, timezone changes, physical devices and a larger family. A passing local suite cannot establish deployed speed. Retain the last stable build for rollback.
 
 ### 1 · Put communication first on Home
 
@@ -178,7 +189,8 @@ The table assumes every active member uses the stated volume. For partial adopti
 | --- | --- | --- |
 | 0. Compare deployed, committed and pending Home behavior | Engineering | Revision, isolated diff, existing test results and pilot risks |
 | 0A. Remove avoidable navigation waits | Engineering | Schema preflight, query counts, badge parity, cold and warm timing comparison |
-| 0B. Exercise real device and recovery paths using approved test accounts | QA and pilot coordinator | Permission matrix, restore record and private sign-in checks |
+| 0B. Establish a 500 ms repeat navigation budget | Engineering | Privacy tests, deployed samples and per-screen regression report |
+| 0C. Exercise real device and recovery paths using approved test accounts | QA and pilot coordinator | Permission matrix, restore record and private sign-in checks |
 | 1A. Specify the eligible conversation summary and ordering | Engineering | Fixtures for direct, group, muted, blocked, withdrawn, duplicate and stale activity |
 | 1B. Integrate one read-only card and shortcuts | Product and engineering | Desktop, keyboard, iPhone and Android walkthroughs, including a failed or late refresh |
 | 1C. Reuse the verified composer and pilot the complete return journey | Engineering and QA | Correct recipient, retry without duplication, read-state reconciliation and rollback demonstrated |

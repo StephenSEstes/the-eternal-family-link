@@ -39,6 +39,8 @@
 - If the user interrupts with a side question, answer briefly and continue the active implementation unless the user explicitly says to stop or change scope.
 
 ## Testing and Deployment Policy
+- For Famailink changes keep Home, Share and Family Tree in regular regression testing. Run the navigation tests with the standard suite. At each authorized release, run `npm run test:navigation --prefix famailink` against the deployed build using the approved test fixture, and compare the same conditions to the last reviewed baseline. See `famailink/README.md` under Navigation performance.
+- Tell Steve about any slower median or p95, any repeat median or p95 at or above 500 ms, feedback over 100 ms, or incomplete measurements. Report affected screens, before and after times, sample count and follow-up. Discuss the resolution before accepting a regression or replacing the reviewed baseline. Never improve numbers by weakening privacy checks or counting loading states. Keep test credentials and family content out of reports.
 - Do not rely on local app testing as a release gate.
 - Use lint/type/build checks and deployed-environment validation as the primary verification path.
 - Do not use localhost/manual local UI testing as the primary test environment.

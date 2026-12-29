@@ -157,6 +157,19 @@ it("pans from a card, suppresses its click after dragging, pinches and fits agai
   await click(button("Fit"));
   expect(board.style.transform).toBe(fit);
 });
+it("keeps the map usable while membership loads and ignores superseded results", async () => {
+  const older = Promise.withResolvers(), newer = Promise.withResolvers();
+  await openTree({ membership: older.promise });
+  expect(host.querySelector(".tree-map")).toBeTruthy();
+  await click(button("Members"));
+  expect(host.querySelector("dialog").textContent).toContain("Loading membership");
+  await openTree({ membership: newer.promise });
+  await act(async () => older.resolve({ members: { Mom: { state: "eligible" } } }));
+  expect(host.querySelector("dialog").textContent).toContain("Loading membership");
+  await act(async () => newer.resolve(undefined));
+  expect(button("Retry membership")).toBeTruthy();
+  expect(button("Invite")).toBeFalsy();
+});
 it("offers welcome, membership and retry without losing the invitation message", async () => {
   await openTree({ welcome: true });
   expect(host.querySelector("dialog").textContent).toContain("Welcome, Me!");

@@ -21,26 +21,36 @@ const membership = `FROM share_threads t
     AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'
     AND LOWER(TRIM(NVL(m.is_active, 'TRUE'))) <> 'false'`;
 
+// One round trip for the independent calendar inputs. Only the authorized projection leaves the server.
+async function calendarInputs() {
+  return withConnection(async connection => {
+    const result = await connection.execute(
+      `SELECT 'couple' AS row_kind, TRIM(husband_person_id) AS first_id, TRIM(wife_person_id) AS second_id,
+              TRIM(married_date) AS wedding, household_id AS tie_breaker
+         FROM households WHERE TRIM(married_date) IS NOT NULL
+       UNION ALL
+       SELECT DISTINCT 'death', TRIM(entity_id), NULL, NULL, NULL FROM attributes
+         WHERE LOWER(TRIM(entity_type)) = 'person'
+           AND (LOWER(TRIM(attribute_type)) IN ('death','died') OR LOWER(TRIM(attribute_type_category)) = 'death')
+       ORDER BY wedding, tie_breaker`, {}, { ...format, prefetchRows: 256, fetchArraySize: 256 });
+    const rows = result.rows as Row[];
+    const couples = rows.filter(r => r.ROW_KIND === "couple")
+      .map(r => ({ first: r.FIRST_ID ?? "", second: r.SECOND_ID ?? "", date: r.WEDDING ?? "" }));
+    const ids = (kind: string) => new Set(rows.filter(r => r.ROW_KIND === kind).map(r => r.FIRST_ID ?? ""));
+    return { couples, deceased: ids("death") };
+  });
+}
+
 async function readCalendar(viewer: string, today: string) {
-  const profiles = await homeProfiles(viewer);
+  const [profiles, { couples, deceased }] = await Promise.all([homeProfiles(viewer), calendarInputs()]);
   const viewerName = profiles.find(p => p.id === viewer)?.name ?? "";
   const people = profiles.filter(p => p.id !== viewer).map(({ id, name, subscribed, relation }) =>
     ({ id, name, subscribed, relation })).sort((a,b) => a.name.localeCompare(b.name));
-  const datesPromise = withConnection(async connection => {
-    const pairs = await connection.execute(
-      `SELECT TRIM(husband_person_id) AS first_id, TRIM(wife_person_id) AS second_id, TRIM(married_date) AS wedding
-       FROM households WHERE TRIM(married_date) IS NOT NULL ORDER BY married_date, household_id`, {}, format);
-    const deaths = await connection.execute(
-      `SELECT DISTINCT TRIM(entity_id) AS person_id FROM attributes
-       WHERE LOWER(TRIM(entity_type)) = 'person'
-         AND (LOWER(TRIM(attribute_type)) IN ('death','died') OR LOWER(TRIM(attribute_type_category)) = 'death')`, {}, format);
-    const couples = (pairs.rows as Row[]).map(r => ({ first: r.FIRST_ID ?? "", second: r.SECOND_ID ?? "", date: r.WEDDING ?? "" }));
-    const dates = milestonesFor(today, viewer, profiles, couples, new Set((deaths.rows as Row[]).map(r => r.PERSON_ID ?? "")));
-    const allowed = new Set(profiles.filter(p => p.canMedia).map(p => p.id));
-    const birthdays = new Map(dates.filter(m => m.kind === "birthday" && allowed.has(m.people[0].id))
-      .map(m => [m.people[0].id, m]));
-    if (!birthdays.size) return dates;
-
+  const dates = milestonesFor(today, viewer, profiles, couples, deceased);
+  const allowed = new Set(profiles.filter(p => p.canMedia).map(p => p.id));
+  const birthdays = new Map(dates.filter(m => m.kind === "birthday" && allowed.has(m.people[0].id))
+    .map(m => [m.people[0].id, m]));
+  const datesPromise = !birthdays.size ? dates : withConnection(async connection => {
     // One metadata lookup for eligible birthdays. Load the protected image
     // only when its dialog opens, and never use a group post as a portrait.
     const binds = Object.fromEntries([...birthdays.keys()].map((id, i) => [`person${i}`, id]));

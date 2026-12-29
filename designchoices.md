@@ -1,5 +1,11 @@
 # Design Choices
 
+## 2026-12-28 · Famailink Phase 0B performance budget (pending deployment)
+
+Require sub-500 ms median and p95 repeat navigation for Home, Share and Tree. Flag slower readings even if the budget still passes. Compare releases against the reviewed production timings, using actual content readiness and a separate first visit. Keep test results anonymous and report misses to Steve. Do not collect family activity in production to run this check.
+
+The candidate uses one western US compute region closer to the Phoenix database, larger bounded Oracle fetch buffers and a combined calendar lookup. The authenticated Home request can receive a date-only, secure, same-site 15-second navigation hint. It confers no access. Recheck the browser day before rendering and use the ordinary calendar API on mismatch, missing hint, failure or refresh. Keep viewer data request-scoped. Deliver the Tree membership projection after the live graph and blocks, with membership actions pending until the response. No shared private cache, offline family content, authentication or schema changes.
+
 ## 2026-12-28 · Famailink signed-in navigation (Phase 0A, live)
 
 Provision existing access, Share and notification objects outside the request path. A cold instance previously repeated table and index setup across parallel requests. Check the target schema using the [preflight](famailink/migrations/README.md) before rollout. Keep the current connection limits. A failed pool initialization can be attempted again by a later request. Never replay work after a connection has been handed to a caller.

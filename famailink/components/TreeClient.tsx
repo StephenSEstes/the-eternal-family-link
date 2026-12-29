@@ -1738,7 +1738,7 @@ function FocusedTreeMap({
 }
 
 export function TreeClient({
-  initialPersonId, initialFocus, network, welcome, pathIds,addParent,
+  initialPersonId, initialFocus, network, membership, welcome, pathIds,addParent,
   session,
   snapshot,
   visibilityRows,
@@ -1747,6 +1747,7 @@ export function TreeClient({
   initialPersonId?: string;
   initialFocus?:string;
   network?:Network;
+  membership?: Promise<Network | undefined>;
   welcome?:boolean;
   addParent?:boolean;
   pathIds?:string[];
@@ -1887,6 +1888,7 @@ export function TreeClient({
     focus: effectiveFocusedPersonId,
     graph,
     network,
+    membership,
     welcome,addParent,
     pathIds,
     select: selectPerson,

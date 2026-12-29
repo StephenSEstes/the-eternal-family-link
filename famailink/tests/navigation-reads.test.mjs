@@ -6,6 +6,8 @@ import { requireRouteSession } from "@/lib/auth/guards";
 import { GET } from "@/app/api/conversations/unread/route";
 import { GET as directory } from "@/app/api/conversations/directory/route";
 import { finishNavigation, startNavigation } from "@/lib/navigation-timing";
+import { navigationDay } from "@/lib/home/navigation-day";
+import { listPeopleLite, listRelationshipsLite, listHouseholdsLite } from "@/lib/family/store";
 import { listSubscriptionDefaults, listSubscriptionPersonExceptions, listAllShareDefaults, listViewerShareExceptions } from "@/lib/access/store";
 import { countUnreadForPerson, listConversationCirclesForPerson } from "@/lib/conversations/store";
 import { listActivePushSubscriptionsForPerson } from "@/lib/notifications/store";
@@ -24,6 +26,23 @@ beforeEach(() => {
   withConnection.mockImplementation(run => run({ execute }));
 });
 afterEach(() => db.close());
+
+it("accepts only plausible local dates across midnight and year boundaries", () => {
+  const now = new Date("2026-12-31T12:00:00Z");
+  for (const value of ["2026-12-30", "2026-12-31", "2027-01-01"]) expect(navigationDay(value, now)).toBe(value);
+  for (const value of ["2026-12-32", "2027-01-02", "", "private", undefined]) expect(navigationDay(value, now)).toBeUndefined();
+});
+
+it("fetches narrow graph rows in larger batches without a row limit or a shared viewer cache", async () => {
+  execute.mockImplementation(async () => ({ rows: Array.from({length: 530}, (_, i) => ({ PERSON_ID: String(i) })) }));
+  for (const read of [listPeopleLite, listRelationshipsLite, listHouseholdsLite]) {
+    expect(await read()).toHaveLength(530);
+    const [, , options] = execute.mock.calls.at(-1);
+    expect(options).toMatchObject({ prefetchRows: 512, fetchArraySize: 512 });
+    expect(options.maxRows).toBeUndefined();
+  }
+  expect(execute).toHaveBeenCalledTimes(3);
+});
 
 it("keeps only the latest completed browser timing per destination", () => {
   const name = "famailink.tree.ready";

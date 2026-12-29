@@ -4,6 +4,15 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Phase 0B · Keep repeat navigation under 500 ms (2026-12-28)
+  Priority: High
+  - Reproduce signed-in Home → Share → Family Tree → Home. Phase 0A median/p95 in ms was 1096.5/1117 for Home, 423.5/489 for Share and 1459/1535 for Tree. Current app compute is in Virginia, Oracle is in Phoenix. Home repeats authentication after mount. Tree waits on sequential network and administrative queries.
+  - Configure a single western US function region, measure lightweight graph reads with bounded Oracle fetch buffers and remove unnecessary serial calendar reads. No migration, new grants, authentication changes or shared cache. Recheck the session, live access rules, blocks and memberships on every request.
+  - On Home tab navigation provide only a short-lived calendar-day hint. Fetch Home data once on the authenticated server render. Validate the day on both sides. Keep the zone-aware API for direct entry, failure, day rollover and mutations. Never store private content or identifiers in the hint.
+  - Return the usable Tree map before membership details. Keep membership-dependent choices pending until the current viewer’s data arrives. Reject late responses and keep retry. Preserve live Share updates, read receipts and all permissions.
+  - Add regular query, privacy and navigation tests. Supply a deployed Chromium check with approved test credentials, no recorded content and a nonzero result on slow or regressed routes. Include baseline comparison and escalate any regression to Steve. Review the results for every feature release.
+  - Verify lint, types, automated tests and production build. After approval run the same 21 circuits on the deployed app. Require median and p95 below 500 ms for every destination, no silent regression, no unauthorized disclosure and no errors. Check physical devices, larger families, retries and account changes before sign-off. Roll back the release if access or delivery regresses. See [implementation plan](famailink/IMPLEMENTATION-PLAN.md).
+
 - [ ] Phase 0A · Make signed-in Famailink navigation responsive (2026-12-28)
   Priority: High
   - Reproduce cold and repeat Home → Share → Tree → Home reads with instrumented fixtures. Current cold access reads can race through 22 schema statements per caller. Share adds 19. The badge fetches full circles and Tree requests unused status and duplicate graph inputs.

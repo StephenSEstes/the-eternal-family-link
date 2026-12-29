@@ -249,7 +249,9 @@ function HomeDialog({ panel, data, close, saved, suggest }: {
   </dialog>;
 }
 
-export function HomeClient({ username, personId,notices }: { username: string; personId: string; notices?:React.ReactNode }) {
+export function HomeClient({ username, personId, notices, initialData }: {
+  username: string; personId: string; notices?: React.ReactNode; initialData?: HomeData;
+}) {
   const life=useLifeSuggestion(personId);
   const [data, setData] = useState<HomeData | null>(null);
   useEffect(() => { if (data) finishNavigation("home"); }, [data]);
@@ -259,6 +261,11 @@ export function HomeClient({ username, personId,notices }: { username: string; p
   const [message, setMessage] = useState("");
   const refresh = () => { setVersion(n => n + 1); setError(""); setData(null); };
   useEffect(() => {
+    // Confirm the browser's date before rendering. Never reuse boot data after a write or refresh.
+    if (version === 0 && initialData && initialData.today === todayInZone(zone())) {
+      setData(initialData);
+      return;
+    }
     const controller = new AbortController();
     async function load() {
       try {
@@ -273,7 +280,7 @@ export function HomeClient({ username, personId,notices }: { username: string; p
     }
     void load();
     return () => controller.abort();
-  }, [version]);
+  }, [version, initialData]);
   useEffect(() => {
     if (!data || panel) return;
     const checkDay = () => { if (todayInZone(zone()) !== data.today) refresh(); };

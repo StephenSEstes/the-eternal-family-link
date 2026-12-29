@@ -22,12 +22,13 @@ async function loadTree({ searchParams }: TreePageProps) {
 
   const { personId: target, focus, addParent, welcome } = await searchParams;
   if (welcome === "1") redirect("/?tour=welcome");
-  const [snapshot, { visibilityRows, subscriptionRows }, network, blocked] = await Promise.all([
+  const [snapshot, { visibilityRows, subscriptionRows }, blocked] = await Promise.all([
     buildTreeLabSnapshot(session.personId),
     getCurrentViewerAccess(session.personId),
-    loadNetwork(session.personId).catch(() => undefined),
     listBlockedPersonIds(session.personId),
   ]);
+  // Stream the existing permission-filtered projection after the map. No second session or client cache.
+  const membership = measureRequest("tree-membership", () => loadNetwork(session.personId)).catch(() => undefined);
   const personIds = Array.from(
     new Set([
       snapshot.viewer.personId,
@@ -38,12 +39,12 @@ async function loadTree({ searchParams }: TreePageProps) {
   const initialPersonId = target && personIds.includes(target) ? target : undefined;
   return (
     <TreeClient
-      key={initialPersonId || focus}
+      key={JSON.stringify([session.personId, initialPersonId || focus])}
       addParent={!!focus && personIds.includes(focus) && addParent === "1"}
       initialPersonId={initialPersonId}
       initialFocus={focus && personIds.includes(focus) ? focus : undefined}
       pathIds={personIds.filter((id) => !blocked.includes(id))}
-      network={network}
+      membership={membership}
       session={{
         username: session.username,
         personId: session.personId,

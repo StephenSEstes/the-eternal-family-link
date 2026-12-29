@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:navigation": "node scripts/navigation-performance.mjs",
+    "test:release": "npm run lint && tsc --noEmit --incremental false && npm test && npm run build && npm run test:navigation"
   },
   "dependencies": {
     "@noble/hashes": "2.5.1",

@@ -5,6 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import HomePage from "@/app/page";
 import ComingPage from "@/app/coming/page";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
+import { cookies } from "next/headers";
+import { readHome } from "@/lib/home/store";
+import { todayInZone } from "@/lib/home/calendar";
+
+vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ get: () => undefined })) }));
+vi.mock("@/lib/home/store", () => ({ readHome: vi.fn() }));
 
 // The async server slot is tested separately from this client-only React renderer.
 vi.mock("@/components/FamilyNotices",()=>({ FamilyNotices: () => null }));
@@ -22,6 +28,8 @@ async function render(){
 }
 beforeEach(()=>{
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
+  // Do not start the timed EventSource fallback during deterministic composer tests.
+  vi.stubGlobal("EventSource", class { close() {} });
   HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   HTMLDialogElement.prototype.close=function(){this.open=false;};
   host=document.createElement("div"); root=createRoot(host);
@@ -42,9 +50,35 @@ afterEach(async()=>{
   delete HTMLDialogElement.prototype.close;
   vi.unstubAllGlobals();
 });
+it("reuses a fresh signed-in Home result without a second calendar request", async () => {
+  const day = todayInZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  cookies.mockResolvedValueOnce({ get: () => ({ value: day }) });
+  readHome.mockResolvedValueOnce({ ...data, today: day });
+  await render();
+  expect(readHome).toHaveBeenCalledExactlyOnceWith("me", day);
+  expect(host.textContent).toContain("Hello, Alex!");
+  expect(fetch.mock.calls.filter(([url]) => url.startsWith("/api/home"))).toHaveLength(0);
+});
+it("discards a wrong-day response and loads only the browser's own calendar", async () => {
+  const day = todayInZone("UTC");
+  cookies.mockResolvedValueOnce({ get: () => ({ value: day }) });
+  readHome.mockResolvedValueOnce({ ...data, today: "1999-01-01", viewerName: "Stale" });
+  await render();
+  expect(host.textContent).not.toContain("Stale");
+  expect(host.textContent).toContain("Hello, Alex!");
+  expect(fetch.mock.calls.filter(([url]) => url.startsWith("/api/home?zone="))).toHaveLength(1);
+});
+it("falls back once after a failed server calendar request", async () => {
+  cookies.mockResolvedValueOnce({ get: () => ({ value: todayInZone("UTC") }) });
+  readHome.mockRejectedValueOnce(new Error("unavailable"));
+  await render();
+  expect(host.textContent).toContain("Hello, Alex!");
+  expect(fetch.mock.calls.filter(([url]) => url.startsWith("/api/home?zone="))).toHaveLength(1);
+});
 it("guards the default screen and loads Home for a signed-in member with a profile link",async()=>{
   getSessionFromCookieStore.mockResolvedValueOnce(null);
   await expect(HomePage()).rejects.toThrow("/login");
+  expect(readHome).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
   await render();
   expect(host.textContent).toContain("Hello, Alex!");

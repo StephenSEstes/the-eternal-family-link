@@ -2,6 +2,23 @@
 
 This is the clean Famailink MVP app track.
 
+## Navigation performance
+
+Run `npm test` for every change. The suite checks the authenticated Home request path, date fallback, batched calendar reads, graph fetch sizes, deferred membership, current access rules, readiness thresholds and regression reporting. It runs without live account credentials. For local virtual passkey coverage set the existing `FAMAILINK_TEST_PLAYWRIGHT` and optional `FAMAILINK_TEST_CHROMIUM` variables.
+
+For every authorized release, run `npm run test:navigation` from this directory against the deployed candidate and again after promotion. `npm run test:release` runs lint, types, tests, build and the deployed check in sequence. It does not deploy. Verify the deployed revision separately before interpreting timings. Use an isolated test member with a relative and one group, the same network, a fresh browser context and the same approved fixture on both revisions. Never use another member’s sign-in. Keep credentials in the test process environment only.
+
+| Test setting | Value |
+| --- | --- |
+| `FAMAILINK_PERF_ORIGIN` | `https://famailink-mvp.vercel.app` or the approved Famailink project’s accessible HTTPS deployment origin, without a trailing slash |
+| `FAMAILINK_PERF_USER` and `FAMAILINK_PERF_PASSWORD` | Dedicated disposable test credentials for that deployment |
+| `FAMAILINK_TEST_PLAYWRIGHT` | Absolute path to a supported Playwright or playwright-core installation with Chromium |
+| `FAMAILINK_TEST_CHROMIUM` | Optional absolute Chromium executable path |
+
+The runner performs normal password sign-in and only visits Home, Share and Tree. It does not open conversations, send messages, create accounts or take screenshots. It uses a touch-enabled 390 × 844 Chromium viewport and America/Denver time. It waits for visible screen content and an additional animation frame. It measures one first circuit and 20 repeat circuits, with 550 ms between tab changes. Review physical phones and larger families separately. A protected URL that redirects to sign-in or lacks authorized access is an incomplete check.
+
+Exit code 0 means all budgets and regression checks passed. Code 1 means a delay, regression or browser/API error requires review. Code 2 means the check was incomplete. Missing data never counts as a pass. Report each affected screen to Steve, including the prior and current median, p95, sample size, and initial feedback misses. Repeat under matched conditions to separate noise from a reproducible change. The [reviewed reference](scripts/navigation-budget.mjs) comes from [Phase 0A](IMPLEMENTATION-PLAN.md#phase-0a-measurement-procedure). Update it only after reviewing a measured release with Steve. Never automatically relax the budget.
+
 ## Landmark comparison
 
 Photo Memories uses the public-domain [Wikidata Gazetteer](https://github.com/Wikidata-Gazetteer/wikidata-gazetteer). The bundled 2018 snapshot contains 104,674 selected sites with English articles. Coverage and names can be incomplete or outdated. To rebuild, download the [source archive](https://s3.amazonaws.com/firstdraftgis/wikidata-gazetteer.tsv.zip), verify the SHA256 in the script and run `python lib/media/build-landmarks.py path/to/wikidata-gazetteer.tsv.zip` from this directory. Only the compressed index ships with the analysis route.
