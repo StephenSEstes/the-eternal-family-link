@@ -17,6 +17,17 @@ const scope={session:{personId:'alice',credentialVersion:'v',username:'alice'},c
 const bytes=Buffer.alloc(13*1024*1024,3);
 const metadata={size:bytes.length,fileName:'camera.jpg',mimeType:'image/jpeg',caption:'Photo',sha256:createHash('sha256').update(bytes).digest('hex')};
 let objects;
+it("binds the media reply and the reviewed audience to the signed upload",async()=>{
+ const payload={...metadata,viewer:"alice",recipients:["bob","alice"],replyToPostId:"parent"};
+ await expect(prepareDirectUpload(scope,{...payload,viewer:"bob"})).rejects.toThrow("audience_changed");
+ const job=await prepareDirectUpload(scope,payload);
+ const ticket=JSON.parse(Buffer.from(job.ticket.split(".")[0],"base64url"));
+ objects.set(ticket.stagingKey,bytes);
+ await finalizeDirectUpload(scope,job.ticket);
+ expect(createConversationPost).toHaveBeenCalledWith(expect.objectContaining({
+   replyToPostId:"parent",audience:createHash("sha256").update(JSON.stringify(["alice","bob"])).digest("hex")
+ }));
+});
 beforeEach(()=>{
  process.env.FAMAILINK_SESSION_SECRET='test-only';objects=new Map();
  requireRouteSession.mockResolvedValue({session:scope.session});upsertConversationMediaAsset.mockResolvedValue(true);findConversationUploadPost.mockResolvedValue(null);

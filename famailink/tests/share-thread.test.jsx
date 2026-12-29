@@ -248,6 +248,8 @@ it("receives posts without stealing scroll or drafts and acknowledges only after
     log.scrollTop=120;
     await act(()=>log.dispatchEvent(new Event("scroll")));
     newer=true;
+    expect(source).toBeUndefined();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1200);});
     await act(async()=>{source.onmessage({data:"change"});await vi.advanceTimersByTimeAsync(180);});
     expect(host.querySelectorAll(".chat-log article")).toHaveLength(2);
     expect(log.scrollTop).toBe(120);

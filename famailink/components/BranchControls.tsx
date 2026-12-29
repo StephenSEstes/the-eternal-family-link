@@ -13,10 +13,18 @@ export type TopicActions={
 export type Selection={message:Message;start?:number;end?:number};
 export function selectText(message:Message):Selection{
   const selection=window.getSelection();
-  const node=selection?.anchorNode;
-  if(!selection?.isCollapsed&&node&&node===selection?.focusNode&&
-    node.parentElement?.dataset.message===message.key&&node.textContent===message.text){
-    return {message,start:Math.min(selection.anchorOffset,selection.focusOffset),end:Math.max(selection.anchorOffset,selection.focusOffset)};
+  if(selection&&!selection.isCollapsed&&selection.rangeCount){
+    const range=selection.getRangeAt(0);
+    function offset(node:Node,n:number){
+      const part=(node.nodeType===1?node as Element:node.parentElement)?.closest<HTMLElement>("[data-message]");
+      if(!part||part.dataset.message!==message.key)return;
+      const before=document.createRange();
+      before.selectNodeContents(part);
+      before.setEnd(node,n);
+      return Number(part.dataset.start||0)+before.toString().length;
+    }
+    const start=offset(range.startContainer,range.startOffset),end=offset(range.endContainer,range.endOffset);
+    if(start!=null&&end!=null&&end>start&&end<=message.text.length)return {message,start,end};
   }
   return {message};
 }

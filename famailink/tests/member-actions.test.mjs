@@ -19,11 +19,14 @@ const act = (actorPersonId, action, targetPersonId) => changeGroupMembership({ a
 const active = (table, person) => fixture.db.prepare(`SELECT is_active FROM ${table} WHERE person_id = ?`).get(person).is_active;
 it("prevents outsiders and nonowners changing membership", async () => {
   await expect(act("outsider", "leave")).rejects.toThrow("group_not_found");
-  await expect(act("bob", "remove", "alice")).rejects.toThrow("group_owner_required");
+  await expect(act("bob", "remove", "alice")).rejects.toThrow("invalid_member_action");
   expect(active("share_thread_members", "alice")).toBe("TRUE");
 });
-it("removes a member from the parent and every topic without deleting history", async () => {
-  await act("alice", "remove", "bob");
+it("rejects owner removal and lets the member leave all topics voluntarily", async () => {
+  await expect(act("alice", "remove", "bob")).rejects.toThrow("invalid_member_action");
+  expect(active("share_thread_members", "bob")).toBe("TRUE");
+  expect(active("share_conversation_members", "bob")).toBe("TRUE");
+  await act("bob", "leave");
   expect(active("share_thread_members", "bob")).toBe("FALSE");
   expect(active("share_conversation_members", "bob")).toBe("FALSE");
   await expect(act("bob", "mute")).rejects.toThrow("group_not_found");
@@ -31,7 +34,7 @@ it("removes a member from the parent and every topic without deleting history", 
 it("requires ownership transfer before an owner leaves, and transfers management rights", async () => {
   await expect(act("alice", "leave")).rejects.toThrow("transfer_ownership_before_leaving");
   await act("alice", "transfer", "bob");
-  await expect(act("alice", "remove", "bob")).rejects.toThrow("group_owner_required");
+  await expect(act("alice", "transfer", "bob")).rejects.toThrow("group_owner_required");
   await act("alice", "leave");
   expect(active("share_thread_members", "alice")).toBe("FALSE");
   expect(fixture.db.prepare("SELECT owner_person_id FROM share_threads").get().owner_person_id).toBe("bob");
@@ -47,8 +50,8 @@ it("mutes only the acting member, even if a different target is supplied", async
   await act("bob", "unmute");
   expect(fixture.db.prepare("SELECT muted_until FROM share_thread_members WHERE person_id='bob'").get().muted_until).toBeNull();
 });
-it("rolls back the parent removal if updating topic membership fails", async () => {
+it("rolls back the voluntary leave if updating topic membership fails", async () => {
   fixture.db.exec("CREATE TRIGGER fail_topic BEFORE UPDATE ON share_conversation_members BEGIN SELECT RAISE(ABORT,'fixture failure'); END;");
-  await expect(act("alice", "remove", "bob")).rejects.toThrow("fixture failure");
+  await expect(act("bob", "leave")).rejects.toThrow("fixture failure");
   expect(active("share_thread_members", "bob")).toBe("TRUE");
 });

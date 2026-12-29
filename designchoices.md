@@ -1,5 +1,11 @@
 # Design Choices
 
+## 2026-12-28 · Release 1A prototype alignment
+
+Steve authorized bringing Home and Share in line with the reviewed prototype. Continue the most recent explicitly private chat for the verified pair. Keep earlier histories available. Adding people selects an expanded audience for future messages and leaves earlier history with its original readers. Ordinary members and owners cannot expel another member. Keep voluntary leave, safety controls and ownership transfer.
+
+Attach a media reply by reference to an existing post in the same topic. Check it at publication. Do not copy a caption, object URL or permission. Keep passage links with the relevant text. Limit Home previews and review counts to authorized sources. Store device preferences and review state without family text or media. Keep the existing tab order, birthday priority and separate per-feature tutorial switches.
+
 ## 2026-12-28 · Home birthdays and events (approved for Release 1)
 
 Give birthdays priority among calendar highlights, including when several relatives share a birthday. Keep the existing relationship-based examples from the prototype.

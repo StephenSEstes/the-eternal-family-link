@@ -1,12 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {markPhoto} from "./ReviewBadges";
 import Link from "next/link";
 import Image from "next/image";
 import { FamailinkChrome } from "./FamailinkChrome";
 import { shareSource,type MemoryRef,type HistoryPage,type Recollection } from "@/lib/media/history";
 
-function Evidence({item}:{item:Recollection}){
+function Evidence({item,viewer}:{item:Recollection;viewer:string}){
+  const details=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!details.current||typeof IntersectionObserver==="undefined")return;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(e=>e.isIntersecting)&&!document.hidden){
+        markPhoto(viewer,item.post,item.time);observer.disconnect();
+      }
+    });
+    observer.observe(details.current);
+    return ()=>observer.disconnect();
+  },[viewer,item.post,item.time]);
   const estimated=["estimate","approx"].includes(item.precision);
   return <article className="history-entry">
     <div>
@@ -14,7 +26,7 @@ function Evidence({item}:{item:Recollection}){
       <p>Shared by {item.photographer} · {item.group}</p>
       {item.caption&&<p>{item.caption}</p>}
     </div>
-    <div className="history-details">
+    <div ref={details} className="history-details">
       <small>{[item.place,item.date&&(estimated?"Around ":"")+item.date].filter(Boolean).join(" · ")||"Photo date unknown"}</small>
       <h2>{item.title}</h2>
       <blockquote><strong>{item.contributor} · Original reply</strong><p>{item.words}</p></blockquote>
@@ -71,7 +83,7 @@ export function MemoriesClient({viewer,username,initial}:{viewer:string;username
       {error?<p role="alert">Memories couldn’t load. <button onClick={()=>setRetry(r=>r+1)}>Retry</button></p>:
         !page?<p role="status">Finding photos and replies…</p>:
         !page.items.length?<p role="status">{search.exact?"This memory is unavailable.":search.query?"No matching memories. Try another phrase.":"No group photos with replies yet."} <Link href="/conversations">Open Share</Link></p>:
-        page.items.map(item=><Evidence key={item.reply} item={item}/>)}
+        page.items.map(item=><Evidence viewer={viewer} key={item.reply} item={item}/>)}
       <div className="history-paging">
         {search.offset>0&&<button className="secondary-button" onClick={()=>request(search.query,search.offset-12)}>Newer</button>}
         {page?.more&&<button className="secondary-button" onClick={()=>request(search.query,search.offset+12)}>Older</button>}

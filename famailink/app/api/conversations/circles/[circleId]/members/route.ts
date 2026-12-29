@@ -6,7 +6,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ci
   const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
   const body = await request.json().catch(() => null);
-  if (!body || !["leave", "remove", "transfer", "mute", "unmute"].includes(body.action)
+  if (!body || !["leave", "transfer", "mute", "unmute"].includes(body.action)
     || (body.targetPersonId !== undefined && typeof body.targetPersonId !== "string")) {
     return NextResponse.json({ error: "invalid_member_action" }, { status: 400 });
   }

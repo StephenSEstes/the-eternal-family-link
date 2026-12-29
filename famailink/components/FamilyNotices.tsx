@@ -12,7 +12,7 @@ export async function FamilyNotices({ viewer }: { viewer: string }) {
       .filter(Boolean)
       .sort()[0];
     return (
-      <aside className="family-notices" aria-label="Family notifications">
+      <aside data-requests={open.length} className="family-notices" aria-label="Family notifications">
         <Link href="/family">{need ? "Family administrator needed" : "Family administration"}</Link>
         {!!open.length && (
           <Link href="/family?tab=requests">

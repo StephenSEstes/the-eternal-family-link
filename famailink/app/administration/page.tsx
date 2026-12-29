@@ -11,7 +11,6 @@ import { listConversationCirclesForPerson } from "@/lib/conversations/store";
 import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
 import { PushNotificationsControl } from "@/components/PushNotificationsControl";
 import { VisionUsage } from "@/components/VisionUsage";
-import { Tutorials } from "@/components/Tutorial";
 import { FeatureProgress } from "@/components/FeatureProgress";
 import { Blocked, MutedGroups } from "@/components/SettingsControls";
 import { Sharing } from "@/components/Sharing";
@@ -42,7 +41,7 @@ export default async function AdministrationPage({searchParams}:{searchParams:Pr
         {row("access","Manage sharing rules, personal exceptions, blocks and muted groups.")}
         {row("notifications","Choose which alerts and previews appear on this device.")}
         {row("security",pilot?"Manage your passkey and sign-in options.":"View your sign-in details and password help.")}
-        {row("tutorials","Take a tour or revisit one part of Famailink.")}
+        {row("tutorials","Manage tutorial mode for each feature on this device.")}
         {admin && row("admin","Manage accounts, usage, imports and invitations.")}
       </>;
       case "access":return <>
@@ -61,7 +60,7 @@ export default async function AdministrationPage({searchParams}:{searchParams:Pr
         {pilot && <Link className="fl-option" href="/passkeys">Manage passkey</Link>}
         <Link className="fl-option" href="/forgot-password">Password help</Link>
       </>;
-      case "tutorials":return <><FeatureProgress viewer={personId}/><Tutorials/></>;
+      case "tutorials":return <FeatureProgress viewer={personId}/>;
       case "admin":{
         const accounts=await listAppAccounts();
         return <>

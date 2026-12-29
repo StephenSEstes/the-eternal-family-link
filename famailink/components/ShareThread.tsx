@@ -158,6 +158,10 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
       {messages.map((message, i) => {
         const {key, post, album: group, comment, time, text, author} = message;
         const own = author === viewer;
+        const source=!comment&&post.replyToPostId?posts.find(p=>p.postId===post.replyToPostId&&!p.referenceOnly):undefined;
+        const links=topicActions?routes(topicActions,{message}):[];
+        const lines=links.some(t=>t.origin?.start!=null)?text.split("\n"):[text];
+        let offset=0;
         const imported = !comment && post.postId.startsWith("wa-");
         const matched = imported && members.find(m => m.personId === author)?.displayName;
         const name = sender(author,message.name);
@@ -183,8 +187,22 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
                 {post.media?.mediaKind === "image" && <img alt="" className="lake-photo" src={post.media.previewUrl || post.media.originalUrl} />}
                 <span>{sender(post.authorPersonId,post.authorDisplayName)} · {quoteText(post)}</span>
               </button>}
-              {text && <p className="chat-message" data-message={key}>{target===key&&focus?.start!=null&&focus.end!=null?
-                <>{text.slice(0,focus.start)}<mark>{text.slice(focus.start,focus.end)}</mark>{text.slice(focus.end)}</>:text}</p>}
+              {source&&<button type="button" className="chat-quote" onClick={()=>jump("post:"+source.postId)}>
+                <span>{sender(source.authorPersonId,source.authorDisplayName)} · {quoteText(source)}</span>
+              </button>}
+              {text&&lines.map((line,i)=>{
+                const start=offset,end=start+line.length;
+                offset=end+1;
+                const highlight=target===key&&focus?.start!=null&&focus.end!=null&&focus.start<end&&focus.end>start;
+                const from=Math.max(0,(focus?.start??0)-start),to=(focus?.end??0)-start;
+                const nearby=links.filter(t=>t.origin?.start!=null&&t.origin.start>=start&&t.origin.start<=end);
+                return <Fragment key={i}>
+                  <p className="chat-message" data-message={key} data-start={start}>{highlight?
+                    <>{line.slice(0,from)}<mark>{line.slice(from,to)}</mark>{line.slice(to)}</>:line||<br/>}</p>
+                  {nearby.length>0&&<div className="message-tools passage-links">{nearby.map(t=>
+                    <button key={t.conversationId} onClick={()=>topicActions?.visit(t.conversationId)}>↳ {t.title}</button>)}</div>}
+                </Fragment>;
+              })}
               {(comment||post).updatedAt && (comment||post).updatedAt!==time&&<small>Edited</small>}
               {comment&&post.media?.mediaKind==="image"&&members.length>=3&&!post.postId.startsWith("wa-")&&
                 <Link href={sourcePath(post.postId,comment.commentId)} prefetch={false} style={{color:"inherit",textDecoration:"underline"}}>View memory</Link>}
@@ -203,8 +221,9 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
               {topicActions&&!imported&&<div className="message-tools">
                 <button aria-label={"Reply to "+name} disabled={busy} onMouseDown={e=>e.preventDefault()} onClick={()=>respond(message)}>Reply</button>
                 {canBranch&&<button disabled={busy} onMouseDown={e=>e.preventDefault()} onClick={()=>setDialog({mode:"branch",selection:selectText(message)})}>Branch topic</button>}
-                {own&&<button aria-label="Your message options" disabled={busy} onClick={()=>showActions(message)}>Edit / Delete</button>}
-                {routes(topicActions,{message}).map(t=><button key={t.conversationId} onClick={()=>topicActions.visit(t.conversationId)}>↳ {t.title}</button>)}
+                {own&&<><button disabled={busy} onClick={()=>setDialog({mode:"edit",selection:{message}})}>Edit</button>
+                  <button aria-label="Your message options" disabled={busy} onClick={()=>showActions(message)}>Delete</button></>}
+                {links.filter(t=>t.origin?.start==null).map(t=><button key={t.conversationId} onClick={()=>topicActions.visit(t.conversationId)}>↳ {t.title}</button>)}
               </div>}
             </div>
             {(!topicActions||imported)&&(!comment || own) && <button type="button" className="chat-reply" aria-label={own ? "Your message options" : "Reply to "+name}

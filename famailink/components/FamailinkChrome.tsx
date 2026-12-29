@@ -1,6 +1,6 @@
 "use client";
 
-import { Tutorial } from "./Tutorial";
+import {useReviewCounts} from "./ReviewBadges";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -62,6 +62,7 @@ export function FamailinkChrome({ active, username, personId, unread,highlights=
     startNavigation("home");
   }
   const [menuOpen, setMenuOpen] = useState(false);
+  const counts=useReviewCounts(personId,active==="home");
   useEffect(() => {
     if (active !== "home" && active !== "memories") finishNavigation(active);
   }, [active]);
@@ -102,9 +103,11 @@ export function FamailinkChrome({ active, username, personId, unread,highlights=
         </Link>
         <Link className={`app-tab${active === "memories" ? " is-active" : ""}`} href="/memories" prefetch={false} aria-current={active === "memories" ? "page" : undefined}>
           <TabIcon name="memories"/><NavigationLabel>Memories</NavigationLabel>
+          {counts.photos>0&&<span className="nav-unread" aria-label={counts.photos+" unreviewed photos"}>{counts.photos>99?"99+":counts.photos}</span>}
         </Link>
         <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree" onNavigate={() => { if (active !== "tree") startNavigation("tree"); }} aria-current={active === "tree" ? "page" : undefined}>
           <TabIcon name="tree"/><NavigationLabel>Family Tree</NavigationLabel>
+          {counts.tree>0&&<span className="nav-unread" aria-label={counts.tree+" family requests"}>{counts.tree>99?"99+":counts.tree}</span>}
         </Link>
         <Link className={`app-tab${active === "coming" ? " is-active" : ""}`} href="/coming" onNavigate={() => { if (active !== "coming") startNavigation("coming"); }} aria-current={active === "coming" ? "page" : undefined}>
           <TabIcon name="coming"/><NavigationLabel>Coming</NavigationLabel>
@@ -144,8 +147,7 @@ export function FamailinkChrome({ active, username, personId, unread,highlights=
               <Link className="secondary-button" href="/administration" onNavigate={() => { if (active !== "administration") startNavigation("administration"); }} aria-current={active === "administration" ? "location" : undefined} onClick={() => setMenuOpen(false)}>
                 <NavigationLabel>Settings</NavigationLabel>
               </Link>
-              <button className="secondary-button" onClick={()=>window.location.assign("/?tour=all")}>Start tutorial</button>
-              {["home","conversations","tree"].includes(active) && <a className="secondary-button" href="?tour=section">Tour this page</a>}
+              <a className="secondary-button" href="/administration?section=tutorials">Tutorial mode</a>
               <form action="/api/auth/logout" method="post">
                 <button className="secondary-button" type="submit">
                   Sign out
@@ -156,7 +158,7 @@ export function FamailinkChrome({ active, username, personId, unread,highlights=
         ) : null}
       </div>
     </header>
-    {active!=="conversations" && active!=="memories" && <Tutorial page={active}/>}
+    {active==="tree"&&counts.tree>0&&<Link href="/family?tab=requests" className="secondary-button">Review family requests ({counts.tree})</Link>}
     </>
   );
 }

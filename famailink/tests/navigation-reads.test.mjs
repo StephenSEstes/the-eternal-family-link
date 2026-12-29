@@ -98,6 +98,22 @@ it("limits incoming and outgoing exceptions to the current viewer", async () => 
   expect((await listViewerShareExceptions("me")).map(row => row.exceptionId).sort()).toEqual(["1", "2"]);
 });
 
+it("only offers a direct shortcut to an explicitly private active pair",async()=>{
+  db.exec(`INSERT INTO share_threads(thread_id,family_group_key,audience_type,audience_key) VALUES ('g','famailink-person','person_group','g');
+    INSERT INTO share_thread_members(thread_member_id,thread_id,family_group_key,person_id)
+      VALUES ('a','g','famailink-person','me'),('b','g','famailink-person','other');
+    INSERT INTO share_conversations(conversation_id,thread_id,family_group_key,title,conversation_kind)
+      VALUES ('c','g','famailink-person','Two people','topic');
+    INSERT INTO share_conversation_members(conversation_member_id,conversation_id,thread_id,family_group_key,person_id)
+      VALUES ('cm','c','g','famailink-person','me'),('cm2','c','g','famailink-person','other');`);
+  const first=async()=>(await listConversationCirclesForPerson("me"))[0].directTopic;
+  expect(await first()).toBeUndefined();
+  db.exec("UPDATE share_conversations SET conversation_kind='direct'");
+  expect(await first()).toBe("c");
+  db.exec("UPDATE share_conversation_members SET is_active='false' WHERE person_id='other'");
+  expect(await first()).toBeUndefined();
+});
+
 it("matches the full inbox with one count query and rechecks membership and read position", async () => {
   db.exec(`
     INSERT INTO share_threads(thread_id,family_group_key,audience_type,audience_key)

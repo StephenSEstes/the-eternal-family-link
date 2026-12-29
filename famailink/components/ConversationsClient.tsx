@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Private media URLs require the signed-in viewer. */
 "use client";
-import { Tutorial } from "./Tutorial";
+import {sendCalendarMessage} from "@/lib/conversations/compose";
 import {BranchHeader,type TopicActions,type Origin} from "./BranchControls";
 import {Expressions} from "./Expressions";
 import {master} from "./FeatureProgress";
@@ -28,6 +28,7 @@ type SessionInfo = { username: string; personId: string };
 type PersonOption = { personId: string; displayName: string };
 type ConversationMember = { personId: string; displayName: string; groupDisplayName: string; role: string };
 type ConversationCircle = {
+  directTopic?:string;
   circleId: string;
   title: string;
   defaultTitle: string;
@@ -75,7 +76,7 @@ type ConversationPostMedia = {
   taggedPeople: TaggedPerson[];
 };
 export type ConversationComment = { commentId: string; postId: string; authorPersonId: string; authorDisplayName: string; commentText: string; createdAt: string; updatedAt?:string };
-export type ConversationPost = { postId: string; authorPersonId: string; authorDisplayName: string; caption: string; referenceOnly?:boolean; createdAt: string; updatedAt?:string; media: ConversationPostMedia | null; comments: ConversationComment[] };
+export type ConversationPost = { postId: string; replyToPostId?:string; authorPersonId: string; authorDisplayName: string; caption: string; referenceOnly?:boolean; createdAt: string; updatedAt?:string; media: ConversationPostMedia | null; comments: ConversationComment[] };
 type TaggedPerson = { personId: string; displayName: string };
 type RelationshipOption = {
   key: string;
@@ -274,6 +275,10 @@ export function ConversationsClient({
   const [directoryFailed, setDirectoryFailed] = useState(false);
   const [retryDirectory, setRetryDirectory] = useState(0);
   const [composerRecipientIds, setComposerRecipientIds] = useState<string[]>([]);
+  const [expanding,setExpanding]=useState<string[]>([]);
+  const [directOpen,setDirectOpen]=useState(false);
+  const [privateText,setPrivateText]=useState("");
+  const directRetry=useRef({key:"",id:""});
   const [composerSearch, setComposerSearch] = useState("");
   const [composerGroupTitle, setComposerGroupTitle] = useState("");
   const [composerDescription, setComposerDescription] = useState("");
@@ -301,7 +306,7 @@ export function ConversationsClient({
       !!author.authorPersonId && !normalize(author.authorDisplayName) && !named.has(author.authorPersonId);
     return posts.some(post => missing(post) || post.comments.some(missing));
   }, [posts, selectedCircle]);
-  const needsDirectory = composerOpen || missingName;
+  const needsDirectory = composerOpen || directOpen || missingName;
   useEffect(() => {
     if (!needsDirectory || directory) return;
     const controller = new AbortController();
@@ -365,7 +370,7 @@ export function ConversationsClient({
     ...option,
     applicablePersonIds: uniqueIds(optionPersonIds(option, composerSideFilter).filter((personId) => personId !== session.personId)),
   })), [composerSideFilter, relationshipOptions, session.personId]);
-  const canCreateGroup = composerRecipientIds.length > 0;
+  const canCreateGroup = composerRecipientIds.length > expanding.length;
   const canSendPost = Boolean(normalize(postDraft) || attachments.length);
   const hasFailures = attachments.some(item => item.error);
   const memberColorByPersonId = useMemo(() => {
@@ -745,6 +750,7 @@ export function ConversationsClient({
 
   function clearComposer() {
     setComposerRecipientIds([]);
+    setExpanding([]);
     setComposerSearch("");
     setComposerGroupTitle("");
     setComposerDescription("");
@@ -769,6 +775,27 @@ export function ConversationsClient({
   async function closeComposer() {
     setComposerOpen(false);
     clearComposer();
+  }
+
+  function closePrivate(){
+    setDirectOpen(false);setPrivateText("");clearComposer();
+    directRetry.current={key:"",id:""};
+  }
+  async function sendPrivate(){
+    const person=composerRecipients[0],message=privateText.trim();
+    if(!person||!message||!beginAction("Sending message…"))return;
+    const key=JSON.stringify([person.personId,message]);
+    if(directRetry.current.key!==key)directRetry.current={key,id:crypto.randomUUID()};
+    try{
+      const {groupId,topic}=await sendCalendarMessage({kind:"private",id:person.personId,name:person.displayName},
+        session.personId,session.username,"Private messages",message,directRetry.current.id,[session.personId,person.personId]);
+      closePrivate();
+      master(session.personId,"Send a message");
+      try{await syncCircleSelection(groupId,topic,"push");}
+      catch{setStatus({tone:"info",message:"Sent. Refresh Share to open the conversation."});}
+    }catch(error){
+      setStatus({tone:"error",message:error instanceof TypeError?"Send couldn’t be confirmed. Check Share before retrying.":"Check your access to this person and try again."});
+    }finally{finishAction();}
   }
 
   async function createGroupFromComposer() {
@@ -878,7 +905,8 @@ export function ConversationsClient({
         };
         try {
           const result = await sendDirectUpload<{ post?: ConversationPost; warning?: string }>({
-            file: item.file, caption, album: item.album, job: item.job ?? null,
+            file: item.file, caption, album: item.album, job: item.job ?? null, replyToPostId:replyPost?.postId,
+            viewer:session.personId,recipients:memberList.map(m=>m.personId),
             url: url + "/upload/direct",
             onPrepared: job => update({ job }),
             onProgress: progress => {
@@ -901,7 +929,9 @@ export function ConversationsClient({
       setAttachments(current => current.filter(item => !sent.has(item.id)));
       const remaining = queue.length - sent.size;
       if (!remaining) {
-        life.suggest(caption,"Photo caption");
+        if(memberList.length>=3)life.suggest(caption,"Photo caption");
+        setReplyId("");
+        master(session.personId,"Send a message");
         setPostDraft("");
       }
       const outcome = remaining ? `${sent.size} sent · ${remaining} unsent. Retry or remove the remaining files.`
@@ -1098,10 +1128,11 @@ export function ConversationsClient({
       audiences.current.set(activeThreadId,audienceKey);
   },[activeThreadId,memberList.length,postDraft,attachments.length,replyPost,audienceKey]);
   function sendOrReview(){
+    if(replyId&&!replyPost){setStatus({tone:"error",message:"The original message is unavailable. Cancel the reply or load earlier messages."});return;}
     const original=audiences.current.get(activeThreadId);
     if(original&&original!==audienceKey){
       setConfirmReply({topic:activeThreadId,post:replyPost?.postId||"",message:postDraft,audience:audienceKey});
-    }else void (replyPost?createComment(replyPost.postId):createPost());
+    }else void (replyPost&&!attachments.length?createComment(replyPost.postId):createPost());
   }
   const topicActions:TopicActions|undefined=selectedConversation?{
     topic:selectedConversation,topics:conversations,
@@ -1145,6 +1176,7 @@ export function ConversationsClient({
     </div>
     {selectedConversationId && <nav className="chat-topics" aria-label="Conversations">
       <Link ref={homeLink} href="/" className="chat-shortcut" prefetch={false} onNavigate={()=>{setNavigationDay();startNavigation("home");}}>Home</Link>
+      <button className="chat-shortcut new-topic" disabled={busy} onClick={()=>setNewTopicOpen(true)}>+ New topic</button>
       {topics.map(t=><button className="chat-shortcut" key={t.conversationId} title={t.title}
         aria-current={t===selectedConversation?"page":undefined} disabled={busy} onClick={()=>switchTopic(t)}>
         <span>{t.title}</span>{unreadBadge(t.unreadCount)}</button>)}
@@ -1160,20 +1192,47 @@ export function ConversationsClient({
         const t=e.changedTouches[0],p=swipe.current;swipe.current=null;
         if(!busy&&p&&t&&t.clientX-p.x>Math.max(85,2*Math.abs(t.clientY-p.y))&&!document.querySelector("dialog[open]")&&!window.getSelection()?.toString())homeLink.current?.click();
       }}>
-      <Tutorial page="conversations"/>
       {!selectedCircle && <FamailinkChrome active="conversations" username={session.username} personId={session.personId} unread={circles.reduce((sum,c)=>sum+c.unreadCount,0)} />}
-      {!composerOpen && !managementDialog && !tagDialog && !newTopicOpen && actionFeedback}
+      {!directOpen && !composerOpen && !managementDialog && !tagDialog && !newTopicOpen && actionFeedback}
+      {directOpen&&<ShareDialog title="New message" busy={busy} close={closePrivate}>
+        {actionFeedback}
+        {composerRecipients[0]?<>
+          <p>Private · <strong>{composerRecipients[0].displayName}</strong> <button className="secondary-button" disabled={busy} onClick={()=>setComposerRecipientIds([])}>Change</button></p>
+          <textarea autoFocus className="input" placeholder="Write a message" aria-label="Private message" value={privateText} disabled={busy}
+            onChange={e=>setPrivateText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void sendPrivate();}}}/>
+          <button className="primary-button" disabled={busy||!privateText.trim()} onClick={()=>void sendPrivate()}>Send</button>
+        </>:<>
+          <input className="input" autoFocus type="search" aria-label="Find a relative" placeholder="Find a relative" value={composerSearch} onChange={e=>setComposerSearch(e.target.value)}/>
+          {!directory?(directoryFailed?<button onClick={()=>setRetryDirectory(n=>n+1)}>Retry loading relatives</button>:<p role="status">Loading relatives…</p>):
+            <div className="private-picker">{(hasComposerSearch?filteredPeople:people.filter(p=>p.personId!==session.personId).slice(0,8)).map(p=>
+              <button key={p.personId} className="secondary-button" onClick={()=>setComposerRecipientIds([p.personId])}>{p.displayName}</button>)}
+            {hasComposerSearch&&!filteredPeople.length&&<p>No matching relatives</p>}</div>}
+          <button className="secondary-button" onClick={()=>{closePrivate();setComposerOpen(true);}}>Choose a group audience</button>
+        </>}
+      </ShareDialog>}
 
       {currentView === "groups" ? <section className="share-inbox" aria-label="Family groups">
         <div className="inbox-actions">
-          <button className="primary-button" onClick={()=>setComposerOpen(true)}><Icon name="plus" size={18} />Add Group</button>
+          <button className="primary-button" onClick={()=>setDirectOpen(true)}><Icon name="message" size={18}/>New message</button>
+          <button className="inbox-options" onClick={()=>setComposerOpen(true)}>Add Group</button>
           <button className="inbox-options" aria-haspopup="dialog" onClick={()=>setMenu("settings")}><Icon name="menu" />Options</button>
         </div>
-        <a href="/memories" className="life-link">Memories</a>
-        <a href="/family?tab=life" className="life-link">My life event suggestions</a>
         {life.panel}
+        <h2>Private messages</h2>
+        {!sortedCircles.some(c=>c.directTopic)&&<p className="inbox-empty">Start a private conversation with New message.</p>}
+        {sortedCircles.filter(c=>c.directTopic).map(c=><div key={c.circleId} className="inbox-group">
+          <button className="inbox-open" onClick={()=>openConversation(c.circleId,c.directTopic!)}>
+            <strong>{c.members.find(m=>m.personId!==session.personId)?.displayName||"Private conversation"}</strong>
+            <span>Private</span><Icon name="next" size={18}/>
+          </button>
+          <div className="inbox-meta">
+            <button className="inbox-members" onClick={()=>openCircle(c.circleId)}>All topics &amp; earlier chats</button>
+            {c.unreadCount>0&&<span className="inbox-unread">{c.unreadCount} unread in all topics</span>}
+          </div>
+        </div>)}
+        <h2>Groups &amp; topics</h2>
         {!sortedCircles.length && <p className="inbox-empty">No groups yet. Add a group to start sharing.</p>}
-        {sortedCircles.map(circle => <div key={circle.circleId} className="inbox-group">
+        {sortedCircles.filter(circle=>!circle.directTopic).map(circle => <div key={circle.circleId} className="inbox-group">
           <button className="inbox-open" onClick={()=>openCircle(circle.circleId)}>
             <strong>{circle.title}</strong><span className={`inbox-unread${circle.unreadCount?"":" is-read"}`}>
               <span className={circle.unreadCount?"conversation-unread":undefined}>{circle.unreadCount}</span> unread</span><Icon name="next" size={18} />
@@ -1184,10 +1243,15 @@ export function ConversationsClient({
             <time dateTime={circle.lastActivityAt}>{localTimeReady ? formatDate(circle.lastActivityAt) : null}</time>
           </div>
         </div>)}
+        <a href="/family?tab=life" className="life-link">My life event suggestions</a>
       </section> : <section className={`fl-chat${selectedConversationId ? "" : " group-view"}`} aria-label={selectedCircle?.title}>
         {heading}
         {!selectedConversationId ? <>
           <div><div className="group-tools"><h2>Conversations</h2>
+            <button disabled={busy||!selectedCircle} onClick={()=>{
+              const original=memberList.map(m=>m.personId).filter(id=>id!==session.personId);
+              setExpanding(original);setComposerRecipientIds(original);setComposerOpen(true);
+            }}>Add members</button>
             <button disabled={busy || !selectedCircle} onClick={()=>setNewTopicOpen(true)}><Icon name="plus" size={18} />New topic</button>
           </div>{hint}</div>
           <nav className="group-list" aria-label="Conversations">
@@ -1199,7 +1263,7 @@ export function ConversationsClient({
                 {t.previewImageUrl ? <img alt="" className="fl-share-thumb" src={t.previewImageUrl} /> :
                   author ? <span aria-hidden="true" className="chat-avatar" style={styleFor(t.previewAuthorId)}>{initials(author)}</span> :
                   <span className="chat-avatar empty-avatar"><Icon name="message" /></span>}
-                <strong>{t.title}</strong><time>{shortTime(t.previewCreatedAt || t.lastActivityAt)}</time>
+                <strong>{t.kind==="direct"?"Private · ":""}{t.title}</strong><time>{shortTime(t.previewCreatedAt || t.lastActivityAt)}</time>
                 <span className="group-preview">{author && <><b>{author}</b> · </>}{t.previewText || (t.previewMediaKind==="image"?"Photo":t.previewMediaKind || "No messages yet")}</span>
                 {unreadBadge(t.unreadCount)}
               </button>;
@@ -1247,7 +1311,7 @@ export function ConversationsClient({
               {replyPost.media?.mediaKind==="image" && <img alt="" src={replyPost.media.previewUrl || replyPost.media.originalUrl} />}
               <div><b>Replying to {replyPost.authorPersonId===session.personId?"yourself":replyPost.authorDisplayName}</b>
                 <p>{replyPost.media?.fileName || quoteText(replyPost)}</p></div>
-              <button aria-label="Cancel reply" className="chat-icon" onClick={()=>setReplyId("")}><Icon name="close" size={17} /></button>
+              <button disabled={busy||hasFailures} aria-label="Cancel reply" className="chat-icon" onClick={()=>setReplyId("")}><Icon name="close" size={17} /></button>
             </div>}
             {!!attachments.length && <AttachmentTray items={attachments} busy={busy} onRemove={removeAttachment} onRetry={id => void createPost(id)} />}
             <div className="chat-compose">
@@ -1257,10 +1321,10 @@ export function ConversationsClient({
                 type="button"
                 aria-label={isMobileDevice ? "Choose media source" : "Add media"}
                 aria-expanded={isMobileDevice ? mediaSourceMenuOpen : undefined}
-                disabled={busy || !!replyPost || hasFailures || attachments.length >= MAX_ATTACHMENTS}
+                disabled={busy || hasFailures || attachments.length >= MAX_ATTACHMENTS}
                 onClick={handleAddMediaClick}
               >
-                <Icon name="attach" />
+                <Icon name="attach" /><span className="compose-label">Media</span>
               </button>
               {mediaSourceMenuOpen && isMobileDevice ? (
                 <div className="conversation-media-source-menu" role="menu" aria-label="Media source">
@@ -1279,7 +1343,7 @@ export function ConversationsClient({
                 </div>
               ) : null}
             </div>
-              <Expressions key={activeThreadId} disabled={busy||hasFailures} media={!replyPost&&attachments.length<MAX_ATTACHMENTS}
+              <Expressions key={activeThreadId} disabled={busy||hasFailures} media={attachments.length<MAX_ATTACHMENTS}
                 attach={file=>{const error=attachmentError(file);if(error)setStatus({tone:"error",message:error});
                   else setAttachments(items=>[...items,{file,id:crypto.randomUUID()}]);}}
                 insert={emoji=>{
@@ -1298,7 +1362,7 @@ export function ConversationsClient({
                 }} />
               <button className="chat-icon chat-send" type="button" disabled={busy || loadingPosts || !selectedConversation || !canSendPost}
                 onClick={sendOrReview}>
-                <Icon name="send" /><span className="share-sr">{sendLabel}</span>
+                <Icon name="send" /><span className="compose-label">{sendLabel}</span>
               </button>
             </div>
           </footer>
@@ -1313,7 +1377,7 @@ export function ConversationsClient({
         <button className="primary-button" disabled={busy||loadingPosts||confirmReply.audience!==audienceKey||
           confirmReply.post!==(replyPost?.postId||"")||confirmReply.message!==postDraft} onClick={()=>{
           audiences.current.set(activeThreadId,audienceKey);
-          setConfirmReply(null);void (replyPost?createComment(replyPost.postId):createPost());
+          setConfirmReply(null);void (replyPost&&!attachments.length?createComment(replyPost.postId):createPost());
         }}>Send to group</button>
       </ShareDialog>}
       {modalCircle && <ShareDialog title={modalCircle.title} close={()=>setMemberGroup("")}>
@@ -1383,8 +1447,8 @@ export function ConversationsClient({
             {actionFeedback}
             <div className="conversation-modal-head">
               <div>
-                <h2>Add Group</h2>
-                <p className="conversation-meta">Pick relatives, remove anyone you do not want, then create the Group.</p>
+                <h2>{expanding.length?"Add members":"Add Group"}</h2>
+                <p className="conversation-meta">{expanding.length?"Choose more relatives for future messages. Earlier messages stay with the original group.":"Choose who will receive messages in this group."}</p>
               </div>
               <button type="button" className="account-close" aria-label="Close add group modal" onClick={() => void closeComposer()}>
                 x
@@ -1403,9 +1467,9 @@ export function ConversationsClient({
                 {composerRecipients.map((person) => (
                   <span key={person.personId} className="conversation-chip">
                     <span>{person.displayName}</span>
-                    <button type="button" aria-label={`Remove ${person.displayName}`} onClick={() => removeRecipient(person.personId)}>
+                    {!expanding.includes(person.personId)&&<button type="button" aria-label={`Remove ${person.displayName}`} onClick={() => removeRecipient(person.personId)}>
                       x
-                    </button>
+                    </button>}
                   </span>
                 ))}
               </div>
@@ -1463,8 +1527,8 @@ export function ConversationsClient({
                   return (
                     <div key={person.personId} className={`conversation-person-row${selected ? " is-selected" : ""}`}>
                       <span>{person.displayName}</span>
-                      <button className="secondary-button" type="button" onClick={() => toggleRecipient(person.personId)}>
-                        {selected ? "Remove" : "Add"}
+                      <button disabled={expanding.includes(person.personId)} className="secondary-button" type="button" onClick={() => toggleRecipient(person.personId)}>
+                        {expanding.includes(person.personId)?"Included":selected ? "Remove" : "Add"}
                       </button>
                     </div>
                   );
@@ -1495,7 +1559,7 @@ export function ConversationsClient({
                 Cancel
               </button>
               <button className="primary-button" type="button" disabled={busy || !canCreateGroup} onClick={() => void createGroupFromComposer()}>
-                Add Group
+                {expanding.length?"Open expanded group":"Add Group"}
               </button>
             </div>
             </>}

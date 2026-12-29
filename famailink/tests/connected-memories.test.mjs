@@ -49,8 +49,12 @@ it("finds the exact older answer by phrase, contributor, place and date with no 
 });
 it("returns only a minimal reminder and honors mute, blocks and current membership",async()=>{
   expect(await latestPhotoReply("alex")).toEqual({post:"p",reply:"r",by:"Rose",photo:"/api/media/object?key=thumb",excerpt:"First anniversary"});
+  db.exec("ALTER TABLE share_posts ADD created_at TEXT;UPDATE share_posts SET created_at='2024'");
   expect(await latestPhotoReply("alex","wrong","2025")).toBeNull();
   expect(await latestPhotoReply("alex","t","2025")).toMatchObject({by:"Rose"});
+  expect(await latestPhotoReply("alex","t","2026")).toMatchObject({by:"Rose"});
+  expect(await latestPhotoReply("alex","t","2024")).toMatchObject({by:"Emma",excerpt:"A red boat"});
+  expect(await latestPhotoReply("outsider","t","2024")).toBeNull();
   expect(await latestPhotoReply("rose")).toBeNull();
   db.exec("UPDATE share_thread_members SET muted_until='9999'");
   expect(await latestPhotoReply("alex")).toBeNull();

@@ -24,7 +24,7 @@ function chatCard(chat:HomeChat):Card {
 }
 export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,reviewed}:{
   viewer:string;reviewed:Set<string>;
-  data:HomeData; show:(item:DateOrNote)=>void; calendar:()=>void; inboxError:boolean; retry:()=>void;compose:()=>void;
+  data:HomeData; show:(item:DateOrNote)=>void; calendar:(open:boolean)=>void; inboxError:boolean; retry:()=>void;compose:()=>void;
 }){
   const [saved]=useState(()=>bookmark?.viewer===viewer?bookmark:undefined);
   const [restored,setRestored]=useState<{index:number;card:Card}[]>([]);
@@ -33,6 +33,14 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
   const [seen,setSeen]=useState<string[]>([]);
   const [notice,setNotice]=useState(0);
   const [now,setNow]=useState(()=>Date.now());
+  const preference="fl.hidePreviews."+encodeURIComponent(viewer);
+  const [previews,enable]=useState(false);
+  useEffect(()=>{try{enable(localStorage.getItem(preference)!=="1");}catch{enable(false);}},[preference]);
+  function togglePreview(){
+    setTeaser(undefined);
+    enable(!previews);
+    try{localStorage.setItem(preference,previews?"1":"0");}catch{/* Use session state only. */}
+  }
   const touch=useRef<{x:number;y:number}|null>(null);
   const action=useRef<HTMLAnchorElement>(null);
   const [teaser,setTeaser]=useState<MemoryRef & {by:string;photo:string;excerpt:string;key:string}>();
@@ -78,10 +86,11 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
   const eligibleDates=new Set(banner.map(noticeKey));
   forYou.push(...dateCards.filter(c=>c.item!==highlight&&eligibleDates.has(c.key)&&!seen.includes(c.key)&&!reviewed.has(c.key)),memories);
   const decks:Card[][]=[forYou,[memories],[message,{key:"share",label:"Share",heading:"Family conversations",detail:"",href:"/conversations",action:"Open Share"}],
-    [plan,...dateCards],[{key:"play",label:"Coming soon",heading:"Family games",detail:"",action:""}]];
+    [plan],[{key:"play",label:"Coming soon",heading:"Family games",detail:"",action:""}]];
   const cards=decks[section],index=Math.max(0,cards.findIndex(c=>c.key===cursor)),base=cards[index];
   const chat=chats.find(c=>"chat:"+c.topic===base.key);
-  const eligible=(base.key==="memories"||!!chat&&!chat.direct)&&!inboxError&&data.groups.some(g=>g.size>=3);
+  const canPreview=(base.key==="memories"||!!chat&&!chat.direct)&&!inboxError&&data.groups.some(g=>g.size>=3);
+  const eligible=canPreview&&previews;
   const previewKey=base.key+":"+chat?.time;
   useEffect(()=>{
     setTeaser(undefined);
@@ -92,17 +101,22 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
         const response=await fetch("/api/memories/search",{method:"POST",cache:"no-store",signal:controller.signal,
           headers:{"Content-Type":"application/json"},body:JSON.stringify({viewer,latest:true,topic:chat?.topic,activity:chat?.time})});
         const next=response.ok?await response.json():null;
-        if(next?.post&&next.reply&&!controller.signal.aborted)setTeaser({...next,key:previewKey});
+        if(next?.post&&(next.reply||chat)&&!controller.signal.aborted)setTeaser({...next,key:previewKey});
       }catch{/* Keep the ordinary shortcut. */}
     },chat?350:800);
     return ()=>{clearTimeout(timer);controller.abort();};
   },[eligible,viewer,previewKey,chat,data.inbox]);
   const photo=eligible&&teaser?.key===previewKey?teaser:undefined;
-  const card:Card=photo?{...base,label:(chat?chat.label:"Memories")+" · "+photo.by,heading:"“"+photo.excerpt+"”",
-    detail:chat?.title??"",action:chat?"Read & reply":"View memory",href:chat?base.href:sourcePath(photo.post,photo.reply)}:base;
+  const card:Card=photo?{...base,label:(chat?chat.label+" · "+chat.count+" unread":"Memories"),
+    heading:photo.excerpt?"“"+photo.excerpt+"”":"Shared a photo",
+    detail:[photo.by,chat?.title].filter(Boolean).join(" · "),action:chat?"Read & reply":"View memory",href:chat?base.href:sourcePath(photo.post,photo.reply)}:base;
   const picture=photo?.photo||(card.item?.kind==="birthday"?card.item.photo?.url:undefined);
-  function select(next:number,i=0){setSection(next);setCursor(decks[next][i].key);}
-  function refresh(){bookmark=undefined;setRestored([]);setCursor("");setSection(0);retry();}
+  function select(next:number,i=0){
+    if(next===3){master(viewer,"Plan");calendar(true);}
+    else if(section===3)calendar(false);
+    setSection(next);setCursor(decks[next][i].key);
+  }
+  function refresh(){bookmark=undefined;setRestored([]);setCursor("");setSection(0);calendar(false);retry();}
   function move(n:number){
     if(index+n>=0&&index+n<cards.length)select(section,index+n);
     else if(n>0&&section<4)select(section+1);
@@ -120,11 +134,11 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
     if(section===3)master(viewer,"Plan");
     if(card.item)show(card.item);
     else if(card.key==="compose")compose();
-    else if(card.key==="calendar")calendar();
+    else if(card.key==="calendar")calendar(true);
   }
   return <section className="today" aria-label="Home highlights">
     <div className="agenda-row">
-      <button className="agenda-item" onClick={calendar}>
+      <button className="agenda-item" onClick={()=>select(3)}>
         <HomeIcon kind={highlight?.kind==="announcement"?"speaker":highlight?.kind??"event"} size={22}/>
         <span>{highlight?<><small>{highlight.kind==="announcement"?"Announcement":format(highlight.date)+
           (highlight.kind==="event"&&highlight.time?" · "+highlight.time:"")}</small><strong>{highlight.title}</strong></>:
@@ -133,12 +147,18 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
       {banner.length>1&&<button aria-label="Next highlight" onClick={()=>setNotice(n=>n+1)}>{notice%banner.length+1} / {banner.length}</button>}
       <button aria-label="New message" onClick={compose}><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg></button>
     </div>
+    <div className="path-title"><div><h1>{sections[section]}</h1><small className="h-date">{data.viewerName&&<span className="sr-only">Hello, {data.viewerName.split(/\s+/)[0]}! </span>}{format(data.today)}</small></div>
     <nav aria-label="Home sections" className="home-paths">{sections.map((name,i)=>
-      <button key={name} aria-label={name} aria-pressed={i===section} onClick={()=>select(i)}>
+      <button key={name} aria-label={name} aria-pressed={i===section} onClick={()=>i===0?refresh():select(i)}>
         <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={icons[i]}/></svg>
       </button>)}</nav>
-    <div className="path-title"><h1>{sections[section]}</h1><small className="h-date">{data.viewerName&&<span className="sr-only">Hello, {data.viewerName.split(/\s+/)[0]}! </span>}{format(data.today)}</small></div>
+    </div>
     {inboxError&&<div className="h-tip" role="alert">Messages couldn’t refresh. <Link href="/conversations">Open Share</Link> or <button onClick={retry}>Retry</button></div>}
+    {section===3?<div className="plan-switch" onTouchStart={e=>{const t=e.touches[0];touch.current={x:t.clientX,y:t.clientY};}}
+      onTouchEnd={e=>{const t=e.changedTouches[0],from=touch.current;touch.current=null;
+        if(from&&Math.abs(t.clientY-from.y)>Math.max(48,Math.abs(t.clientX-from.x)))move(t.clientY<from.y?1:-1);}}>
+      <button onClick={()=>move(-1)}>‹ Connect</button><strong>Family calendar</strong><button onClick={()=>move(1)}>Play ›</button>
+    </div>:<>
     <article className="today-card" tabIndex={0} aria-label="Family activity" onClick={e=>{
       if(!(e.target as HTMLElement).closest("button,a"))open();
     }} onKeyDown={e=>{
@@ -153,6 +173,8 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
         else if(x< -55)open();
       }}>
       <Hills/>{picture&&<img className="deck-photo" key={picture} alt="" src={picture} onError={e=>{e.currentTarget.hidden=true;}}/>}
+      <div className="deck-track" aria-hidden="true"><span style={{width:(index+1)*100/cards.length+"%"}}/></div>
+      {canPreview&&<button className="preview-toggle" onClick={togglePreview}>{previews?"Hide preview":"Show preview"}</button>}
       <div className="today-body" aria-live="polite" aria-atomic="true">
         <p>{card.label}</p><h2 className={photo?"deck-excerpt":""}>{card.heading}</h2>{card.detail&&<p>{card.detail}</p>}
         <div className="today-links">{card.href?<Link ref={action} href={card.href} prefetch={false} onClick={remember}>{card.action}</Link>:
@@ -162,6 +184,6 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
       </div>
     </article>
     <div className="today-controls"><button onClick={()=>move(-1)}>{section||index?"Previous":"Refresh"}</button>
-      <small>{index+1} / {cards.length}</small><button className="primary-button" onClick={()=>move(1)}>Next</button></div>
+      <small>{index+1} / {cards.length}</small><button className="primary-button" onClick={()=>move(1)}>Next</button></div></>}
   </section>;
 }

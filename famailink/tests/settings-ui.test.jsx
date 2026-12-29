@@ -3,7 +3,7 @@ import {act} from "react";
 import {createRoot} from "react-dom/client";
 import {beforeEach,afterEach,expect,it,vi} from "vitest";
 import {Blocked} from "@/components/SettingsControls";
-import {Tutorial,WelcomeChoices} from "@/components/Tutorial";
+import {FeatureProgress,master} from "@/components/FeatureProgress";
 import {Sharing} from "@/components/Sharing";
 import {modelFromRows} from "@/lib/access/family-rules";
 import {buildSystemShareDefaults,buildSystemSubscriptionDefaults} from "@/lib/access/defaults";
@@ -52,20 +52,14 @@ it("reviews and saves updates for just one person without rewriting profile pref
   expect(writes).toHaveLength(1);
   expect(JSON.parse(writes[0][1].body)).toEqual({targetPersonId:"1",subscriptionException:{effect:"deny"}});
 });
-it("offers an optional introduction, dismissible reminder and a replayable section",async()=>{
-  await render(<WelcomeChoices/>);
-  expect(button("Explore on my own")).toBeTruthy();
-  expect(host.querySelector("a").getAttribute("href")).toBe("/?tour=all");
-  history.replaceState(null,"","/?tour=hint");
-  await render(<Tutorial page="home"/>);
-  expect(host.textContent).toContain("initials");
-  await click(button("Got it"));
-  expect(host.textContent).toBe("");
-  history.replaceState(null,"","/conversations?tour=section");
-  await render(<Tutorial key="new" page="conversations"/>);
-  await click(button("Next"));await click(button("Next"));
-  expect(host.querySelector('[aria-label="Practice reply"]')).toBeTruthy();
-  await click(button("Back"));await click(button("Next"));await click(button("Finish"));
-  expect(host.textContent).toBe("");
+it("retires only the used feature and lets a member reset it independently",async()=>{
+  localStorage.clear();
+  master("alex","Read a message");
+  await render(<FeatureProgress viewer="alex"/>);
+  const enabled=name=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim()===name).querySelector("input").checked;
+  expect(enabled("Read a message")).toBe(false);
+  expect(enabled("Play")).toBe(true);
+  await click(button("Reset all features"));
+  expect(enabled("Read a message")).toBe(true);
   expect(fetch).not.toHaveBeenCalled();
 });

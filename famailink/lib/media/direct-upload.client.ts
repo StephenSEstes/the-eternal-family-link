@@ -6,6 +6,7 @@ export type DirectUploadJob = { ticket: string; uploadUrl: string; expiresAt: st
 
 const messages: Record<string, string> = {
   import_forbidden: "Your administrator or group access changed. Refresh before importing.",
+  reply_unavailable: "The original message is unavailable. Remove the attachment and choose another message.",
   audience_changed: "Group membership changed. Refresh and review the audience again.",
   pilot_exists: "The pilot conversation already exists. Refresh to check its status.",
   invalid_upload_metadata: "This file is empty, unsupported, or larger than the upload limit.",
@@ -62,9 +63,10 @@ async function fileDigest(file: File, progress: (message: string) => void) {
 }
 
 export async function sendDirectUpload<T>(input: {
+  viewer?: string; recipients?: string[];
   importScope?: import("@/lib/whatsapp/transcript").Audience;
   album?: AlbumPosition;
-  file: File; caption: string; url: string; job: DirectUploadJob | null;
+  file: File; caption: string; url: string; job: DirectUploadJob | null; replyToPostId?: string;
   onPrepared: (job: DirectUploadJob) => void; onProgress: (message: string) => void;
 }): Promise<T> {
   let job = input.job;
@@ -81,7 +83,7 @@ export async function sendDirectUpload<T>(input: {
     input.onProgress("Preparing attachment…");
     const digest = await fileDigest(input.file, input.onProgress);
     const sha256 = Array.from(digest, (value) => value.toString(16).padStart(2, "0")).join("");
-    job = await request<DirectUploadJob>(input.url, { action: "prepare", importScope: input.importScope, album: input.album, fileName: input.file.name, mimeType: input.file.type || "application/octet-stream", size: input.file.size, sha256, caption: input.caption });
+    job = await request<DirectUploadJob>(input.url, { action: "prepare", importScope: input.importScope, viewer:input.viewer, recipients:input.recipients, replyToPostId:input.replyToPostId, album: input.album, fileName: input.file.name, mimeType: input.file.type || "application/octet-stream", size: input.file.size, sha256, caption: input.caption });
     if (!job?.ticket || !job.uploadUrl) throw new UploadError("upload_finalize_failed");
     input.onPrepared(job);
   }

@@ -18,8 +18,17 @@
   box-shadow:var(--chat-shadow); padding:0 16px;
   & button { display:flex; align-items:center; gap:7px; min-height:44px; border:0; }
   & svg { flex:none; }
-  & .inbox-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 0; }
-  & .inbox-actions button { font-size:14px; font-weight:650; padding:8px 12px; }
+  & .inbox-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 0; }
+  & h2 { font: 22px Georgia,serif; margin:18px 0 8px; }
+  & .private-picker {display:grid;gap:6px;max-height:42dvh;overflow:auto;margin-block:12px;}
+  & .private-picker button {justify-content:flex-start;text-align:left;}
+  & .inbox-actions .primary-button {display:inline-flex;align-items:center;gap:6px;}
+  & .inbox-actions button { font-size:14px; font-weight:650; padding:8px 10px; }
+  @media(max-width:465px){
+    & .inbox-actions{gap:4px}
+    & .inbox-actions button{font-size:13px;padding:6px 8px}
+    & .inbox-actions .inbox-options:last-child {font-size:0;gap:0;width:44px;justify-content:center}
+  }
   & .inbox-options { color:var(--chat-accent); background:transparent; }
   & .inbox-options:hover, & .inbox-members:hover { background:var(--chat-bg); }
   & .inbox-group { border-top:1px solid var(--chat-line); padding:2px 0 4px; }
@@ -72,7 +81,14 @@
   & h1 { font-size:19px; letter-spacing:-.45px; flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   & .chat-members { flex:none; padding-left:6px; }
   & .chat-members .chat-avatar { margin-left:-5px; border:2px solid var(--fl-paper); width:29px; height:29px; font-size:11px; }
-  & .chat-topics { display:flex; align-items:center; gap:2px; padding-left:5px; }
+  & .chat-topics { display:flex; overflow-x:auto; align-items:center; gap:2px; padding-left:5px; }
+  & .chat-topics .new-topic {flex:none;white-space:nowrap;color:var(--chat-accent);}
+  & .chat-topics .chat-shortcut[aria-current] {min-width:75px;}
+  & .chat-icon:has(.compose-label){flex-direction:column;gap:1px;line-height:1;}
+  & .chat-topics a.chat-shortcut{display:flex;align-items:center;flex-shrink:0}
+  & .compose-label {font-size:10px;font-weight:600;}
+  & .chat-bubble .passage-links {border:0;margin:0 0 4px;}
+  & .passage-links button {text-decoration:underline;text-underline-offset:3px;}
   & .chat-shortcut {
     gap:5px; flex:0 1 auto; min-width:0; position:relative; padding:0 10px;
     color:var(--fl-muted); font-size:13px; font-weight:600; border-radius:8px 8px 0 0;

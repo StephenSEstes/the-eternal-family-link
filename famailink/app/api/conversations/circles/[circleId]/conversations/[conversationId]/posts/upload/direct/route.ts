@@ -29,7 +29,7 @@ export async function POST(request: NextRequest, context: Context) {
     });
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    const known = new Set(["invalid_upload_metadata", "invalid_upload_ticket", "upload_ticket_expired", "upload_not_received", "upload_size_mismatch", "upload_checksum_mismatch", "upload_object_conflict", "upload_post_removed", "upload_scope_mismatch"]);
+    const known = new Set(["audience_changed","reply_unavailable","invalid_upload_metadata", "invalid_upload_ticket", "upload_ticket_expired", "upload_not_received", "upload_size_mismatch", "upload_checksum_mismatch", "upload_object_conflict", "upload_post_removed", "upload_scope_mismatch"]);
     const code = error instanceof Error && known.has(error.message) ? error.message : "upload_finalize_failed";
     return NextResponse.json({ error: code }, { status: code === "upload_finalize_failed" ? 503 : code === "upload_not_received" ? 409 : 400 });
   }

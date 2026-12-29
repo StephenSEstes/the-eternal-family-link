@@ -1,5 +1,9 @@
 # Data Schema
 
+### Release 1A · Media reply reference applied December 29, 2026
+
+`famailink/migrations/2026-12-29-media-replies.sql` adds nullable `share_posts.reply_to_post_id` (VARCHAR2(128)), a self-reference with ON DELETE SET NULL and index `ix_share_media_reply`. Existing rows are unchanged. This is a reply link within the topic, independent of the topic hierarchy. Verify the original under the thread lock before insertion. Suppress the link on read if the original was soft-deleted or moved into a different topic. Resolve quotes from already authorized posts. Never use this key for file authorization. No backfill or request-time DDL.
+
 ### Release 1 · Branch migration applied December 28, 2026
 
 See `famailink/migrations/2026-12-28-share-branches.sql`. `share_topic_branches` maps a child conversation ID to its parent, source post, optional source comment and optional UTF-16 passage offsets (end exclusive). `share_branch_replies` maps a moved comment ID to the conversation displaying it. A missing placement inherits the original post’s topic. Use the parent index for reverse links and the conversation index for reply lookup. The post remains the authority for photo provenance. Moving or undoing a branch updates references in the same transaction. Archiving or deleting content must never grant access through these links.

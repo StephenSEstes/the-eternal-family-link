@@ -22,7 +22,6 @@ export function GroupAccessControls({ circle, personId, onChanged }: Props) {
   async function change(action: string, target?: Member) {
     if (actionLock.current) return;
     const confirmation = action === "leave" ? "Leave this group? You will lose access to its conversations and photos. Remaining members keep the history."
-      : action === "remove" ? `Remove ${target?.displayName}? They will lose access to this group's conversations and photos.`
       : action === "transfer" ? `Make ${target?.displayName} the group owner? You will become a regular member.` : "";
     if (confirmation && !window.confirm(confirmation)) return;
     actionLock.current = true;
@@ -52,7 +51,6 @@ export function GroupAccessControls({ circle, personId, onChanged }: Props) {
     <button className="secondary-button" type="button" disabled={busy} onClick={() => void change("leave")}>Leave group</button>
     {circle.canDelete ? <ul>{circle.members.filter((member) => member.personId !== personId).map((member) => <li key={member.personId}>
       {member.displayName}{" "}
-      <button className="secondary-button" type="button" disabled={busy} onClick={() => void change("remove", member)}>Remove {member.displayName}</button>{" "}
       <button className="secondary-button" type="button" disabled={busy} onClick={() => void change("transfer", member)}>Make {member.displayName} owner</button>
     </li>)}</ul> : null}
   </section>;

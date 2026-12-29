@@ -13,6 +13,13 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-release-1a"></a>
+## December 29, 2026 · Famailink Release 1A
+
+- **Home and Share.** Restore authorized photo teasers, hide controls and direct calendar access. Separate verified private chats from group topics. Continue active pairs, place branch links with passages and enable media replies. Keep previous audiences intact on expansion. Remove ordinary owner expulsion. Unify tutorial settings and show authorized counts.
+- **Schema and performance.** The existing upload path had no source reference. A nullable indexed post reference now ties attachments to a current topic without copying text. Delay the background stream on short visits and retry interrupted Oracle handshakes only before application work starts.
+- **Verification and recovery.** See the [release report](famailink-release-1a.md) for reproduction paths, permissions, assumptions, performance comparisons and rollback. Keep the column on rollback.
+
 <a id="famailink-release-1"></a>
 ## December 28, 2026 · Famailink Release 1
 

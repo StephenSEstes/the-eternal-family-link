@@ -55,9 +55,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
           actor,
           circleId,
           conversationId: conversation.conversationId,
-          eventType: "conversation_created",
-          entityType: "share_conversation",
-          entityId: conversation.conversationId,
+          eventType: conversation.appendedPost?"message_posted":"conversation_created",
+          entityType: conversation.appendedPost?"share_post":"share_conversation",
+          entityId: conversation.appendedPost||conversation.conversationId,
           previewText: normalize(payload.initialMessage) || conversation.title,
         });
         await dispatchPendingPushNotifications(25);

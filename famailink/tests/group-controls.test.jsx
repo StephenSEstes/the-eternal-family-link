@@ -21,9 +21,11 @@ it("shows members only self-leave/mute and confirms access loss before leaving",
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: "leave" });
   expect(refresh).toHaveBeenCalledOnce();
 });
-it("does not mutate membership when removal confirmation is cancelled", async () => {
+it("offers transfer and voluntary leave without offering owner removal", async () => {
   window.confirm.mockReturnValue(false);
   await act(() => root.render(<GroupAccessControls circle={{ ...circle, canDelete: true }} personId="alice" onChanged={vi.fn()} />));
-  await act(() => [...host.querySelectorAll("button")].find((button) => button.textContent === "Remove Bob").click());
+  expect(host.textContent).not.toContain("Remove Bob");
+  expect(host.textContent).toContain("Make Bob owner");
+  await act(() => [...host.querySelectorAll("button")].find((button) => button.textContent === "Leave group").click());
   expect(fetch).not.toHaveBeenCalled();
 });

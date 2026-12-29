@@ -2,7 +2,7 @@ import "server-only";
 import oracledb from "oracledb";
 import { withConnection } from "@/lib/oci/client";
 
-export type MemberAction = "leave" | "remove" | "transfer" | "mute" | "unmute";
+export type MemberAction = "leave" | "transfer" | "mute" | "unmute";
 
 export async function changeGroupMembership(input: { actorPersonId: string; circleId: string; action: MemberAction; targetPersonId?: string }) {
   return withConnection(async (connection) => {
@@ -26,7 +26,7 @@ export async function changeGroupMembership(input: { actorPersonId: string; circ
       const target = input.action === "leave" || input.action === "mute" || input.action === "unmute"
         ? input.actorPersonId : input.targetPersonId?.trim() ?? "";
       if (!members.includes(target)) throw new Error("member_not_found");
-      if ((input.action === "remove" || input.action === "transfer") && owner !== input.actorPersonId) {
+      if (input.action === "transfer" && owner !== input.actorPersonId) {
         throw new Error("group_owner_required");
       }
       const binds = { circleId: input.circleId, personId: target };
@@ -42,8 +42,8 @@ export async function changeGroupMembership(input: { actorPersonId: string; circ
         await connection.execute(`UPDATE share_thread_members SET member_role = CASE WHEN TRIM(person_id) = :personId THEN 'owner' ELSE 'member' END
           WHERE TRIM(thread_id) = :circleId`, binds, { autoCommit: false });
       } else {
+        if (input.action !== "leave") throw Error("invalid_member_action");
         if (target === owner && members.length > 1) throw new Error("transfer_ownership_before_leaving");
-        if (input.action === "remove" && target === owner) throw new Error("use_leave_group");
         await connection.execute(`UPDATE share_thread_members SET is_active = 'FALSE'
           WHERE TRIM(thread_id) = :circleId AND TRIM(person_id) = :personId`, binds, { autoCommit: false });
         await connection.execute(`UPDATE share_conversation_members SET is_active = 'FALSE'

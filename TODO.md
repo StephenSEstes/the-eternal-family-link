@@ -4,6 +4,12 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Release 1A · Prototype alignment for Home and Share (2026-12-28)
+  Priority: High
+  - Separate authorized direct chats from group topics and reuse the active private conversation under the membership lock. Keep older histories accessible. Add a private composer, independent topics and an expanded audience picker without changing past access. Reject ordinary owner removals.
+  - Place branch links beside their passages. Allow media replies with a nullable source post ID, checked at publication inside the existing upload transaction. Test retry, deletion, branch navigation and mismatched audiences.
+  - Compact the Home controls, open the calendar directly, restore permitted photo previews with a hide control and add counts for authorized Memories and Family Tree items. Unify per-feature tutorial controls without writing content.
+  - Run lint, types, build and tests. Verify protected deployment and production with disposable accounts, including scope, duplicate sends, navigation and cleanup. Compare signed-in Home, Share and Family Tree median and p95 to Phase 0B and 500 ms. Document differences and rollback. Leave AI, forwarding and new apps for separate review.
 - [ ] Release 1 · Home and Share with manual branching (2026-12-28)
   - Steve authorized implementation, migration, deployment and independent resolution of engineering assumptions. Add indexed origin and comment placement references, update topic and unread projections and use one authenticated transaction for each move or confirmed undo. Lock the group, validate membership and source IDs, preserve the photo association and fail closed on a changed audience or stale count. Validate SQL with isolated fixtures. Report assumptions and test evidence.
   Priority: High

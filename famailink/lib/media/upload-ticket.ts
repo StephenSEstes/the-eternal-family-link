@@ -3,9 +3,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupportedMediaKind } from "./upload";
 
 export type UploadTicket = {
+  audience?: string;
   version: 1; personId: string; credentialVersion: string; circleId: string; conversationId: string;
   fileId: string; fileName: string; size: number; sha256: string; mimeType: string; mediaKind: SupportedMediaKind;
-  caption: string; stagingKey: string; originalKey: string; thumbnailKey: string; grantId: string;
+  caption: string; stagingKey: string; originalKey: string; thumbnailKey: string; grantId: string; replyToPostId?: string;
   createdAt: string; expiresAt: number;
 };
 function signature(payload: string) {

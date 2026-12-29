@@ -51,8 +51,11 @@ function HomeBoard({ data, show, inboxError, retry,viewer,reviewed }: { data: Ho
 
   return <>
     <FamilyToday data={data} viewer={viewer} reviewed={reviewed} show={show} inboxError={inboxError} retry={retry} compose={()=>show("message")}
-      calendar={()=>{if(board.current){master(viewer,"Calendar");board.current.open=true;board.current.scrollIntoView?.({block:"start"});}}}/>
-    <details ref={board} className="today-board">
+      calendar={open=>{if(board.current){if(open)master(viewer,"Calendar");board.current.open=open;}}}/>
+    <details ref={board} className="today-board" onToggle={e=>{
+      if(!e.currentTarget.open&&document.querySelector('.home-paths [aria-label="Plan"][aria-pressed=true]'))
+        document.querySelector<HTMLButtonElement>('.home-paths [aria-label="For you"]')?.click();
+    }}>
       <summary>Full calendar &amp; announcements</summary>
       <p>{counts || "Your next 30 days are clear."}</p>
       <div className="h-quick-actions">
@@ -152,7 +155,7 @@ function BirthdayDetails({ item, compose }: { item: Milestone; compose: (target:
   </>;
 }
 
-type MessageTarget = { kind: "private"; id: string; name: string } | { kind: "group"; id: string; name: string; size: number };
+import {sendCalendarMessage,type MessageTarget} from "@/lib/conversations/compose";
 
 function Recipients({data,choose}:{data:HomeData;choose:(target:MessageTarget)=>void}){
   const [names,setNames]=useState<{personId:string;displayName:string}[]>();
@@ -179,37 +182,6 @@ function Recipients({data,choose}:{data:HomeData;choose:(target:MessageTarget)=>
   </div>;
 }
 
-async function sendCalendarMessage(target: MessageTarget, viewer: string, viewerName: string, title: string, text: string, requestId:string, recipients:string[]) {
-  async function post(url: string, body: object) {
-    const response = await fetch(url, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({...body,viewer}),
-    });
-    if (response.status === 401) throw new Error("Your session ended. Sign in again to send.");
-    if (response.status === 400 || response.status === 404) {
-      throw new Error("Couldn’t send to this recipient. Check your access in Share.");
-    }
-    if (!response.ok) throw new TypeError();
-    return response.json();
-  }
-
-  const circles = "/api/conversations/circles";
-  let groupId = target.id;
-  if (target.kind === "private") {
-    const { circle } = await post(circles, {
-      memberPersonIds: [target.id], title: [viewerName, target.name].filter(Boolean).join(" & "),
-    });
-    const members = new Set(circle?.members?.map((p: { personId: string }) => p.personId));
-    if (!circle?.circleId || members.size !== 2 || !members.has(viewer) || !members.has(target.id)) {
-      throw new Error("Couldn’t confirm the private recipients. Nothing was sent.");
-    }
-    groupId = circle.circleId;
-  }
-  const { conversation } = await post(`${circles}/${encodeURIComponent(groupId)}/conversations`, {
-    title, initialMessage: text, requestId, recipients,
-    directRecipient:target.kind==="private"?target.id:undefined,
-  });
-  if (!conversation?.conversationId) throw new TypeError();
-}
 
 function Details({ item, data, compose }: { item: Detail; data: HomeData; compose: (target: MessageTarget) => void }) {
   if ("people" in item) return <div className="h-detail">

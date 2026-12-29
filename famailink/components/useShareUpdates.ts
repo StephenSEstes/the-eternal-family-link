@@ -60,14 +60,16 @@ export function useShareUpdates(personId:string, sync:(force:boolean)=>Promise<b
         if (!fallback) fallback=window.setInterval(()=>refresh(),fast?6000:20000);
       };
     }
-    function resume() { connect(); refresh(true); }
+    // The route already reads its data on entry. Avoid starting a second Oracle-backed
+    // stream during brief visits. Its first token still reconciles changes since render.
+    const opener=window.setTimeout(connect,1200);
+    function resume() { clearTimeout(opener);connect(); refresh(true); }
     function push(event:MessageEvent) { if (event.data?.type==="famailink-share") refresh(); }
-    connect();
     window.addEventListener("online",resume);
     document.addEventListener("visibilitychange",resume);
     navigator.serviceWorker?.addEventListener?.("message",push);
     return ()=>{
-      disposed=true; source?.close(); clearTimeout(timer); clearInterval(fallback);
+      disposed=true; source?.close(); clearTimeout(opener);clearTimeout(timer); clearInterval(fallback);
       document.removeEventListener("visibilitychange",resume);
       window.removeEventListener("online",resume);
       navigator.serviceWorker?.removeEventListener?.("message",push);

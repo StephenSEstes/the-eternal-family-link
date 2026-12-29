@@ -61,14 +61,24 @@ it("recovers a dropped connection before work begins", async () => {
   expect(close).toHaveBeenCalledTimes(1);
 });
 
-it("limits retries to one and leaves unrelated errors alone", async () => {
+it("recovers from two interrupted handshakes without rerunning the action",async()=>{
+  const close=vi.fn();
+  const work=vi.fn(async()=>"saved");
+  getConnection.mockRejectedValueOnce(disconnect).mockRejectedValueOnce(disconnect).mockResolvedValueOnce({close});
+  await expect(withConnection(work)).resolves.toBe("saved");
+  expect(getConnection).toHaveBeenCalledTimes(3);
+  expect(work).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+it("limits retries to two and leaves unrelated errors alone", async () => {
   const work = vi.fn();
   const denied = Object.assign(new Error("denied"), { code: "ORA-01017" });
   getConnection.mockRejectedValueOnce(denied).mockRejectedValue(disconnect);
   await expect(withConnection(work)).rejects.toBe(denied);
   expect(getConnection).toHaveBeenCalledTimes(1);
   await expect(withConnection(work)).rejects.toBe(disconnect);
-  expect(getConnection).toHaveBeenCalledTimes(3);
+  expect(getConnection).toHaveBeenCalledTimes(4);
   expect(work).not.toHaveBeenCalled();
 });
 

@@ -125,12 +125,17 @@ async function checkout() {
   const pool = await getPool();
   // A new connection can drop during the Oracle handshake. Retry only checkout,
   // before the caller can run SQL or commit a message.
-  return pool.getConnection().catch(async (error: unknown) => {
-    const failure = error as { code?: string; isRecoverable?: boolean } | null;
-    if (!failure?.isRecoverable || (failure.code !== "NJS-500" && failure.code !== "NJS-521")) throw error;
-    await new Promise(resolve => setTimeout(resolve, 200));
-    return pool.getConnection();
-  });
+  for (let attempt=0; ; attempt++) {
+    try {
+      return await pool.getConnection();
+    } catch (error) {
+      const failure = error as { code?: string; isRecoverable?: boolean } | null;
+      if (attempt>=2 || !failure?.isRecoverable || (failure.code !== "NJS-500" && failure.code !== "NJS-521")) throw error;
+      // Stagger requests that lost their handshake together. Never retry a queue timeout.
+      const delay = (attempt===0 ? 200 : 600) + Math.floor(Math.random()*100);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
 }
 
 export async function withConnection<T>(work: (connection: any) => Promise<T>) {
