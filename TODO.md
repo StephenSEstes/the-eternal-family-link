@@ -4,6 +4,15 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Follow up on Home navigation in the next measured release (2026-12-28)
+  Priority: High
+  - Live ad843b0 Home median and p95 were 355.5 and 374 ms against 351.5 and 357 ms approved. The same-day Phase 0B control measured 352.5 and 369 ms. Compare the combined calendar and unread query with the earlier group read under equivalent load before tuning. Keep Phase 0B unchanged. Tree p95 was 355 ms against 354 approved and 356 on the same-day control. Keep first visits separate.
+
+- [ ] Review one photo with all permitted replies together in Memories (2026-12-28)
+  Priority: High
+  - Steve chose a grouped photo for a local walkthrough. Compare it with released per-reply search results. Try two contributors with conflicting dates, a second audience, removal, an old link and a missing result. Keep each reply attributed. Limit the example to one shared post so reposts cannot merge audiences.
+  - Use sample data only, rebuild the standalone preview, check wide and phone layouts and document limits. No production or storage change from this preview. Ask about choices that affect the outcome before implementing.
+
 - [ ] Release connected Home, Share and Memories using the existing schema (2026-12-28)
   Priority: High
   - Steve approved deployment. This scope supersedes story-related steps below. Keep the single-reply experiment outside the released app. No migration, new storage, generated narrative, AI service or background processing.

@@ -7,7 +7,7 @@ This file is a quick release-log entry point.
 
 ## Latest
 
-- 2026-12-28 (release candidate) - Connected Home, Share and searchable Memories using existing records. Life Stories deferred. See [release checks](docs/change-summary.md#famailink-connected-local).
+- 2026-12-28 (live, `ad843b0`) — Connected Home, Share and searchable Memories under existing permissions. Life Stories deferred. All 60 repeat visits were below 500 ms. Home and Tree flagged against the unchanged benchmark. See [release checks and matched control](docs/change-summary.md#famailink-connected-local).
 
 - 2026-12-28 (live, `aaeb7c8`) — Famailink Phase 0B passed all 60 repeat visits under 500 ms. Steve approved the benchmark as the release baseline. Home, Share and Family Tree p95 reached 357, 359 and 354 ms. See [performance changes and regular regression checks](docs/change-summary.md#famailink-navigation-0b).
 

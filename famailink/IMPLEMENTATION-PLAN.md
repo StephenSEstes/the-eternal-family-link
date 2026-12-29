@@ -126,6 +126,18 @@ The live checks passed for the inbox count, recipient list, group picker, permit
 
 Use the independent c9112e9 reference application and the separately verified pre-change working copy for comparisons. Neither contains production credentials or a family database. A source archive does not satisfy the Phase 0C recovery exercise.
 
+#### Connected release results
+
+December 28, 2026. Deployed `ad843b0` with the existing schema. Times are milliseconds from the unchanged navigation runner. Each pair shows the median and p95 over 20 repeat visits per destination.
+
+| Screen | Approved Phase 0B | Same-day 0B control | Staged | Live | First live | Slowest live repeat |
+| --- | --- | --- | --- | --- | --- | --- |
+| Home | 351.5 / 357 | 352.5 / 369 | 355.5 / 367 | 355.5 / 374 | 352 | 388 |
+| Share | 353.5 / 359 | 340 / 356 | 340 / 355 | 340 / 356 | 678 | 357 |
+| Family Tree | 348 / 354 | 338.5 / 356 | 338 / 354 | 338 / 355 | 898 | 356 |
+
+No navigation errors or feedback misses. Slowest initial feedback was 48 ms on production. Home exceeded the approved median by 4 ms and p95 by 17 ms. Tree exceeded the approved p95 by 1 ms. The same-day control used the previous immutable deployment and the same disposable fixture shape and Chromium settings. It also triggered Home and Tree warnings. Home was 3 ms slower at the median and 5 ms slower at p95 versus that control. Staging and control used protected URLs and live used the public domain. These runs cannot isolate network variation from the new unread query. Keep the baseline and profile that query before considering additional changes. Physical phone and large family work remains open.
+
 **One development cycle, four testable checkpoints.** Previously the plan stopped at sending a message and treated memory retrieval as a later project. Designing these together lets us test whether a reply can still be found after later messages, while keeping the original audience intact. Existing phase IDs remain for traceability.
 
 | Checkpoint | Member experience | Evidence before integration |

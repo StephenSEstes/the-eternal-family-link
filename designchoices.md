@@ -1,5 +1,13 @@
 # Design Choices
 
+## 2026-12-28 · Check design assumptions against the intended outcome
+
+Steve wants practical design decisions and independent engineering judgment. A walkthrough shows one path. Its sample size does not establish a product limit. The canoe example starts with one reply. A real family event can have many photos, contributors and conflicting accounts, each with different permissions.
+
+For a decision that changes the experience, ask a concrete question in context and show the effect of each choice in the prototype. Label live behavior, proposals and limitations. Demonstrate a counterexample such as a second contributor, contradictory dates or revoked access. Keep implementation details with engineering. Steve selected one photo with all permitted replies together for the next prototype review. Production currently returns a separate search result per eligible reply.
+
+Before adding a lasting constraint or proposing storage, state the user outcome and distinguish requirements from assumptions. Trace ordinary cases with multiple contributors, different audiences, corrections and access loss. Compare existing records with the smallest viable alternative. Explain which user action requires new storage, how likely it is, and the read, write, privacy, migration and maintenance costs. Prefer the simpler option when it meets the need. Preserve the Phase 0B targets and cover each distinct risk once. When challenged, explain the evidence for the recommendation or correct the assumption that changed it.
+
 ## 2026-12-28 · Connected family experience (approved for implementation)
 
 Steve approved Memories between Share and Family Tree so the original discussion and the family history are one tap apart. Keep Coming last, the existing privacy menu and the Phase 0B regression rules. The five main destinations are Home, Share, Memories, Family Tree and Coming.
