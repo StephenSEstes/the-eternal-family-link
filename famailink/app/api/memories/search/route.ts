@@ -9,7 +9,9 @@ export async function POST(request:NextRequest){
   if(!session)return unauthorized;
   const body=await request.json().catch(()=>null);
   if(body?.viewer===session.personId&&body.latest===true){
-    try{return respond(await latestPhotoReply(session.personId));}
+    if(body.topic!==undefined&&(typeof body.topic!=="string"||body.topic.length>128||
+      typeof body.activity!=="string"||body.activity.length>64))return respond({error:"invalid_topic"},400);
+    try{return respond(await latestPhotoReply(session.personId,body.topic,body.activity));}
     catch{return respond({error:"history_unavailable"},503);}
   }
   if(!body||body.viewer!==session.personId||typeof body.query!=="string"||body.query.length>120||

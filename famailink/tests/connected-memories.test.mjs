@@ -10,6 +10,7 @@ const read=(viewer="alex",query="")=>memories(viewer,query,0);
 let db;
 beforeEach(()=>{
   const fx=fixtureDb();db=fx.db;
+  db.exec("CREATE TABLE share_branch_replies(comment_id,conversation_id)");
   db.exec(`CREATE TABLE people(person_id,first_name,last_name,display_name);
     CREATE TABLE famailink_person_blocks(blocker_person_id,blocked_person_id);
     CREATE TABLE share_threads(thread_id,family_group_key,audience_type,thread_status,audience_label);
@@ -47,7 +48,9 @@ it("finds the exact older answer by phrase, contributor, place and date with no 
   expect((await read("outsider")).items).toEqual([]);
 });
 it("returns only a minimal reminder and honors mute, blocks and current membership",async()=>{
-  expect(await latestPhotoReply("alex")).toEqual({post:"p",reply:"r",by:"Rose"});
+  expect(await latestPhotoReply("alex")).toEqual({post:"p",reply:"r",by:"Rose",photo:"/api/media/object?key=thumb",excerpt:"First anniversary"});
+  expect(await latestPhotoReply("alex","wrong","2025")).toBeNull();
+  expect(await latestPhotoReply("alex","t","2025")).toMatchObject({by:"Rose"});
   expect(await latestPhotoReply("rose")).toBeNull();
   db.exec("UPDATE share_thread_members SET muted_until='9999'");
   expect(await latestPhotoReply("alex")).toBeNull();

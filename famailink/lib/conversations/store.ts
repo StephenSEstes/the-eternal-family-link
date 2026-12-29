@@ -54,6 +54,8 @@ export type ConversationCircle = {
 };
 
 export type CircleConversation = {
+  kind?:string;
+  origin?:{parent:string;post:string;comment:string;start:number|null;end:number|null};
   conversationId: string;
   circleId: string;
   title: string;
@@ -89,6 +91,7 @@ export type ConversationComment = {
 };
 
 export type ConversationPost = {
+  referenceOnly?:boolean;
   postId: string;
   circleId: string;
   conversationId: string;
@@ -236,6 +239,10 @@ function mapConversation(row: Record<string, unknown>, directObjectUrlFactory?: 
   const previewThumbnailObjectKey = getCell(row, "PREVIEW_THUMBNAIL_OBJECT_KEY");
   const previewOriginalObjectKey = getCell(row, "PREVIEW_ORIGINAL_OBJECT_KEY");
   return {
+    kind:getCell(row,"CONVERSATION_KIND"),
+    origin:row.PARENT_ID?{parent:getCell(row,"PARENT_ID"),post:getCell(row,"SOURCE_POST_ID"),
+      comment:getCell(row,"SOURCE_COMMENT_ID"),start:row.PASSAGE_START==null?null:Number(row.PASSAGE_START),
+      end:row.PASSAGE_END==null?null:Number(row.PASSAGE_END)}:undefined,
     conversationId: getCell(row, "CONVERSATION_ID"),
     circleId: getCell(row, "THREAD_ID"),
     title: getCell(row, "TITLE") || "Conversation",
@@ -411,8 +418,9 @@ const unreadForCircleSql = `(
   FROM share_post_comments sc
   INNER JOIN share_posts p
     ON TRIM(p.post_id) = TRIM(sc.post_id)
+  LEFT JOIN share_branch_replies br ON br.comment_id=sc.comment_id
   INNER JOIN share_conversation_members cm
-    ON TRIM(cm.conversation_id) = TRIM(NVL(p.conversation_id, ''))
+    ON TRIM(cm.conversation_id) = TRIM(NVL(br.conversation_id,p.conversation_id))
    AND TRIM(cm.person_id) = :personId
   INNER JOIN share_conversations c ON c.conversation_id=cm.conversation_id AND c.thread_id=p.thread_id
    WHERE TRIM(sc.thread_id) = TRIM(t.thread_id)
@@ -847,9 +855,10 @@ export async function listCircleConversations(input: {
          FROM share_posts p
          WHERE p.thread_id=:circleId AND LOWER(TRIM(NVL(p.post_status,'active'))) <> 'deleted'
          UNION ALL
-         SELECT p.conversation_id, sc.comment_id, sc.author_person_id, sc.author_display_name,
+         SELECT NVL(br.conversation_id,p.conversation_id), sc.comment_id, sc.author_person_id, sc.author_display_name,
                 sc.created_at, NULL, DBMS_LOB.SUBSTR(sc.comment_text,220,1)
          FROM share_post_comments sc JOIN share_posts p ON p.post_id=sc.post_id AND p.thread_id=sc.thread_id
+         LEFT JOIN share_branch_replies br ON br.comment_id=sc.comment_id
          WHERE p.thread_id=:circleId AND LOWER(TRIM(NVL(p.post_status,'active'))) <> 'deleted'
            AND LOWER(TRIM(NVL(sc.comment_status,'active'))) <> 'deleted'
        ), ranked AS (
@@ -871,6 +880,7 @@ export async function listCircleConversations(input: {
          c.last_activity_at,
          cm.last_read_at AS member_last_read_at,
          NVL(r.unread_count,0) AS unread_count,
+         c.conversation_kind,b.parent_id,b.source_post_id,b.source_comment_id,b.passage_start,b.passage_end,
          r.preview_text, r.created_at AS preview_created_at,
          r.author_person_id AS preview_author_id, r.author_display_name AS preview_author_name,
          a.media_kind AS preview_media_kind, a.thumbnail_object_key AS preview_thumbnail_object_key,
@@ -880,6 +890,10 @@ export async function listCircleConversations(input: {
        INNER JOIN share_thread_members tm ON tm.thread_id=c.thread_id AND tm.person_id=cm.person_id
          AND LOWER(TRIM(NVL(tm.is_active,'TRUE'))) <> 'false'
        LEFT JOIN ranked r ON r.conversation_id=c.conversation_id AND r.rn=1
+       LEFT JOIN share_topic_branches b ON b.conversation_id=c.conversation_id AND EXISTS(
+         SELECT 1 FROM share_conversation_members pm JOIN share_conversations pc ON pc.conversation_id=pm.conversation_id
+         WHERE pm.person_id=:personId AND pm.thread_id=c.thread_id AND pc.thread_id=c.thread_id AND pm.conversation_id=b.parent_id
+           AND LOWER(NVL(pm.is_active,'true'))<>'false' AND LOWER(NVL(pc.conversation_status,'active'))<>'archived')
        LEFT JOIN media_assets a ON a.file_id=r.file_id
        WHERE TRIM(cm.thread_id) = :circleId
          AND TRIM(cm.person_id) = :personId
@@ -1330,6 +1344,11 @@ export async function deleteCircleConversation(input: {
     if (!conversation) throw new Error("conversation_not_found_or_not_member");
 
     const archivedAt = nowIso();
+    // A linked topic must be merged explicitly so a normal archive cannot strand replies.
+    await connection.execute("SELECT thread_id FROM share_threads WHERE thread_id=:gid FOR UPDATE",{gid:conversation.circleId},OUT_FORMAT);
+    const linked=await connection.execute("SELECT parent_id FROM share_topic_branches WHERE parent_id=:id OR conversation_id=:id FETCH FIRST 1 ROWS ONLY",
+      {id:conversation.conversationId},OUT_FORMAT);
+    if(linked.rows?.length)throw Error("Undo the branch before deleting the conversation.");
     await connection.execute(
       `UPDATE share_conversations
        SET conversation_status = 'archived',
@@ -1531,9 +1550,9 @@ export async function listConversationPosts(input: {
       }
     }
     const postIds = posts.map((post) => post.postId);
-    if (!postIds.length) return posts;
-    const binds: Record<string, unknown> = {};
-    const inList = bindList("post", postIds, binds);
+    if (!postIds.length&&!conversation.conversationId.startsWith("branch_")) return posts;
+    const binds: Record<string, unknown> = {topic:conversation.conversationId,gid:conversation.circleId,viewer:viewerPersonId};
+    const inList = postIds.length?bindList("post", postIds, binds):"NULL";
     const commentsResult = await connection.execute(
       `SELECT
          comment_id,
@@ -1545,8 +1564,17 @@ export async function listConversationPosts(input: {
          comment_text,
          created_at,
          updated_at
-       FROM share_post_comments
-       WHERE TRIM(post_id) IN (${inList})
+       FROM share_post_comments sc
+       WHERE sc.thread_id=:gid AND (
+         (TRIM(sc.post_id) IN (${inList}) AND NOT EXISTS(
+           SELECT 1 FROM share_branch_replies br WHERE br.comment_id=sc.comment_id))
+         OR EXISTS (SELECT 1 FROM share_branch_replies br
+           JOIN share_posts source ON source.post_id=sc.post_id AND source.thread_id=sc.thread_id
+           JOIN share_conversation_members cm ON cm.conversation_id=source.conversation_id AND cm.thread_id=:gid
+           JOIN share_conversations oc ON oc.conversation_id=source.conversation_id AND oc.thread_id=:gid
+           WHERE br.comment_id=sc.comment_id AND br.conversation_id=:topic AND cm.person_id=:viewer
+             AND LOWER(NVL(cm.is_active,'true'))<>'false' AND LOWER(NVL(oc.conversation_status,'active'))<>'archived'
+             AND LOWER(NVL(source.post_status,'active'))<>'deleted'))
          AND LOWER(TRIM(NVL(comment_status, 'active'))) <> 'deleted'
        ORDER BY created_at, comment_id`,
       binds,
@@ -1558,6 +1586,12 @@ export async function listConversationPosts(input: {
       const comments = commentsByPost.get(comment.postId) ?? [];
       comments.push(comment);
       commentsByPost.set(comment.postId, comments);
+    }
+    // A reply can be displayed apart from its original photo. Never copy the source body.
+    const present=new Set(postIds);
+    if(!input.onlyPost&&!input.albumPath)for(const id of commentsByPost.keys()){
+      if(!present.has(id))posts.push({...mapPost({POST_ID:id,THREAD_ID:input.circleId,
+        CONVERSATION_ID:input.conversationId},directObjectUrlFactory),referenceOnly:true});
     }
     return posts.map((post) => ({
       ...post,
@@ -1789,10 +1823,10 @@ export async function findConversationUploadPost(input: { fileId: string; circle
 
 type ReviewedSend={requestId:string;recipients:string[]};
 async function verifySend(db:DbConnection,scope:{actor:SessionActor;circleId:string;conversationId:string;review?:ReviewedSend}){
-  if(!scope.review)return;
   const lock=await db.execute(`SELECT thread_id FROM share_threads WHERE thread_id=:circleId
     AND family_group_key='famailink-person' AND LOWER(TRIM(NVL(thread_status,'active')))<>'archived' FOR UPDATE`,
     {circleId:scope.circleId},OUT_FORMAT);
+  if(!scope.review)return;
   const rows=await db.execute(`SELECT tm.person_id,CASE WHEN EXISTS(SELECT 1 FROM famailink_person_blocks b
       WHERE (b.blocker_person_id=:viewer AND b.blocked_person_id=tm.person_id)
         OR (b.blocked_person_id=:viewer AND b.blocker_person_id=tm.person_id)) THEN 1 ELSE 0 END AS blocked
@@ -2202,7 +2236,8 @@ export async function listPersonConversationSummaries(input: {
              FROM share_post_comments sc
              INNER JOIN share_posts p
                ON TRIM(p.post_id) = TRIM(sc.post_id)
-             WHERE TRIM(p.conversation_id) = TRIM(c.conversation_id)
+             LEFT JOIN share_branch_replies br ON br.comment_id=sc.comment_id
+             WHERE TRIM(NVL(br.conversation_id,p.conversation_id)) = TRIM(c.conversation_id)
                AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
                AND (
                  NULLIF(TRIM(viewer_cm.last_read_at), '') IS NULL

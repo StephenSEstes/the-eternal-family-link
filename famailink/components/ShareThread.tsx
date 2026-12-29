@@ -7,8 +7,9 @@ import { Icon, initials, ShareDialog } from "./ShareUI";
 import type { ConversationPost, ConversationComment } from "./ConversationsClient";
 import { groupMediaPosts } from "@/lib/media/album";
 import {sourcePath,type MemoryRef} from "@/lib/media/history";
+import {MessageDialog,routes,selectText,type Selection,type TopicActions,type Origin} from "./BranchControls";
 
-type Message = {
+export type Message = {
   key: string; author: string; name: string; text: string; time: string;
   post: ConversationPost; album: ConversationPost[]; comment?: ConversationComment;
 };
@@ -16,7 +17,7 @@ function timeline(posts: ConversationPost[]): Message[] {
   const messages: Message[] = [];
   for (const group of groupMediaPosts(posts)) {
     const first = group[0];
-    messages.push({
+    if(!first.referenceOnly)messages.push({
       key: "post:" + first.postId, author: first.authorPersonId, name: first.authorDisplayName,
       text: first.caption, time: first.createdAt, post: first, album: group,
     });
@@ -37,6 +38,8 @@ export function quoteText(post: ConversationPost) {
 }
 
 type Props = {
+  topicActions?:TopicActions;
+  focus?:Origin;
   source?:MemoryRef;
   posts: ConversationPost[]; viewer: string; members: {personId:string; displayName:string}[];
   memberStyle: (id: string) => CSSProperties; lastRead?: string; unread: number;
@@ -46,10 +49,13 @@ type Props = {
   tag: (post: ConversationPost) => void; editing: boolean;
 };
 
-export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unread, loading, busy, older, paging,
+export function ShareThread({ topicActions,focus,posts, viewer, members, memberStyle, lastRead, unread, loading, busy, older, paging,
   earlier, onRead, reply, remove, removeComment, tag, editing, source }: Props) {
   const messages = useMemo(() => timeline(posts), [posts]);
-  const target=source&&messages.find(m=>m.post.postId===source.post&&m.comment?.commentId===source.reply)?.key;
+  const target=focus?messages.find(m=>m.post.postId===focus.post&&(m.comment?.commentId||"")===focus.comment)?.key:
+    source&&messages.find(m=>m.post.postId===source.post&&m.comment?.commentId===source.reply)?.key;
+  const [dialog,setDialog]=useState<{mode:"branch"|"edit"|"choose";selection:Selection}>();
+  const canBranch=topicActions&&["topic","general"].includes(topicActions.topic.kind||"");
   const log = useRef<HTMLDivElement>(null);
   const bottom = useRef(true);
   const nodes = useRef(new Map<string, HTMLElement>());
@@ -103,14 +109,14 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
     track();
   }, [messages, posts, viewer, loading, boundary,target]);
   useEffect(() => {
-    if (loading || away || editing || viewId || actions || !previousIds.current) return;
+    if (loading || away || editing || viewId || actions || dialog || !previousIds.current) return;
     function receipt() {
       if (bottom.current && !document.hidden) read.current(through);
     }
     receipt();
     document.addEventListener("visibilitychange", receipt);
     return () => document.removeEventListener("visibilitychange", receipt);
-  }, [loading, away, through, editing, viewId, actions]);
+  }, [loading, away, through, editing, viewId, actions,dialog]);
 
   useEffect(() => {
     if (!log.current || typeof ResizeObserver === "undefined") return;
@@ -128,13 +134,21 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
     node.scrollIntoView({block:"center"});
     node.animate?.([{backgroundColor:"#ffefae"},{backgroundColor:"transparent"}], {duration:1100});
   }
+  function respond(message:Message){
+    const selection=selectText(message);
+    const choices=topicActions?routes(topicActions,selection):[];
+    if(choices.length===1)return topicActions!.visit(choices[0].conversationId,undefined,true);
+    if(choices.length>1)return setDialog({mode:"choose",selection});
+    reply(message.post);
+  }
   function showActions(message: Message) {
     if (message.author === viewer) setActions(message.key);
-    else reply(message.post);
+    else respond(message);
   }
   return <div className="chat-body">
     <div ref={log} className="chat-log conversation-posts" role="log" aria-label="Messages" onScroll={track}>
       {source&&!target&&<p role="status">The linked reply is unavailable.</p>}
+      {focus&&!target&&<p role="status">The original message is unavailable.</p>}
       {older && <button className="chat-earlier" type="button" disabled={paging} onClick={() => {
         const key = messages[0]?.key, node = nodes.current.get(key);
         if (node && log.current) position.current = {key, offset:node.offsetTop - log.current.scrollTop};
@@ -159,17 +173,19 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
           }}>
             {!own && <span aria-hidden="true" className="chat-avatar">{initials(name)}</span>}
             <div className="chat-bubble conversation-post-bubble" style={target===key?{outline:"3px solid var(--accent-strong)",outlineOffset:2}:undefined}>
-              {target===key&&<strong>Original reply</strong>}
+              {target===key&&<strong>{focus?"Original message":"Original reply"}</strong>}
               <div className="chat-byline">
                 <strong>{imported ? message.name + (matched && matched !== message.name ? " (" + matched + ")" : "") : name}</strong>
                 <time dateTime={time}>{time && date.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</time>
               </div>
               {imported && <small>Imported from WhatsApp</small>}
-              {comment && <button type="button" className="chat-quote" onClick={() => jump("post:"+post.postId)}>
+              {comment && !post.referenceOnly && <button type="button" className="chat-quote" onClick={() => jump("post:"+post.postId)}>
                 {post.media?.mediaKind === "image" && <img alt="" className="lake-photo" src={post.media.previewUrl || post.media.originalUrl} />}
                 <span>{sender(post.authorPersonId,post.authorDisplayName)} · {quoteText(post)}</span>
               </button>}
-              {text && <p className="chat-message">{text}</p>}
+              {text && <p className="chat-message" data-message={key}>{target===key&&focus?.start!=null&&focus.end!=null?
+                <>{text.slice(0,focus.start)}<mark>{text.slice(focus.start,focus.end)}</mark>{text.slice(focus.end)}</>:text}</p>}
+              {(comment||post).updatedAt && (comment||post).updatedAt!==time&&<small>Edited</small>}
               {comment&&post.media?.mediaKind==="image"&&members.length>=3&&!post.postId.startsWith("wa-")&&
                 <Link href={sourcePath(post.postId,comment.commentId)} prefetch={false} style={{color:"inherit",textDecoration:"underline"}}>View memory</Link>}
               {!comment && post.media && <div className="chat-photos conversation-album" aria-label={group.length+" attachments"}>
@@ -184,8 +200,14 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
                   </button>;
                 })}
               </div>}
+              {topicActions&&!imported&&<div className="message-tools">
+                <button aria-label={"Reply to "+name} disabled={busy} onMouseDown={e=>e.preventDefault()} onClick={()=>respond(message)}>Reply</button>
+                {canBranch&&<button disabled={busy} onMouseDown={e=>e.preventDefault()} onClick={()=>setDialog({mode:"branch",selection:selectText(message)})}>Branch topic</button>}
+                {own&&<button aria-label="Your message options" disabled={busy} onClick={()=>showActions(message)}>Edit / Delete</button>}
+                {routes(topicActions,{message}).map(t=><button key={t.conversationId} onClick={()=>topicActions.visit(t.conversationId)}>↳ {t.title}</button>)}
+              </div>}
             </div>
-            {(!comment || own) && <button type="button" className="chat-reply" aria-label={own ? "Your message options" : "Reply to "+name}
+            {(!topicActions||imported)&&(!comment || own) && <button type="button" className="chat-reply" aria-label={own ? "Your message options" : "Reply to "+name}
               disabled={busy} onClick={() => showActions(message)}><Icon name={own ? "menu" : "reply"} size={18} /></button>}
           </article>
         </Fragment>;
@@ -195,9 +217,12 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
       if (log.current) log.current.scrollTop = log.current.scrollHeight;
       track();
     }}><Icon name="down" size={16} />{newCount ? newCount+" new message"+(newCount===1?"":"s") : "Latest"}</button>}
+    {dialog&&topicActions&&<MessageDialog {...dialog} actions={topicActions} messages={messages} busy={busy}
+      close={()=>setDialog(undefined)} stay={()=>reply(dialog.selection.message.post)}/>}
     {active && <ShareDialog title="Your message" close={() => setActions("")}>
       <div className="chat-menu">
-        {!active.comment && <button onClick={() => { setActions(""); reply(active.post); }}>Reply</button>}
+        {topicActions&&!active.post.postId.startsWith("wa-")&&<button onClick={()=>{setActions("");setDialog({mode:"edit",selection:{message:active}});}}>Edit</button>}
+        {!active.comment && <button onClick={() => { setActions(""); respond(active); }}>Reply</button>}
         <button className="danger-button conversation-delete-post" onClick={() => {
           setActions("");
           if (active.comment) removeComment(active.post.postId,active.comment.commentId);

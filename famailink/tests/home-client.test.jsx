@@ -27,6 +27,7 @@ async function render(){
   await act(async()=>root.render(view));
 }
 beforeEach(()=>{
+  localStorage.clear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   // Do not start the timed EventSource fallback during deterministic composer tests.
   vi.stubGlobal("EventSource", class { close() {} });
@@ -98,23 +99,25 @@ it("keeps the Home card short, advances without marking read, and links to the e
   const card=()=>host.querySelector(".today-card");
   expect(card().textContent).toContain("Message from Emma");
   expect(card().querySelector("a").getAttribute("href")).toBe("/conversations?circleId=pair&conversationId=direct");
-  expect(host.querySelector(".nav-unread").textContent).toBe("3");
-  expect(host.textContent).toContain("2 unread chats");
+  expect(host.querySelector('a[href="/conversations"] .nav-unread').textContent).toBe("3");
+  expect(host.textContent).not.toContain("2 unread chats");
+  expect(card().textContent).not.toContain("Dinner");
   await click(button("Next"));
   expect(card().querySelector("a").getAttribute("href")).toBe("/conversations?circleId=family&conversationId=photos");
-  await act(()=>card().dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true})));
-  expect(card().textContent).toContain("Alice’s birthday");
-  await click(button("Got it"));
+  await act(()=>card().dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true})));
+  expect(card().textContent).toContain("Memories");
+  expect(host.querySelector(".agenda-item").textContent).toContain("Alice’s birthday");
   expect(host.querySelector(".h-entry").textContent).toContain("Alice");
   expect(writes).toEqual([]);
   expect(host.querySelector("details").open).toBe(false);
-  await click(button("Calendar (1)"));
+  await click(host.querySelector(".agenda-item"));
+  expect(host.querySelector(".month-days .birthday").textContent).toContain("Alice Turns 30");
   expect(host.querySelector("details").open).toBe(true);
 });
 it("puts Memories between Share and Tree while keeping privacy in the initials menu",async()=>{
   await render();
   expect([...host.querySelectorAll("nav a")].map(link=>[link.textContent,link.getAttribute("href")])).toEqual([
-    ["Home","/"],["Share","/conversations"],["Memories","/memories"],["Family Tree","/tree"],["Coming","/coming"]
+    ["Home1","/"],["Share","/conversations"],["Memories","/memories"],["Family Tree","/tree"],["Coming","/coming"]
   ]);
   expect(host.querySelector('a[href="/administration"]')).toBeNull();
   const account=host.querySelector(".account-trigger");

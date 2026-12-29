@@ -29,8 +29,9 @@ export const inboxSql = `topics AS (
     AND (TRIM(c.last_read_at) IS NULL OR TRIM(c.last_read_at)='' OR p.created_at>c.last_read_at)
   UNION ALL
   SELECT c.conversation_id, a.created_at, a.author_person_id, a.author_display_name
-  FROM topics c JOIN share_posts p ON p.thread_id=c.thread_id AND p.conversation_id=c.conversation_id
-  JOIN share_post_comments a ON a.post_id=p.post_id AND a.thread_id=p.thread_id
+  FROM share_posts p JOIN share_post_comments a ON a.post_id=p.post_id AND a.thread_id=p.thread_id
+  LEFT JOIN share_branch_replies br ON br.comment_id=a.comment_id
+  JOIN topics c ON p.thread_id=c.thread_id AND NVL(br.conversation_id,p.conversation_id)=c.conversation_id
   WHERE LOWER(TRIM(NVL(p.post_status,'active')))<>'deleted' AND LOWER(TRIM(NVL(a.comment_status,'active')))<>'deleted'
     AND NVL(a.author_person_id,'-')<>:viewer
     AND (TRIM(c.last_read_at) IS NULL OR TRIM(c.last_read_at)='' OR a.created_at>c.last_read_at)

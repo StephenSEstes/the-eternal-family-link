@@ -13,6 +13,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-release-1"></a>
+## December 28, 2026 · Famailink Release 1
+
+- **Code and schema.** Group text sends previously opened a second confirmation every time. Topic creation had no source reference. Show the current audience, validate it on send, and preserve original messages with indexed branch and reply references. The additive migration ran outside the request path.
+- **Experience.** Five swipeable Home sections, a birthday-first banner and calendar, photo reply teasers, independent tutorial progress, manual branching and confirmed chronological Undo, author edits, emoji and a local meme composer. No AI processing, new tutorial copy or alerts.
+- **Verify.** Exercise source navigation, changed recipients, branch permissions, stale counts, later replies, age visibility and per-feature reset. Compare the deployed build with Phase 0B. See the [release report](famailink-release-1.md) for measurements, assumptions and limitations.
+- **Recovery.** Retain the prior deployment dpl_CkpGd9msLzdxSxEpLfmZ3UNhczS4 and both link tables. A previous build ignores reply placements. Before reverting after real branch activity, reconcile the active placements and topic references with the current code. Do not drop the tables.
+
 <a id="famailink-connected-local"></a>
 ## December 28, 2026 · Connected Home, Share and Memories
 

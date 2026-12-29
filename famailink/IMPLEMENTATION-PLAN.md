@@ -2,11 +2,30 @@
 
 **December 28, 2026 · Product direction and proposed engineering sequence**
 
-**One milestone connects Home, Share and Memories.** A member can reply privately, ask about a group photo, check a family date and find an attributed answer later. Life Stories are deferred. This release uses the existing schema.
+**Next release · Home and Share with manual conversation branching.** The first connected experience is already live. The sequence below governs upcoming work. Earlier phase numbers remain as references for the released baseline and design history.
 
 The longer-term product promise is that ordinary conversations and photos can build a private, ad-free family history. The test is whether a relative can find a memory, understand who contributed it and recover the original source years later.
 
 This plan records Steve’s priorities and the [product assessment](PRODUCT-STRATEGY.md). It distinguishes the product direction from proposed implementation details. The prototype uses fictional data. Nothing here authorizes deployment, data collection, a new provider, schema changes or invitations.
+
+## Upcoming releases
+
+| Order | Focus | What to evaluate |
+| --- | --- | --- |
+| 1 | Home, Share and manual branching | Can a relative open the right unread topic, reply once, branch a passage and return to the original Home card? Include the date banner, birthday details, message actions, attachments, emoji, local memes and independent tutorial controls. No tutorial content or AI in this release. |
+| 2 | Define AI assistance and refine Family Tree | Agree on useful interventions, privacy boundaries, cost and evidence of engagement before building AI. Walk through the current Tree and limit work to observed gaps. |
+| 3 | Memories and personal profiles | Group permitted contributions around the original photo or event. Confirm attribution and profile visibility after access changes. |
+| 4 | Games, recipes, expanded calendars and other family tools | Test one activity at a time. Existing date reminders and calendar details stay in release 1. |
+
+**Manual branching.** Any participant can branch a message or passage inside the same permitted group. Keep independent topics available. Link back to the exact source and show the branch from the original. A reply to a passage with one branch follows it. For multiple matches let the sender choose a branch or stay. Any group member can move selected earlier comments, including other authors’ nonconsecutive replies, into a branch within that group. Support Undo and preserve the audience, drafts and authorship. Cross-group resharing needs a separate owner-approval and revocation review. Its release date remains open.
+
+**AI design review.** Start with the boating and Tommy’s first tooth conversation. Define the trigger, eligible inputs, who sees a suggestion, how to correct or decline it and how to return to the source. Compare manual branching with an optional suggested title and selection of related replies. Also evaluate a photo question on a quiet Home screen. Proposed measures include useful replies, voluntary return conversations, corrections and dismissals. Test against the manual experience with sample data first. Agree on measurement, consent, deletion, latency and cost before processing family content. No automated moves or sends.
+
+**Every release.** Run navigation regression checks with the test suite. Run the [signed-in benchmark](README.md#navigation-performance) on the deployed candidate and after promotion. Compare 20 repeat visits each for Home, Share and Family Tree with Phase 0B. Separate first visits, report every slowdown and target median and p95 below 500 ms per screen. Also exercise opening a branch and returning to Home. Keep new journey timings separate from the established comparison. For Release 1 Steve authorized promotion after investigating timing misses. Keep privacy and data integrity checks mandatory and the reviewed baseline unchanged.
+
+**Undo a branch.** Show the number of comments that will return, the original topic and the closure of the branch. After confirmation, merge all comments including later replies into the original topic in chronological order and close the branch. Preserve authorship and existing permissions.
+
+## Original phase references
 
 | Phase | Deliverable | Decision before proceeding |
 | --- | --- | --- |
@@ -29,7 +48,7 @@ This plan records Steve’s priorities and the [product assessment](PRODUCT-STRA
 | --- | --- | --- |
 | 1 | Unread direct messages | Open the exact private conversation. Show the sender and an unread indicator. Keep text previews under the member’s control. |
 | 2 | Unread group conversations | Show the group name and destination. Honor active membership and mute choices. Never silently convert a private reply into a group post. |
-| 3 | Events, birthdays and anniversaries | Sort by occurrence in the existing 30-day window. Let people review details, contact an eligible recipient or dismiss one reminder. Keep the calendar entry. |
+| 3 | Birthdays, events and anniversaries | Prioritize birthdays within the existing 30-day calendar and respect date visibility. Keep events eligible for the banner until they pass. Preserve calendar details and permitted messaging. |
 | 4 | Other family communications | Surface eligible announcements, questions and follow-ups. A new human reply already counted as unread belongs in rows 1–2. Avoid duplicating it here. |
 | 5 | Memories and discoveries | Offer one authorized photo, family story, shared interest or useful feature. Explain why it appeared. |
 | 6 | Optional interviews | Offer one relevant question when welcome. Respect Later, Skip and Stop. |

@@ -19,6 +19,29 @@
 .family-home .today-card:before{content:"";inset:0;position:absolute;z-index:-1;background:linear-gradient(29deg,#08282c 1%,#103c3ce6 40%,transparent 87%)}
 .family-home .today-body{padding:clamp(22px,5vw,50px);max-width:100%}
 .family-home .today-body>p:first-child{color:#ffe2af}
+.family-home .today .today-card{touch-action:pinch-zoom;min-height:clamp(300px,52dvh,520px)}
+.family-home .deck-photo{position:absolute;inset:0;object-fit:cover;width:100%;height:100%;z-index:-2}
+.family-home .today-card:has(.deck-photo):before{background:linear-gradient(0deg,#03272afc,#03272a88 55%,transparent 90%)}
+.family-home .today .deck-excerpt{font-size:clamp(24px,4vw,36px);overflow-wrap:anywhere}
+.family-home .agenda-row,.family-home .home-paths,.family-home .path-title{display:flex;align-items:center;gap:6px;margin:8px 0}
+.family-home .agenda-row button,.family-home .home-paths button{min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:15px;color:var(--accent-strong);border:0;background:transparent;padding:8px;min-width:44px}
+.family-home .agenda-row .agenda-item{flex:1;text-align:left;background:#def0eb;color:#114e48;padding-inline:12px}
+.family-home .agenda-item span{flex:1;display:grid;min-width:0}
+.family-home .agenda-item :is(strong,small){white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.family-home .home-paths button{flex:1;border-radius:24px}
+.family-home .home-paths button[aria-pressed=true]{background:#086e68;color:white}
+.family-home .path-title{justify-content:space-between;margin:9px 3px}
+.family-home .path-title h1{font:normal 24px Georgia,serif;margin:0}
+.family-home .path-title small{font-size:13px;color:var(--muted)}
+.family-home .path-title .sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.family-home .month-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:3px;margin:12px 0}
+.family-home .month-days>div{font-size:13px;padding:6px 0;min-height:36px;border-top:1px solid var(--line)}
+.family-home .month-days .current-date{font-weight:700;color:var(--accent-strong)}
+.family-home .month-days button{display:block;width:100%;min-width:0;padding:4px 1px;overflow-wrap:anywhere;white-space:normal;margin-top:3px;font-size:11px;line-height:1.22;background:#e1efec;color:#164d48;border:0;border-radius:6px}
+.family-home .month-days .birthday{background:#ffead0;color:#803908}
+.family-home .month-days b{display:block}
+.family-home .today-body :is(p,h2){overflow-wrap:anywhere}
+.family-home .h-connection summary{font-weight:600;cursor:pointer;padding:8px 0}
 .family-home .today-body h2{color:inherit;font:normal clamp(30px,4.5vw,49px)/1.08 Georgia,serif;margin:10px 0;max-width:23ch}
 .family-home .today-body .today-links{margin-top:20px}
 .family-home .today-controls{justify-content:flex-end;margin-top:12px}

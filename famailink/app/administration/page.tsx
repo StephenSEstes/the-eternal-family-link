@@ -12,6 +12,7 @@ import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
 import { PushNotificationsControl } from "@/components/PushNotificationsControl";
 import { VisionUsage } from "@/components/VisionUsage";
 import { Tutorials } from "@/components/Tutorial";
+import { FeatureProgress } from "@/components/FeatureProgress";
 import { Blocked, MutedGroups } from "@/components/SettingsControls";
 import { Sharing } from "@/components/Sharing";
 import { relation } from "@/lib/access/relation";
@@ -60,7 +61,7 @@ export default async function AdministrationPage({searchParams}:{searchParams:Pr
         {pilot && <Link className="fl-option" href="/passkeys">Manage passkey</Link>}
         <Link className="fl-option" href="/forgot-password">Password help</Link>
       </>;
-      case "tutorials":return <Tutorials/>;
+      case "tutorials":return <><FeatureProgress viewer={personId}/><Tutorials/></>;
       case "admin":{
         const accounts=await listAppAccounts();
         return <>

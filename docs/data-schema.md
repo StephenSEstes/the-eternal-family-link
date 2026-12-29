@@ -1,5 +1,9 @@
 # Data Schema
 
+### Release 1 · Branch migration applied December 28, 2026
+
+See `famailink/migrations/2026-12-28-share-branches.sql`. `share_topic_branches` maps a child conversation ID to its parent, source post, optional source comment and optional UTF-16 passage offsets (end exclusive). `share_branch_replies` maps a moved comment ID to the conversation displaying it. A missing placement inherits the original post’s topic. Use the parent index for reverse links and the conversation index for reply lookup. The post remains the authority for photo provenance. Moving or undoing a branch updates references in the same transaction. Archiving or deleting content must never grant access through these links.
+
 Canonical data structure reference for The Eternal Family Link.
 
 ## Scope

@@ -32,9 +32,10 @@ beforeEach(()=>{
     INSERT INTO share_thread_members VALUES ('g','author','TRUE',NULL),('g','member','TRUE','My family');`);
   db.exec(`ALTER TABLE share_thread_members ADD COLUMN muted_until TEXT;
     CREATE TABLE share_conversations(thread_id,conversation_id,title,conversation_kind,conversation_status);
+    CREATE TABLE share_branch_replies(comment_id,conversation_id);
     CREATE TABLE share_conversation_members(thread_id,conversation_id,person_id,is_active,last_read_at);
     CREATE TABLE share_posts(thread_id,conversation_id,post_id,author_person_id,author_display_name,created_at,post_status,file_id,family_group_key);
-    CREATE TABLE share_post_comments(thread_id,post_id,author_person_id,author_display_name,created_at,comment_status);`);
+    CREATE TABLE share_post_comments(thread_id,post_id,author_person_id,author_display_name,created_at,comment_status,comment_id);`);
   db.function("nvl",(x,y)=>x??y);
   withConnection.mockImplementation(fn=>fn({execute:async(sql,binds)=>{
     const stmt=db.prepare(sql);
@@ -52,7 +53,7 @@ it("returns one exact destination per unread topic and honors live restrictions 
     INSERT INTO share_posts(thread_id,conversation_id,post_id,author_person_id,author_display_name,created_at)
       VALUES ('g','album','p','author','Rose','2027'),('g','dm','d','author','Rose','2026'),
       ('g','album','old','author','Rose','2025'),('g','album','self','member','Me','2028');
-    INSERT INTO share_post_comments VALUES ('g','old','author','Rose','2028','active'),('g','p','author','Rose','2028','deleted');
+    INSERT INTO share_post_comments VALUES ('g','old','author','Rose','2028','active','r1'),('g','p','author','Rose','2028','deleted','r2');
     INSERT INTO famailink_home_items(item_id,thread_id,item_kind,event_day) VALUES ('e','g','event','2027-01-14');`);
   const home=await read();
   expect(home.items).toHaveLength(1);

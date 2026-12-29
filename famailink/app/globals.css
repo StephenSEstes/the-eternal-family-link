@@ -152,6 +152,21 @@ textarea {
   background: var(--accent-strong);
 }
 
+.app-chrome .app-tabs{background:transparent;border:none;padding:0;gap:4px}
+.app-chrome .app-tabs .app-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;border-radius:0;padding:4px 8px 6px;min-height:46px;font-size:13px;white-space:nowrap}
+.app-chrome .app-tab.is-active{color:var(--accent-strong);background:none}
+.app-chrome .app-tab.is-active:after{content:"";width:32px;height:3px;position:absolute;bottom:0;border-radius:2px;background:currentColor}
+.app-chrome .app-tab .nav-unread{position:absolute;top:0;left:calc(50% + 6px);border:1px solid white;background:var(--accent-strong);color:#fff}
+@media(max-width:950px){
+  .shell .app-chrome{padding:6px 12px 0;gap:4px;margin-bottom:8px;grid-template-columns:1fr auto}
+  .shell .app-chrome .app-tabs{display:grid;grid-template-columns:1fr 1fr 1.3fr 1.5fr 1.1fr;grid-column:1/-1;width:100%;gap:0}
+  .shell .app-chrome .account-menu{grid-row:1;grid-column:2}
+  .app-chrome .app-tabs .app-tab{padding-inline:0;font-size:clamp(10px,3.1vw,13px);font-weight:500}
+  .app-chrome .brand-mark{height:38px;width:19px}
+  .app-chrome .brand-logo-image{width:22px}
+  .app-chrome .app-brand strong{font:700 21px Georgia,serif}
+}
+
 .panel.coming-panel {
   max-width: 680px;
   margin: clamp(18px, 5vw, 56px) auto;

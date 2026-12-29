@@ -14,9 +14,21 @@ type FamailinkChromeProps = {
   username: string;
   personId: string;
   unread?: number;
+  highlights?:number;
 };
 
 const APP_VERSION = "0.1.0";
+const paths={
+  home:"M3 10 12 3l9 7v11h-6v-7H9v7H3z",
+  conversations:"M3 4h18v13H9l-6 4z",
+  memories:"M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 5M15 9h1",
+  tree:"M9 3h6v5H9zm3 5v4M5 16v-4h14v4M2 16h6v5H2zm14 0h6v5h-6z",
+  coming:"M4 12h1m6.5 0h1m6.5 0h1"
+};
+function TabIcon({name}:{name:keyof typeof paths}){
+  return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
+}
 const BUILD_LABEL = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "local";
 
 function initialsFromUsername(username: string) {
@@ -43,7 +55,7 @@ export function BrandMark() {
   );
 }
 
-export function FamailinkChrome({ active, username, personId, unread }: FamailinkChromeProps) {
+export function FamailinkChrome({ active, username, personId, unread,highlights=0 }: FamailinkChromeProps) {
   function goHome() {
     if (active === "home") return;
     setNavigationDay();
@@ -81,20 +93,21 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
 
       <nav className="app-tabs" aria-label="Famailink navigation">
         <Link className={`app-tab${active === "home" ? " is-active" : ""}`} href="/" prefetch={false} onNavigate={goHome} aria-current={active === "home" ? "page" : undefined}>
-          <NavigationLabel>Home</NavigationLabel>
+          <TabIcon name="home"/><NavigationLabel>Home</NavigationLabel>
+          {highlights>0&&<span className="nav-unread" aria-label={highlights+" unreviewed highlights"}>{highlights>99?"99+":highlights}</span>}
         </Link>
         <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations" onNavigate={() => { if (active !== "conversations") startNavigation("conversations"); }} aria-current={active === "conversations" ? "page" : undefined}>
-          <NavigationLabel>Share</NavigationLabel>
+          <TabIcon name="conversations"/><NavigationLabel>Share</NavigationLabel>
           {total>0 && <span className="nav-unread" aria-label={total+" unread messages"}>{total>99?"99+":total}</span>}
         </Link>
         <Link className={`app-tab${active === "memories" ? " is-active" : ""}`} href="/memories" prefetch={false} aria-current={active === "memories" ? "page" : undefined}>
-          <NavigationLabel>Memories</NavigationLabel>
+          <TabIcon name="memories"/><NavigationLabel>Memories</NavigationLabel>
         </Link>
         <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree" onNavigate={() => { if (active !== "tree") startNavigation("tree"); }} aria-current={active === "tree" ? "page" : undefined}>
-          <NavigationLabel>Family Tree</NavigationLabel>
+          <TabIcon name="tree"/><NavigationLabel>Family Tree</NavigationLabel>
         </Link>
         <Link className={`app-tab${active === "coming" ? " is-active" : ""}`} href="/coming" onNavigate={() => { if (active !== "coming") startNavigation("coming"); }} aria-current={active === "coming" ? "page" : undefined}>
-          <NavigationLabel>Coming</NavigationLabel>
+          <TabIcon name="coming"/><NavigationLabel>Coming</NavigationLabel>
         </Link>
       </nav>
 

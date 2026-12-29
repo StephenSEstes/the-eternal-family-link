@@ -9,12 +9,17 @@ import type { HistoryPage, MemoryRef, Recollection } from "./history";
 const eligibleSources=`FROM share_posts p
   JOIN media_assets a ON a.file_id=p.file_id
   JOIN share_threads g ON g.thread_id=p.thread_id
-  JOIN share_conversations c ON c.thread_id=g.thread_id AND c.conversation_id=p.conversation_id
   JOIN share_post_comments r ON r.post_id=p.post_id AND r.thread_id=p.thread_id
+  LEFT JOIN share_branch_replies br ON br.comment_id=r.comment_id
+  JOIN share_conversations c ON c.thread_id=g.thread_id AND c.conversation_id=NVL(br.conversation_id,p.conversation_id)
   JOIN share_thread_members m ON m.thread_id=g.thread_id AND m.person_id=:viewer
   JOIN share_conversation_members cm ON cm.thread_id=g.thread_id AND cm.conversation_id=c.conversation_id AND cm.person_id=m.person_id
+  JOIN share_conversation_members orig ON orig.thread_id=g.thread_id AND orig.conversation_id=p.conversation_id AND orig.person_id=m.person_id
+  JOIN share_conversations oc ON oc.thread_id=g.thread_id AND oc.conversation_id=p.conversation_id
   LEFT JOIN famailink_photo_reviews v ON v.file_id=a.file_id
   WHERE g.family_group_key='famailink-person' AND p.family_group_key='famailink-person'
+    AND LOWER(NVL(orig.is_active,'true'))<>'false' AND LOWER(NVL(oc.conversation_status,'active'))<>'archived'
+    AND LOWER(TRIM(oc.conversation_kind)) IN ('topic','general')
     AND c.family_group_key='famailink-person' AND r.family_group_key='famailink-person'
     AND LOWER(TRIM(NVL(g.audience_type,'person_group'))) IN ('person_group','person_circle')
     AND LOWER(TRIM(c.conversation_kind)) IN ('topic','general') AND p.post_id NOT LIKE 'wa-%'
@@ -33,15 +38,18 @@ const eligibleSources=`FROM share_posts p
 
 const place=`JSON_VALUE(v.details_json,'$.location' NULL ON ERROR)`;
 
-// Only for the visible optional Home card. No chat text, story drafts or file keys in the deck.
-export async function latestPhotoReply(viewer:string){
+// Use the same permissions as Memories, including both contributors and the source topic.
+export async function latestPhotoReply(viewer:string,topic="",activity=""){
   return withConnection(async db=>{
-    const result=await db.execute(`SELECT p.post_id,r.comment_id,r.author_display_name
+    const result=await db.execute(`SELECT p.post_id,r.comment_id,r.author_display_name,
+      COALESCE(a.thumbnail_object_key,a.original_object_key) AS picture,SUBSTR(r.comment_text,1,96) AS excerpt
       ${eligibleSources} AND r.author_person_id<>:viewer AND (m.muted_until IS NULL OR m.muted_until<=:stamp)
+      ${topic?"AND c.conversation_id=:topic AND r.created_at=:activity":""}
       ORDER BY r.created_at DESC,r.comment_id DESC FETCH FIRST 1 ROWS ONLY`,
-      {viewer,stamp:new Date().toISOString()},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+      {viewer,stamp:new Date().toISOString(),...(topic?{topic,activity}:{})},{outFormat:oracledb.OUT_FORMAT_OBJECT});
     const row=result.rows[0];
-    return row?{post:row.POST_ID,reply:row.COMMENT_ID,by:row.AUTHOR_DISPLAY_NAME||"A relative"}:null;
+    return row?{post:row.POST_ID,reply:row.COMMENT_ID,by:row.AUTHOR_DISPLAY_NAME||"A relative",
+      photo:mediaObjectUrl(row.PICTURE),excerpt:row.EXCERPT}:null;
   });
 }
 const landmark=`JSON_VALUE(v.details_json,'$.landmark' NULL ON ERROR)`;

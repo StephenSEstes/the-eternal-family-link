@@ -4,6 +4,27 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Release 1 · Home and Share with manual branching (2026-12-28)
+  - Steve authorized implementation, migration, deployment and independent resolution of engineering assumptions. Add indexed origin and comment placement references, update topic and unread projections and use one authenticated transaction for each move or confirmed undo. Lock the group, validate membership and source IDs, preserve the photo association and fail closed on a changed audience or stale count. Validate SQL with isolated fixtures. Report assumptions and test evidence.
+  Priority: High
+  - Steve added manual branching to the [first release](famailink/IMPLEMENTATION-PLAN.md#upcoming-releases). Resolve open interactions one at a time before implementation. Keep AI, cross-group resharing, tutorial copy and expanded family tools out of this build.
+  - Home. Reuse authorized inbox and date reads for compact teasers, source-based badges and the announcement banner. Prioritize direct and group messages over optional activities. Keep announcements until read or one week old and events until over. Fit birthday names and ages inside dates and open relationship paths and permitted messaging in details. Verify swiping across For you, Reflect, Connect, Plan and Play, active icons, accessible controls, exact return position and clearing read cards only on refresh or wraparound.
+  - Share. Keep independent topics, group uniqueness and direct-message boundaries. Show the audience and send once on Enter in an unchanged topic. Revalidate on send and require review when recipients change. Cover Shift+Enter, retry, author edits with Edited, deletion, photos, videos, emoji and local meme composition.
+  - Branches. Reproduce by creating a new topic from a passage in Share. The current topic insert records no origin and a reply points to a post. Inspect available storage for a durable source reference before proposing any migration. Extend topic creation and reads to link source and child both ways without duplicating message bodies. Recheck access to both, prevent cycles and preserve attribution. Any member may move selected comments by any author within the same group and unchanged audience. Support Undo. Test mixed boating and tooth replies, nonconsecutive selections, undo after new replies, blocked cross-group moves, one or multiple destinations, a standalone topic, draft safety, unread counts, edits, deletion and revoked access.
+  - Tutorial. Extend Settings with independently dismissible, resettable feature progress and a global pause. Retire each hint independently on proficiency. No new tutorial content, visible placeholders or activity logging. Review existing preference storage first.
+  - Verify loading, empty, error and success states on desktop and mobile. Run lint, types, tests including navigation and production build. On every authorized release verify privacy with isolated fixtures and run npm run test:navigation --prefix famailink on staging and again after promotion. Separate first visits from 20 repeats per screen. Compare Home, Share and Tree median and p95 against Phase 0B, report any slowdown and target both below 500 ms on each screen. Record branch round trips separately. Hold promotion for privacy failures or broken journeys. For Release 1 investigate timing misses and proceed without resetting the baseline. Retain rollback and record release evidence.
+  - Next in order. Define AI assistance and engagement criteria alongside targeted Family Tree refinement, then Memories and personal profiles, then games, recipes, expanded calendars and other tools.
+
+- [ ] Verify agreed Home behavior for Release 1
+  Priority: High
+  - Use the [Home prototype](docs/prototypes/famailink/index.html#home-priorities) as the reference. Check a private message, two unread topics in the same group and a family announcement. Verify the return to Home after reading. Keep unread counts tied to their sources and private message text out of previews.
+  - Prioritize birthdays among calendar highlights. Test multiple birthdays on the same day, different family relationships, date visibility and a competing event. Verify that events remain eligible for the banner until they pass and announcements until read or one week old. Check that selecting the banner opens calendar details.
+  - Keep implementation within the agreed scope. Raise only concrete conflicts with Steve, one at a time. Preserve existing privacy rules and Phase 0B performance checks.
+
+- [ ] Review Share branching with existing replies
+  - Walk through two topics within one family group. Check nonconsecutive replies from several people, a link back to the original discussion, separate unread counts and unchanged audiences.
+  - Undo test. Move five comments, add two replies and verify the confirmation names the original topic, counts all seven and explains that the branch will close. Cancel must change nothing. Confirm must restore all seven exactly once in chronological order alongside existing messages and close the branch. Recheck the count if another reply arrives during confirmation.
+
 - [ ] Follow up on Home navigation in the next measured release (2026-12-28)
   Priority: High
   - Live ad843b0 Home median and p95 were 355.5 and 374 ms against 351.5 and 357 ms approved. The same-day Phase 0B control measured 352.5 and 369 ms. Compare the combined calendar and unread query with the earlier group read under equivalent load before tuning. Keep Phase 0B unchanged. Tree p95 was 355 ms against 354 approved and 356 on the same-day control. Keep first visits separate.
@@ -1610,6 +1631,9 @@ I will update this list as we add, complete, or remove work.
   Desc: Broaden `src/lib/ai/help-guide.ts` with more screen-specific workflows, role-aware permission details, and sharper guidance for edge cases so Help answers match the current app behavior more exactly.
 
 ## Backlog
+
+- [ ] Potential feature · Event and announcement alerts
+  - Consider whether a reminder before an event starts or an alert for an important announcement would help families. Discuss before designing or implementing. Outside Release 1.
 - [ ] Define current top 3 development priorities
 - [ ] List known bugs and reliability issues
 - [ ] List highest-impact next features

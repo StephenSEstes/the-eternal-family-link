@@ -1,5 +1,21 @@
 # Design Choices
 
+## 2026-12-28 · Home birthdays and events (approved for Release 1)
+
+Give birthdays priority among calendar highlights, including when several relatives share a birthday. Keep the existing relationship-based examples from the prototype.
+
+The Home banner highlights events until they pass and announcements until read or one week old, whichever comes first. Selecting the banner opens calendar details. Home does not issue event alerts.
+
+## 2026-12-28 · Manual branching in Share (approved for Release 1)
+
+Steve approved applying the migration for branch origins and moved reply IDs. Existing topic rows have no parent reference. A comment points to its post, so rewriting that reference would lose the original photo connection. Store topic and source IDs and optional passage offsets in share_topic_branches. Use share_branch_replies for individual comment placements. Ordinary posts can move with their existing IDs. Resolve links against current membership and source availability. No copied bodies or media, separate permissions or history import. The two tables and two indexes were validated before staging.
+
+For an unchanged topic, Enter or Send submits once using the current recipient list, a retry ID and server validation. Require fresh review when membership changes. Reject a stale viewer, changed readers or blocked participants. Use device-local, per-person flags for tutorial progress and reviewed calendar items. Keep message bodies and media out of that storage. Tutorial copy, AI and forwarding to another audience remain deferred.
+
+Steve chose to let any group member organize an existing conversation, including replies by other authors. Members can select nonconsecutive comments and move them to a branch within the same group. The move must be reversible. Keep the same audience, original authorship and a path back to the source. Moving a comment grants no right to edit or delete it. This lets relatives separate overlapping discussions without asking every contributor for approval.
+
+Undo applies to the whole branch so later replies stay with the comments they answer. Before acting, show the total number of comments, name the original topic and explain that the branch will close. On confirmation, return all comments, including those added after branching, to the original topic in chronological order and close the branch. Cancel leaves both topics unchanged.
+
 ## 2026-12-28 · Check design assumptions against the intended outcome
 
 Steve wants practical design decisions and independent engineering judgment. A walkthrough shows one path. Its sample size does not establish a product limit. The canoe example starts with one reply. A real family event can have many photos, contributors and conflicting accounts, each with different permissions.

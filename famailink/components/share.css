@@ -274,6 +274,19 @@
 .share-shell .chat-photos img { position:absolute; inset:0; width:100%; height:100%; }
 .share-shell .chat-reply { touch-action:manipulation; }
 .share-shell .chat-compose:has(.conversation-media-source-menu) { position:relative; }
+.share-shell .message-tools,.share-shell .branch-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.share-shell .message-tools{margin-top:5px;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.share-shell .message-tools button,.share-shell .branch-bar button{font-size:13px;font-weight:600;min-height:34px;padding:3px 0;color:inherit;background:transparent;border:none;overflow-wrap:anywhere}
+.share-shell .branch-bar{padding:3px 14px;justify-content:space-between;color:var(--chat-accent)}
+.share-shell .branch-form,.share-shell .branch-form label{display:grid;gap:8px;min-width:0}
+.share-shell .branch-form textarea{min-height:80px;resize:vertical}
+.share-shell .branch-form fieldset{min-width:0;max-height:28dvh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.share-shell .branch-form .branch-pick{display:flex;align-items:center;padding:8px 0;overflow-wrap:anywhere}
+.share-shell .branch-pick input{width:20px;height:20px;flex:none}
+.share-shell .emoji-tray{display:grid;grid-template-columns:repeat(5,1fr);margin-bottom:14px}
+.share-shell .emoji-tray button{font-size:24px;min-height:44px;background:transparent;border:none}
+.share-shell .branch-form input[type=file]{width:100%;min-width:0}
+.share-shell .chat-message{user-select:text}
 .share-suggestions button, .photo-links a { color:var(--accent-strong); padding:7px 10px; }
 .share-dialog .conversation-modal-section ul { list-style:none; padding:0; }
 .share-dialog .conversation-modal-section li { border-top:1px solid var(--line); padding-block:8px; }

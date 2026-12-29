@@ -1,4 +1,8 @@
+/* eslint-disable @next/next/no-img-element -- Private photo URLs require the viewer's session. */
 "use client";
+import {master} from "./FeatureProgress";
+import {agenda,noticeKey} from "@/lib/home/deck";
+import {HomeIcon} from "./HomeArt";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { sourcePath,type MemoryRef } from "@/lib/media/history";
@@ -7,81 +11,157 @@ import { Hills } from "./HomeArt";
 
 type DateOrNote = Milestone | GroupItem;
 type Card = { key:string; label:string; heading:string; detail:string; href?:string; action:string; item?:DateOrNote; dismiss?:boolean };
+const sections=["For you","Reflect","Connect","Plan","Play"] as const;
+const icons=["M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z","M3 5q4-2 9 1 5-3 9-1v14q-4-2-9 1-5-3-9-1zM12 6v14","M3 4h18v13H9l-6 4zM7 9h10M7 13h6","M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2","M7 6h10q4 0 5 12-1 4-6-2H8q-5 6-6 2Q3 6 7 6M6 11h4M8 9v4m7-1h1m1-2h1"];
+// The return bookmark contains no chat text or images. A read thread must be authorized again.
+let bookmark:{viewer:string;section:number;key:string;opened:{group:string;topic:string;index:number}[]}|undefined;
 const format = (day:string) => new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
 function chatCard(chat:HomeChat):Card {
   const query=new URLSearchParams({circleId:chat.group,conversationId:chat.topic});
   return {key:"chat:"+chat.topic,label:(chat.direct?"Private":"Group")+" · "+chat.count+" unread",
-    heading:chat.direct?"Message from "+chat.label:chat.label,detail:chat.title,
+    heading:chat.direct?"Message from "+chat.label:chat.label,detail:chat.direct?"":chat.title,
     href:"/conversations?"+query,action:"Read & reply"};
 }
-
-export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer}:{
-  viewer:string;
+export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,reviewed}:{
+  viewer:string;reviewed:Set<string>;
   data:HomeData; show:(item:DateOrNote)=>void; calendar:()=>void; inboxError:boolean; retry:()=>void;compose:()=>void;
 }){
+  const [saved]=useState(()=>bookmark?.viewer===viewer?bookmark:undefined);
+  const [restored,setRestored]=useState<{index:number;card:Card}[]>([]);
+  const [section,setSection]=useState(saved?.section??0);
+  const [cursor,setCursor]=useState(saved?.key||"");
   const [seen,setSeen]=useState<string[]>([]);
-  const [selected,setSelected]=useState<{key:string;first:string}|null>(null);
+  const [notice,setNotice]=useState(0);
+  const [now,setNow]=useState(()=>Date.now());
   const touch=useRef<{x:number;y:number}|null>(null);
+  const action=useRef<HTMLAnchorElement>(null);
+  const [teaser,setTeaser]=useState<MemoryRef & {by:string;photo:string;excerpt:string;key:string}>();
   const chats=data.inbox?.chats??[];
-  const dates=[...data.milestones,...data.items.filter(i=>i.kind==="event")].sort((a,b)=>
-    a.date.localeCompare(b.date)||("time" in a?a.time:"").localeCompare("time" in b?b.time:""));
-  const cards:Card[]=chats.map(chatCard);
-  for(const item of dates){
-    const key=item.kind+item.date+("id" in item?item.id:item.people.map(p=>p.id).join(":"));
-    if(seen.includes(key))continue;
-    cards.push({key,item,label:(item.date===data.today?"Today":format(item.date))+" · "+item.kind,
-      heading:item.title,detail:"time" in item?[item.time,item.location].filter(Boolean).join(" · "):item.info,
-      action:item.kind==="event"?"View event":"View details",dismiss:true});
+  const {dates,banner}=agenda(data,reviewed,now);
+  const highlight=banner[notice%banner.length];
+  useEffect(()=>{
+    const timer=setInterval(()=>setNow(Date.now()),60000);
+    return ()=>clearInterval(timer);
+  },[]);
+  useEffect(()=>{
+    setRestored([]);
+    if(!saved?.opened.length||inboxError)return;
+    const abort=new AbortController();
+    const visits=saved.opened.filter(o=>!data.inbox?.chats.some(c=>c.topic===o.topic)&&data.groups.some(g=>g.id===o.group));
+    for(const group of new Set(visits.map(v=>v.group))){
+      void fetch("/api/conversations/circles/"+encodeURIComponent(group)+"/conversations",{cache:"no-store",signal:abort.signal})
+        .then(res=>res.ok?res.json():null).then(result=>{
+          if(abort.signal.aborted||!Array.isArray(result?.conversations))return;
+          for(const entry of visits.filter(v=>v.group===group)){
+            const match=result.conversations.find((c:{conversationId:string})=>c.conversationId===entry.topic);
+            if(!match||match.unreadCount)continue;
+            const card={key:"chat:"+entry.topic,label:"Read",heading:match.kind==="direct"?"Private conversation":match.title,
+              detail:"",action:"Open conversation",href:"/conversations?"+new URLSearchParams({circleId:group,conversationId:entry.topic})};
+            setRestored(prev=>[...prev.filter(p=>p.card.key!==card.key),{index:entry.index,card}]);
+          }
+        }).catch(()=>{});
+    }
+    return ()=>abort.abort();
+  },[saved,viewer,data,inboxError]);
+  const memories:Card={key:"memories",label:"Memories",heading:"What’s the story behind a family photo?",
+    detail:"",href:"/memories",action:"Explore memories"};
+  const message:Card={key:"compose",label:"Share",heading:"Who’s on your mind?",detail:"",action:"New message"};
+  const plan:Card={key:"calendar",label:"Family calendar",heading:dates.length?"Your next 30 days":"Your calendar is clear",
+    detail:"",action:"View calendar"};
+  const forYou:Card[]=chats.map(chatCard);
+  if(!inboxError)for(const restoredCard of [...restored].sort((a,b)=>a.index-b.index)){
+    if(!forYou.some(c=>c.key===restoredCard.card.key))forYou.splice(restoredCard.index,0,restoredCard.card);
   }
-  for(const item of data.items){
-    if(item.kind==="announcement")cards.push({item,key:"note:"+item.id,label:"Announcement · "+item.author,
-      heading:item.title,detail:"",action:"Read announcement"});
-  }
-  cards.push({key:"memories",label:"Memories",heading:"What’s the story behind a family photo?",
-    detail:"Find the words your family shared alongside a picture.",href:"/memories",action:"Explore memories"});
-  const first=cards[0].key;
-  const index=selected?.first===first?Math.max(0,cards.findIndex(c=>c.key===selected.key)):0;
-  const [teaser,setTeaser]=useState<MemoryRef & {by:string}>();
-  const eligible=cards[index].key==="memories"&&!inboxError&&data.groups.some(g=>g.size>=3);
+  const dateCards=dates.map((item):Card=>({key:noticeKey(item),item,label:(item.date===data.today?"Today":format(item.date))+" · "+item.kind,
+    heading:item.title,detail:"time" in item?[item.time,item.location].filter(Boolean).join(" · "):item.info,
+    action:item.kind==="event"?"View event":"View details",dismiss:true}));
+  const eligibleDates=new Set(banner.map(noticeKey));
+  forYou.push(...dateCards.filter(c=>c.item!==highlight&&eligibleDates.has(c.key)&&!seen.includes(c.key)&&!reviewed.has(c.key)),memories);
+  const decks:Card[][]=[forYou,[memories],[message,{key:"share",label:"Share",heading:"Family conversations",detail:"",href:"/conversations",action:"Open Share"}],
+    [plan,...dateCards],[{key:"play",label:"Coming soon",heading:"Family games",detail:"",action:""}]];
+  const cards=decks[section],index=Math.max(0,cards.findIndex(c=>c.key===cursor)),base=cards[index];
+  const chat=chats.find(c=>"chat:"+c.topic===base.key);
+  const eligible=(base.key==="memories"||!!chat&&!chat.direct)&&!inboxError&&data.groups.some(g=>g.size>=3);
+  const previewKey=base.key+":"+chat?.time;
   useEffect(()=>{
     setTeaser(undefined);
     if(!eligible)return;
     const controller=new AbortController();
-    // Avoid starting a history read while the member is moving between tabs.
     const timer=window.setTimeout(async()=>{
       try{
         const response=await fetch("/api/memories/search",{method:"POST",cache:"no-store",signal:controller.signal,
-          headers:{"Content-Type":"application/json"},body:JSON.stringify({viewer,latest:true})});
+          headers:{"Content-Type":"application/json"},body:JSON.stringify({viewer,latest:true,topic:chat?.topic,activity:chat?.time})});
         const next=response.ok?await response.json():null;
-        if(next?.post&&next.reply&&!controller.signal.aborted)setTeaser(next);
-      }catch{/* The general Memories shortcut stays usable. */}
-    },800);
+        if(next?.post&&next.reply&&!controller.signal.aborted)setTeaser({...next,key:previewKey});
+      }catch{/* Keep the ordinary shortcut. */}
+    },chat?350:800);
     return ()=>{clearTimeout(timer);controller.abort();};
-  },[eligible,viewer,data.inbox]);
-  const card:Card=eligible&&teaser?{key:"latest",label:"From Share · Memories",heading:teaser.by+" replied to a family photo",
-    detail:"See the photo and the original answer together.",action:"View memory",href:sourcePath(teaser.post,teaser.reply)}:cards[index];
-  const move=(n:number)=>setSelected({key:cards[(index+n+cards.length)%cards.length].key,first});
-  return <section className="today" aria-label="For you">
-    <div className="today-top"><div><p className="h-date">{format(data.today)}</p>
-      <h1>{data.viewerName?`Hello, ${data.viewerName.split(/\s+/)[0]}!`:"Welcome home!"}</h1></div>
-      <div className="today-links"><Link href="/conversations" prefetch={false}>{chats.length?chats.length+" unread "+(chats.length===1?"chat":"chats"):"Share"}</Link>
-        <button onClick={calendar}>Calendar ({dates.length})</button><button onClick={compose}>New message</button>
-        </div></div>
-    {inboxError?<div className="h-tip" role="alert">Messages couldn’t refresh. <Link href="/conversations">Open Share</Link> or <button onClick={retry}>Retry</button></div>:null}
-    <article className="today-card" tabIndex={0} aria-label="Family activity" onKeyDown={e=>{
-      if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();move(e.key==="ArrowRight"?1:-1);}
-    }} onTouchStart={e=>{const t=e.touches[0];touch.current=t?{x:t.clientX,y:t.clientY}:null;}}
+  },[eligible,viewer,previewKey,chat,data.inbox]);
+  const photo=eligible&&teaser?.key===previewKey?teaser:undefined;
+  const card:Card=photo?{...base,label:(chat?chat.label:"Memories")+" · "+photo.by,heading:"“"+photo.excerpt+"”",
+    detail:chat?.title??"",action:chat?"Read & reply":"View memory",href:chat?base.href:sourcePath(photo.post,photo.reply)}:base;
+  const picture=photo?.photo||(card.item?.kind==="birthday"?card.item.photo?.url:undefined);
+  function select(next:number,i=0){setSection(next);setCursor(decks[next][i].key);}
+  function refresh(){bookmark=undefined;setRestored([]);setCursor("");setSection(0);retry();}
+  function move(n:number){
+    if(index+n>=0&&index+n<cards.length)select(section,index+n);
+    else if(n>0&&section<4)select(section+1);
+    else if(n<0&&section>0)select(section-1,decks[section-1].length-1);
+    else refresh();
+  }
+  function remember(){
+    const opened=saved?.opened.filter(o=>o.topic!==chat?.topic)??[];
+    if(chat)opened.push({topic:chat.topic,group:chat.group,index});
+    bookmark={viewer,section,key:base.key,opened};
+    if(section)master(viewer,sections[section] as "Reflect"|"Connect"|"Plan"|"Play");
+  }
+  function open(){
+    if(card.href){action.current?.click();return;}
+    if(section===3)master(viewer,"Plan");
+    if(card.item)show(card.item);
+    else if(card.key==="compose")compose();
+    else if(card.key==="calendar")calendar();
+  }
+  return <section className="today" aria-label="Home highlights">
+    <div className="agenda-row">
+      <button className="agenda-item" onClick={calendar}>
+        <HomeIcon kind={highlight?.kind==="announcement"?"speaker":highlight?.kind??"event"} size={22}/>
+        <span>{highlight?<><small>{highlight.kind==="announcement"?"Announcement":format(highlight.date)+
+          (highlight.kind==="event"&&highlight.time?" · "+highlight.time:"")}</small><strong>{highlight.title}</strong></>:
+          <strong>Family calendar</strong>}</span><HomeIcon kind="next"/>
+      </button>
+      {banner.length>1&&<button aria-label="Next highlight" onClick={()=>setNotice(n=>n+1)}>{notice%banner.length+1} / {banner.length}</button>}
+      <button aria-label="New message" onClick={compose}><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg></button>
+    </div>
+    <nav aria-label="Home sections" className="home-paths">{sections.map((name,i)=>
+      <button key={name} aria-label={name} aria-pressed={i===section} onClick={()=>select(i)}>
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={icons[i]}/></svg>
+      </button>)}</nav>
+    <div className="path-title"><h1>{sections[section]}</h1><small className="h-date">{data.viewerName&&<span className="sr-only">Hello, {data.viewerName.split(/\s+/)[0]}! </span>}{format(data.today)}</small></div>
+    {inboxError&&<div className="h-tip" role="alert">Messages couldn’t refresh. <Link href="/conversations">Open Share</Link> or <button onClick={retry}>Retry</button></div>}
+    <article className="today-card" tabIndex={0} aria-label="Family activity" onClick={e=>{
+      if(!(e.target as HTMLElement).closest("button,a"))open();
+    }} onKeyDown={e=>{
+      if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();move(e.key==="ArrowDown"?1:-1);}
+      if(e.key==="ArrowLeft"||(e.key==="Enter"&&e.target===e.currentTarget))open();
+    }} onTouchStart={e=>{const t=e.touches[0];touch.current=t&&e.touches.length===1?{x:t.clientX,y:t.clientY}:null;}}
+      onTouchCancel={()=>{touch.current=null;}}
       onTouchEnd={e=>{const t=e.changedTouches[0],from=touch.current;touch.current=null;
-        if(from&&t&&Math.abs(t.clientX-from.x)>Math.max(50,Math.abs(t.clientY-from.y)))move(t.clientX<from.x?1:-1);}}>
-      <Hills/><div className="today-body" aria-live="polite" aria-atomic="true">
-        <p>{card.label}</p><h2>{card.heading}</h2>{card.detail&&<p>{card.detail}</p>}
-        <div className="today-links">{card.href?<Link href={card.href} prefetch={false}>{card.action}</Link>:
-          <button onClick={()=>card.item&&show(card.item)}>{card.action}</button>}
-          {card.dismiss&&<button onClick={()=>{setSeen(s=>[...s,card.key]);setSelected(null);}}>Got it</button>}
+        if(!from||!t)return;
+        const x=t.clientX-from.x,y=t.clientY-from.y;
+        if(Math.abs(y)>Math.max(48,Math.abs(x)))move(y<0?1:-1);
+        else if(x< -55)open();
+      }}>
+      <Hills/>{picture&&<img className="deck-photo" key={picture} alt="" src={picture} onError={e=>{e.currentTarget.hidden=true;}}/>}
+      <div className="today-body" aria-live="polite" aria-atomic="true">
+        <p>{card.label}</p><h2 className={photo?"deck-excerpt":""}>{card.heading}</h2>{card.detail&&<p>{card.detail}</p>}
+        <div className="today-links">{card.href?<Link ref={action} href={card.href} prefetch={false} onClick={remember}>{card.action}</Link>:
+          card.action&&<button onClick={open}>{card.action}</button>}
+          {card.dismiss&&section===0&&<button onClick={()=>{setSeen(s=>[...s,card.key]);setCursor("");}}>Got it</button>}
         </div>
       </div>
     </article>
-    {cards.length>1&&<div className="today-controls"><button onClick={()=>move(-1)} disabled={!index}>Previous</button>
-      <small>{index+1} / {cards.length}</small><button className="primary-button" onClick={()=>move(1)}>{index+1===cards.length?"Start over":"Next"}</button></div>}
+    <div className="today-controls"><button onClick={()=>move(-1)}>{section||index?"Previous":"Refresh"}</button>
+      <small>{index+1} / {cards.length}</small><button className="primary-button" onClick={()=>move(1)}>Next</button></div>
   </section>;
 }

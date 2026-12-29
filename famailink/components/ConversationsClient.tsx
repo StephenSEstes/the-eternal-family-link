@@ -1,6 +1,9 @@
 /* eslint-disable @next/next/no-img-element -- Private media URLs require the signed-in viewer. */
 "use client";
 import { Tutorial } from "./Tutorial";
+import {BranchHeader,type TopicActions,type Origin} from "./BranchControls";
+import {Expressions} from "./Expressions";
+import {master} from "./FeatureProgress";
 import Link from "next/link";
 import { setNavigationDay } from "@/lib/home/navigation-day";
 import { startNavigation } from "@/lib/navigation-timing";
@@ -36,6 +39,7 @@ type ConversationCircle = {
   members: ConversationMember[];
 };
 type CircleConversation = {
+  kind?:string; origin?:Origin;
   conversationId: string;
   circleId: string;
   title: string;
@@ -70,8 +74,8 @@ type ConversationPostMedia = {
   originalUrl: string;
   taggedPeople: TaggedPerson[];
 };
-export type ConversationComment = { commentId: string; postId: string; authorPersonId: string; authorDisplayName: string; commentText: string; createdAt: string };
-export type ConversationPost = { postId: string; authorPersonId: string; authorDisplayName: string; caption: string; createdAt: string; media: ConversationPostMedia | null; comments: ConversationComment[] };
+export type ConversationComment = { commentId: string; postId: string; authorPersonId: string; authorDisplayName: string; commentText: string; createdAt: string; updatedAt?:string };
+export type ConversationPost = { postId: string; authorPersonId: string; authorDisplayName: string; caption: string; referenceOnly?:boolean; createdAt: string; updatedAt?:string; media: ConversationPostMedia | null; comments: ConversationComment[] };
 type TaggedPerson = { personId: string; displayName: string };
 type RelationshipOption = {
   key: string;
@@ -244,6 +248,9 @@ export function ConversationsClient({
   const postDraft=drafts[selectedConversationId] ?? "";
   const sendKeys=useRef(new Map<string,{signature:string;id:string}>());
   const [confirmReply,setConfirmReply]=useState<{topic:string;post:string;message:string;audience:string}|null>(null);
+  const [focus,setFocus]=useState<Origin>();
+  const audiences=useRef(new Map<string,string>());
+  const swipe=useRef<{x:number;y:number}|null>(null);
   function sendFields(text:string,post=""){
     const recipients=memberList.map(m=>m.personId);
     const signature=JSON.stringify([text,post,recipients]);
@@ -401,6 +408,7 @@ export function ConversationsClient({
     const nextCircleId = normalize(circleId);
     setStatus(null);
     const nextConversationId = nextCircleId ? normalize(conversationId) : "";
+    setFocus(undefined);
     if (nextCircleId !== selectedCircleId) setLoadingConversations(Boolean(nextCircleId));
     if (nextConversationId !== selectedConversationId) {
       setLoadingPosts(Boolean(nextConversationId));
@@ -650,6 +658,7 @@ export function ConversationsClient({
         {method:"POST", body:JSON.stringify({through})});
       if (!receipt.ok || generation!==historyGeneration.current || pendingRead.current!==key) return;
       latestRead.current = key;
+      if(through&&selectedConversation.unreadCount)master(session.personId,"Read a message");
       setConversations(current=>current.map(t=>t.conversationId===activeThreadId && (!through || !t.lastActivityAt || t.lastActivityAt<=through)
         ? {...t, unreadCount:0, memberLastReadAt:through || t.memberLastReadAt} : t));
     } catch {
@@ -684,7 +693,7 @@ export function ConversationsClient({
     if (active && selectedConversation && (force || active.lastActivityAt!==selectedConversation.lastActivityAt ||
       active.updatedAt!==selectedConversation.updatedAt || active.unreadCount>selectedConversation.unreadCount)) {
       const url=`/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(activeThreadId)}/posts`;
-      const since = !force && active.lastActivityAt!==selectedConversation.lastActivityAt && selectedConversation.lastActivityAt;
+      const since = !force && !active.origin && !topics.some(t=>t.origin?.parent===activeThreadId) && active.lastActivityAt!==selectedConversation.lastActivityAt && selectedConversation.lastActivityAt;
       const data = await fetchJson<{posts:ConversationPost[]}>(since ? url+"?since="+encodeURIComponent(since) : url);
       if (stale()) return false;
       const changed = new Map(data.posts.map(post=>[post.postId,post]));
@@ -847,6 +856,7 @@ export function ConversationsClient({
         });
         sendKeys.current.delete(selectedConversationId);
         if(memberList.length>=3)life.suggest(caption,"Conversation");
+        master(session.personId,"Send a message");
         setPostDraft("");
         if (result.post) showSavedPost(result.post);
         setStatus({ tone: "info", message: result.post ? "Message sent." : "Message sent. Refresh the conversation to see it." });
@@ -916,6 +926,7 @@ export function ConversationsClient({
       });
       sendKeys.current.delete(selectedConversationId);
       if(memberList.length>=3)life.suggest(commentText,"Reply");
+      master(session.personId,"Send a message");
       setPostDraft("");
       setReplyId("");
       if (result.comment) {
@@ -1072,7 +1083,7 @@ export function ConversationsClient({
   function replyTo(post: ConversationPost,question?:string) {
     if (attachments.length) { setStatus({tone:"info",message:"Send or remove the attached files before replying."}); return; }
     if(question&&!postDraft.trim())setPostDraft(question);
-    setReplyId(post.postId);
+    if(!post.referenceOnly)setReplyId(post.postId);
     requestAnimationFrame(() => input.current?.focus());
   }
   function switchTopic(topic: CircleConversation) {
@@ -1081,12 +1092,46 @@ export function ConversationsClient({
   }
   const topics = selectedConversation ? [selectedConversation, ...sortedConversations.filter(t=>t!==selectedConversation).slice(0,2)] : [];
   const memberList = selectedCircle?.members ?? [];
-  const audienceKey=JSON.stringify(memberList.map(m=>m.personId));
+  const audienceKey=JSON.stringify(memberList.map(m=>m.personId).sort());
+  useEffect(()=>{
+    if(activeThreadId&&memberList.length&&!postDraft&&!attachments.length&&!replyPost)
+      audiences.current.set(activeThreadId,audienceKey);
+  },[activeThreadId,memberList.length,postDraft,attachments.length,replyPost,audienceKey]);
   function sendOrReview(){
-    if(memberList.length>=3&&!attachments.length){
+    const original=audiences.current.get(activeThreadId);
+    if(original&&original!==audienceKey){
       setConfirmReply({topic:activeThreadId,post:replyPost?.postId||"",message:postDraft,audience:audienceKey});
     }else void (replyPost?createComment(replyPost.postId):createPost());
   }
+  const topicActions:TopicActions|undefined=selectedConversation?{
+    topic:selectedConversation,topics:conversations,
+    visit(id,source,carry){
+      if(busy)return;
+      if(carry&&postDraft){
+        if(drafts[id]||attachments.length){
+          setStatus({tone:"info",message:"A draft is already open. Finish it before moving this reply."});return;
+        }
+        setDrafts(current=>({...current,[id]:postDraft,[activeThreadId]:""}));
+      }
+      openConversation(selectedCircleId,id);
+      setFocus(source);
+      if(carry)requestAnimationFrame(()=>input.current?.focus());
+    },
+    async submit(body){
+      if(!beginAction("Checking conversation…"))throw Error();
+      try{
+        const url=`/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(activeThreadId)}/actions`;
+        const result=await fetchJson<{topic:string;parent:string;total:number;title:string}>(url,{method:"POST",
+          body:JSON.stringify({...body,viewer:session.personId,recipients:memberList.map(m=>m.personId)})});
+        if(result.topic){
+          if(body.action==="branch")master(session.personId,"Branch topic");
+          await syncCircleSelection(selectedCircleId,result.topic,result.topic===activeThreadId?"none":"replace");
+        }
+        return result;
+      }finally{finishAction();}
+    }
+  }:undefined;
+  const homeLink=useRef<HTMLAnchorElement>(null);
   const heading = selectedCircle && <header>
     <div className="chat-head">
       <button className="chat-icon conversation-back-button" aria-label={selectedConversationId ? "Back to conversations" : "Back to groups"}
@@ -1099,16 +1144,22 @@ export function ConversationsClient({
       <button className="chat-icon" aria-haspopup="dialog" disabled={busy} aria-label={selectedConversationId?"Conversation options":"Group options"} onClick={()=>setMenu("options")}><Icon name="menu" /></button>
     </div>
     {selectedConversationId && <nav className="chat-topics" aria-label="Conversations">
-      <Link href="/" className="chat-shortcut" prefetch={false} onNavigate={()=>{setNavigationDay();startNavigation("home");}}>Home</Link>
+      <Link ref={homeLink} href="/" className="chat-shortcut" prefetch={false} onNavigate={()=>{setNavigationDay();startNavigation("home");}}>Home</Link>
       {topics.map(t=><button className="chat-shortcut" key={t.conversationId} title={t.title}
         aria-current={t===selectedConversation?"page":undefined} disabled={busy} onClick={()=>switchTopic(t)}>
         <span>{t.title}</span>{unreadBadge(t.unreadCount)}</button>)}
       <button className="chat-icon" aria-label="All conversations" disabled={busy} onClick={()=>setMenu("topics")}><Icon name="list" /></button>
     </nav>}
+    {topicActions&&<BranchHeader key={activeThreadId} actions={topicActions} busy={busy}/>}
   </header>;
 
   return (
-    <main className={`shell share-shell${selectedCircle ? " reading-share" : ""}`}>
+    <main className={`shell share-shell${selectedCircle ? " reading-share" : ""}`}
+      onTouchStart={e=>{const t=e.touches[0];swipe.current=t&&e.touches.length===1?{x:t.clientX,y:t.clientY}:null;}}
+      onTouchEnd={e=>{
+        const t=e.changedTouches[0],p=swipe.current;swipe.current=null;
+        if(!busy&&p&&t&&t.clientX-p.x>Math.max(85,2*Math.abs(t.clientY-p.y))&&!document.querySelector("dialog[open]")&&!window.getSelection()?.toString())homeLink.current?.click();
+      }}>
       <Tutorial page="conversations"/>
       {!selectedCircle && <FamailinkChrome active="conversations" username={session.username} personId={session.personId} unread={circles.reduce((sum,c)=>sum+c.unreadCount,0)} />}
       {!composerOpen && !managementDialog && !tagDialog && !newTopicOpen && actionFeedback}
@@ -1158,6 +1209,7 @@ export function ConversationsClient({
           {loadingConversations || loadingPosts || loadedThreadId !== activeThreadId || !selectedConversation ?
             <div>{(loadingConversations || loadingPosts) && <ActionFeedback pending={loadingConversations?"Loading conversations…":"Loading messages…"} />}</div> :
             <ShareThread key={activeThreadId} viewer={session.personId} members={memberList} posts={posts} memberStyle={styleFor}
+              topicActions={topicActions} focus={focus}
               source={activeThreadId===startConversationId&&sourcePost&&sourceReply?{post:sourcePost,reply:sourceReply}:undefined}
               unread={selectedConversation.unreadCount} lastRead={selectedConversation.memberLastReadAt}
               busy={busy} loading={loadingPosts} paging={paging} older={older} earlier={earlierMessages} onRead={acknowledge}
@@ -1227,11 +1279,19 @@ export function ConversationsClient({
                 </div>
               ) : null}
             </div>
+              <Expressions key={activeThreadId} disabled={busy||hasFailures} media={!replyPost&&attachments.length<MAX_ATTACHMENTS}
+                attach={file=>{const error=attachmentError(file);if(error)setStatus({tone:"error",message:error});
+                  else setAttachments(items=>[...items,{file,id:crypto.randomUUID()}]);}}
+                insert={emoji=>{
+                  const start=input.current?.selectionStart??postDraft.length,end=input.current?.selectionEnd??start;
+                  setPostDraft(postDraft.slice(0,start)+emoji+postDraft.slice(end));
+                  requestAnimationFrame(()=>{input.current?.focus();input.current?.setSelectionRange(start+emoji.length,start+emoji.length);});
+                }}/>
               <textarea ref={input} rows={1} className="conversation-textarea" disabled={busy || hasFailures}
                 aria-label={replyPost ? "Reply" : "Message"} value={postDraft} onChange={event=>setPostDraft(event.target.value)}
                 placeholder={replyPost?"Write a reply":attachments.length?"Add an optional comment":"Send a message"}
                 onKeyDown={event=>{
-                  if (event.key==="Enter" && !event.shiftKey && !isMobileDevice && !event.nativeEvent.isComposing) {
+                  if (event.key==="Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
                     if (canSendPost && !busy && !loadingPosts && !hasFailures) sendOrReview();
                   }
@@ -1252,6 +1312,7 @@ export function ConversationsClient({
         <button className="secondary-button" onClick={()=>setConfirmReply(null)}>Keep editing</button>
         <button className="primary-button" disabled={busy||loadingPosts||confirmReply.audience!==audienceKey||
           confirmReply.post!==(replyPost?.postId||"")||confirmReply.message!==postDraft} onClick={()=>{
+          audiences.current.set(activeThreadId,audienceKey);
           setConfirmReply(null);void (replyPost?createComment(replyPost.postId):createPost());
         }}>Send to group</button>
       </ShareDialog>}
@@ -1279,7 +1340,8 @@ export function ConversationsClient({
           <button disabled={loadingConversations || loadingPosts} onClick={()=>{setMenu(null);setStatus(null);setListRefresh(v=>v+1);setThreadRefresh(v=>v+1);}}><Icon name="refresh" />Refresh</button>
           {selectedConversation ? <>
             <button onClick={()=>{setMenu(null);setManagementDialog({kind:"conversation-name",conversation:selectedConversation,value:selectedConversation.title});}}><Icon name="edit" />Rename conversation</button>
-            <button className="danger-button" onClick={()=>{setMenu(null);setManagementDialog({kind:"delete-conversation",conversation:selectedConversation});}}>Delete conversation</button>
+            {!selectedConversation.origin&&!conversations.some(t=>t.origin?.parent===activeThreadId)&&
+              <button className="danger-button" onClick={()=>{setMenu(null);setManagementDialog({kind:"delete-conversation",conversation:selectedConversation});}}>Delete conversation</button>}
           </> : <button onClick={()=>{setMenu(null);setManagementDialog({kind:"group-name",circle:selectedCircle,value:selectedCircle.title});}}><Icon name="edit" />Edit group</button>}
         </div>
       </ShareDialog>}

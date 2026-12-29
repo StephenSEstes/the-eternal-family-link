@@ -13,6 +13,8 @@ import { useLifeSuggestion } from "./LifeSuggestion";
 import { lifeTypes } from "@/lib/family/life";
 import { HomeIcon } from "./HomeArt";
 import { FamilyToday } from "./FamilyToday";
+import {agenda,viewed,noticeKey} from "@/lib/home/deck";
+import {master} from "./FeatureProgress";
 import { useShareUpdates } from "./useShareUpdates";
 import { NavigationLabel } from "./NavigationLabel";
 import { addDays, todayInZone, type GroupItem, type HomeData, type Milestone } from "@/lib/home/calendar";
@@ -33,7 +35,7 @@ function eventInfo(item: EventItem) {
 }
 const groupName = (data: HomeData, id: string) => data.groups.find(g => g.id === id)?.name;
 
-function HomeBoard({ data, show, inboxError, retry,viewer }: { data: HomeData; show: (panel: Panel) => void; inboxError:boolean; retry:()=>void;viewer:string }) {
+function HomeBoard({ data, show, inboxError, retry,viewer,reviewed }: { data: HomeData; show: (panel: Panel) => void; inboxError:boolean; retry:()=>void;viewer:string;reviewed:Set<string> }) {
   const { today, milestones, items, groups } = data;
   const board=useRef<HTMLDetailsElement>(null);
   const events = items.filter((e): e is EventItem => e.kind === "event");
@@ -48,8 +50,8 @@ function HomeBoard({ data, show, inboxError, retry,viewer }: { data: HomeData; s
   const news = useRef<HTMLElement>(null);
 
   return <>
-    <FamilyToday data={data} viewer={viewer} show={show} inboxError={inboxError} retry={retry} compose={()=>show("message")}
-      calendar={()=>{if(board.current){board.current.open=true;board.current.scrollIntoView?.({block:"start"});}}}/>
+    <FamilyToday data={data} viewer={viewer} reviewed={reviewed} show={show} inboxError={inboxError} retry={retry} compose={()=>show("message")}
+      calendar={()=>{if(board.current){master(viewer,"Calendar");board.current.open=true;board.current.scrollIntoView?.({block:"start"});}}}/>
     <details ref={board} className="today-board">
       <summary>Full calendar &amp; announcements</summary>
       <p>{counts || "Your next 30 days are clear."}</p>
@@ -67,6 +69,19 @@ function HomeBoard({ data, show, inboxError, retry,viewer }: { data: HomeData; s
         <div className="h-head">
           <div><h2>Next 30 days</h2><small>{format(today)} – {format(addDays(today,29))}</small></div>
           <button className="primary-button" disabled={!groups.length} onClick={() => show("event")}><HomeIcon kind="plus" />Add event</button>
+        </div>
+        <div className="month-days">
+          {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d=><small key={d}>{d}</small>)}
+          {Array.from({length:30},(_,i)=>{
+            const date=addDays(today,i),day=asDate(date);
+            return <div key={date} className={i?"":"current-date"} style={!i?{gridColumnStart:day.getDay()+1}:undefined}>
+              <time dateTime={date}>{day.getDate()===1?format(date):day.getDate()}</time>
+              {schedule.filter(entry=>entry.date===date).map(entry=>
+                <button key={noticeKey(entry)} className={entry.kind} onClick={()=>show(entry)}>
+                  {entry.kind==="birthday"?<>{entry.people[0].name} <b>{entry.info.match(/Turns \d+/)?.[0]}</b></>:entry.title}
+                </button>)}
+            </div>;
+          })}
         </div>
         {schedule.map(item => <button key={item.kind === "event" ? item.id : item.kind + item.people.map(p => p.id).join(":")}
           className={`h-entry${item.date === today ? " h-today" : ""}`} onClick={() => show(item)}>
@@ -115,7 +130,8 @@ function BirthdayDetails({ item, compose }: { item: Milestone; compose: (target:
           src={photo.url} alt={photo.headshot ? name : `From ${name}’s family photos`}
           onLoad={() => setStatus("loaded")} onError={() => setStatus("failed")} />}
       </div>
-      <div><strong>{longDate(item.date)}</strong><p>{item.info}</p>
+      <div><strong>{longDate(item.date)}</strong><p><button className="h-text" aria-controls="birthday-connection"
+        onClick={()=>{const path=document.getElementById("birthday-connection") as HTMLDetailsElement;path.open=!path.open;}}>{item.info}</button></p>
         <small role="status">{!showPhoto ? "No photo available" : status === "loading" ? "Loading photo…"
           : photo.headshot ? "" : "Family photo"}</small>
       </div>
@@ -123,8 +139,8 @@ function BirthdayDetails({ item, compose }: { item: Milestone; compose: (target:
     {item.directRecipientId === item.people[0].id
       ? <button className="primary-button" onClick={() => compose({ kind: "private", ...item.people[0] })}>Send birthday message</button>
       : <small>Private messaging is unavailable for this person.</small>}
-    <section className="h-connection">
-      <h3>How you’re connected</h3>
+    <details className="h-connection" id="birthday-connection">
+      <summary>How you’re connected</summary>
       {connection?.length ? <ol>
         <li><strong>You</strong></li>
         {connection.map((step, index) => <li key={index}>
@@ -132,7 +148,7 @@ function BirthdayDetails({ item, compose }: { item: Milestone; compose: (target:
           <strong>{step.name}</strong>
         </li>)}
       </ol> : <p>The family path is unavailable.</p>}
-    </section>
+    </details>
   </>;
 }
 
@@ -381,6 +397,17 @@ export function HomeClient({ username, personId, notices, initialData }: {
   const [data, setData] = useState<HomeData | null>(null);
   useEffect(() => { if (data) finishNavigation("home"); }, [data]);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [reviewed,setReviewed]=useState(()=>new Set<string>());
+  useEffect(()=>{setReviewed(viewed(personId));},[personId]);
+  const swipe=useRef<{x:number;y:number}|null>(null);
+  function review(next:Panel){
+    if(typeof next==="object"){
+      viewed(personId,next);
+      setReviewed(current=>new Set([...current,noticeKey(next)]));
+      master(personId,"Calendar");
+    }
+    setMessage("");setPanel(next);
+  }
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -436,14 +463,24 @@ export function HomeClient({ username, personId, notices, initialData }: {
     return () => { window.clearInterval(timer); window.removeEventListener("focus", checkDay); };
   }, [data, panel]);
   return <main className="shell">
-    <FamailinkChrome active="home" username={username} personId={personId} unread={data?.inbox?.unread??0} />
-    <div className="family-home">
+    <FamailinkChrome active="home" username={username} personId={personId} unread={data?.inbox?.unread??0}
+      highlights={data?agenda(data,reviewed,Date.now()).count:0}/>
+    <div className="family-home" onTouchStart={e=>{const t=e.touches[0];swipe.current=t?{x:t.clientX,y:t.clientY}:null;}}
+      onTouchEnd={e=>{const t=e.changedTouches[0],from=swipe.current;
+        if(from&&t&&t.clientX-from.x>Math.max(75,2*Math.abs(t.clientY-from.y))){
+          if(panel&&typeof panel==="object")e.currentTarget.querySelector<HTMLButtonElement>('dialog [aria-label="Close"]')?.click();
+          else if(!panel){
+            const board=e.currentTarget.querySelector<HTMLDetailsElement>(".today-board");
+            if(board?.open){board.open=false;e.currentTarget.querySelector(".today")?.scrollIntoView?.();}
+          }
+        }
+      }}>
       <ActionFeedback message={message} floating />
-      {notices}
       {life.panel}
       {!data && !error && <ActionFeedback pending="Loading your family calendar…" />}
       {error && <div className="h-tip"><ActionFeedback message={error} error /><button onClick={refresh}>Try again</button></div>}
-      {data && <HomeBoard viewer={personId} inboxError={inboxError} retry={()=>{setInboxError(false);refresh();}} data={data} show={next => { setMessage(""); setPanel(next); }} />}
+      {data && <HomeBoard key={personId} reviewed={reviewed} viewer={personId} inboxError={inboxError} retry={()=>{setInboxError(false);refresh();}} data={data} show={review} />}
+      {notices}
       {panel && data && <HomeDialog panel={panel} data={data} viewer={personId} suggest={life.suggest} close={() => setPanel(null)}
         sent={result => { setPanel(null); setMessage(result); }}
         saved={result => { setPanel(null); setMessage(result); refresh(); }} />}
