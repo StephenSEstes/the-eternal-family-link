@@ -14,14 +14,16 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Rollback Notes`:
 
 <a id="famailink-navigation-20261228"></a>
-## 2026-12-28 (Famailink Phase 0A, pending rollout)
+## 2026-12-28 (Famailink Phase 0A, live)
 
 - **Code issue.** On a fresh instance, opening Home, Share and Tree could repeat database setup before parallel reads completed. Warm visits still requested complete group rosters for a count, the group picker for inbox browsing and every relative’s profile for the map.
 - **Change.** Move existing access, Share and notification definitions into an offline baseline. Let a later checkout recover after failed pool creation. Load the selected profile and group directory on demand, reuse live rules, overlap independent Home reads and request just the unread total. [Design rationale](../designchoices.md) and [measurement plan](../famailink/IMPLEMENTATION-PLAN.md).
-- **Data.** No live changes or new fields. Run [read-only preflight](../famailink/migrations/README.md) before deploying. The baseline does not replace later migrations.
-- **Evidence.** The controlled first-use check dropped from 88 access setup attempts for Home, 176 for Tree and 19 for Share to zero in each path. Repeat checks stayed at zero. On December 28 the configured Oracle connection resolved all 17 baseline tables and required columns, verified 28 valid indexes with expected keys and parsed the new unread statement. The existing media link definitions and family-scoped indexes agree with the repository Oracle schema. No migration was applied. Device timings remain unverified.
-- **Verify.** Run lint, tests, types and build. Compare cold and warm navigation, self and relative profiles, block and permission changes, group creation, incoming messages, two-device unread counts and signed-out denials in an authorized deployment. Confirm normal sign-in and push delivery.
-- **Rollback.** Restore the prior app revision and disable optional timing logs. Retain existing database objects.
+- **Data.** No schema change or new fields. Repeat [read-only preflight](../famailink/migrations/README.md) before deploying. The baseline does not replace later migrations.
+- **Evidence.** The controlled first-use check dropped from 88 access setup attempts for Home, 176 for Tree and 19 for Share to zero in each path. Repeat checks stayed at zero. On December 28 the configured Oracle connection resolved all 17 baseline tables and required columns, verified 28 valid indexes with expected keys and parsed the new unread statement. The existing media link definitions and family-scoped indexes agree with the repository Oracle schema. No migration was applied. Physical phone timings remain unverified.
+- **Release.** Isolated `f34b9dc` from pending Home messaging changes. The release passed lint, type checking, the production build and 312 automated tests with two skipped. Promoted `dpl_AncUKLrbfzw8FSPB4N4aJwSkb5YK` to [Famailink](https://famailink-mvp.vercel.app/). Staging and production checks covered ordinary login, Home, Share, Tree, relative profile, directory, unread total and signed-out denials. Both sets of eight disposable test rows were removed and checked. No invitations or messages sent.
+- **Performance.** Across 20 repeat circuits after the first visit, median combined waiting fell from 3.336 to 2.983 seconds. Share reached the one-second p95 goal. Home and Tree remain above it. No browser exceptions or API errors were observed during timed runs. See [test conditions and per-screen results](../famailink/IMPLEMENTATION-PLAN.md#phase-0a-measurement-procedure).
+- **Follow-up.** Check physical devices, larger families, two-device unread reconciliation and expiry before closing this phase.
+- **Rollback.** Restore the prior deployment `dpl_HVrMT8GdiMa44riWvnAWNEGckNio`. Optional server timing logs were left off. Retain existing database objects.
 
 <a id="famailink-settings-20261227"></a>
 ## 2026-12-27 (Famailink Settings and guided tours, live)

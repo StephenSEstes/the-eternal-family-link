@@ -73,7 +73,20 @@ The first three phases form the minimum useful product test. Start privacy and r
 
 #### Phase 0A measurement procedure
 
-**Implementation checkpoint, December 28.** First-use and repeat fixtures now issue zero setup statements on the tested paths. The read-only Oracle check found the 17 baseline tables and required columns, 28 valid named indexes and a valid unread statement. No live changes were made. Deployed timing and user journeys are still required for sign-off.
+**Production results · December 28, 2026.** Promoted `f34b9dc` to [Famailink](https://famailink-mvp.vercel.app/). The same disposable member, one relative and one group were used before and after promotion. Each run used fresh Chromium with a 390 × 844 viewport on the same computer and network, a normal sign-in, and live refresh enabled. Start on Home and click Share → Family Tree → Home 21 times. Measure from the tab click to the frame after the group, tree map or populated Home date appears. Wait 550 ms between transitions. Initial sign-in and the initial Home page load are excluded.
+
+All values below are milliseconds. The first circuit is separate. For the remaining 20 circuits use the middle pair for the median and the 19th sorted sample for p95. The circuit total sums the three waits per circuit and excludes the pauses.
+
+| Destination | First before → after | Median before → after | Median reduction | p95 before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Home | 1166 → 1092 | 1148 → 1096.5 | 4% | 1231 → 1117 |
+| Share | 3054 → 635 | 528 → 423.5 | 20% | 596 → 489 |
+| Family Tree | 7773 → 1901 | 1645 → 1459 | 11% | 1774 → 1535 |
+| Full circuit | 11993 → 3628 | 3336 → 2983 | 11% | 3491 → 3089 |
+
+Across the two 63-transition runs, the browser observed 62 full Share inbox API responses before and 21 after. The second run used 42 count-only responses for the badge. These totals include refreshes. A single response can involve several database queries. The 95th percentile time to observe a pending tab in the browser was 13 ms before and 12 ms after.
+
+Only Share met the one-second repeat p95 goal. Investigate the sequential family network and administration reads on Tree and the session-to-calendar request sequence on Home. Measure these stages separately before changing access checks. A single first visit cannot establish a server cold-start improvement. This sample does not cover large active inboxes, physical phones or cellular networks. Repeat on representative devices before closing Phase 0A.
 
 - Inspect the browser Performance panel for `famailink.home.ready`, `famailink.conversations.ready` and `famailink.tree.ready`. Each entry measures a tab navigation until the destination component mounts, or until Home data renders. Record each duration before repeating that destination. These measurements exclude direct page loads, photo decoding and later background updates. Record visible feedback separately using the browser timeline.
 - In a controlled deployment set `FAMAILINK_PERF=1` temporarily. Compare `famailink.performance` entries by operation. `elapsedMs` is server data preparation time. Home has separate session and data requests. `checkouts` counts connection attempts, `waitMs` includes pool initialization and checkout, `maxWaitMs` identifies the longest individual wait and `workMs` measures time inside connection callbacks. Concurrent calls overlap, so the sums can exceed elapsed time. These measurements do not isolate SQL execution time. Disable the flag after comparison.

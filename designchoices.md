@@ -1,6 +1,6 @@
 # Design Choices
 
-## 2026-12-28 · Famailink signed-in navigation (Phase 0A, pending rollout)
+## 2026-12-28 · Famailink signed-in navigation (Phase 0A, live)
 
 Provision existing access, Share and notification objects outside the request path. A cold instance previously repeated table and index setup across parallel requests. Check the target schema using the [preflight](famailink/migrations/README.md) before rollout. Keep the current connection limits. A failed pool initialization can be attempted again by a later request. Never replay work after a connection has been handed to a caller.
 
