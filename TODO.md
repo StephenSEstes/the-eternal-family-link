@@ -1,5 +1,10 @@
 # Project TODO
 
+## 2026-12-29 • Photo-only memories and cleaner Share photos
+- Reproduce by attaching a phone photo to a direct message, opening the photo and replying. The tray and title use raw filenames. Remove machine labels from image previews, replies and the viewer. Retain meaningful captions and existing file handling.
+- Home currently searches existing family photos and rejects empty story text. Give pilot members a clear Add a photo entry, private saving with optional text and a clean viewer. Preserve enrollment, family media access, AI consent and Share audiences. Approved private device uploads. Add a per-member OCI table for resized images, thumbnails and optional captions. Server-check enrollment and ownership on list, image and upload routes. Provide Home, welcome and Memories entry points and a local-only prototype.
+- Verify photo-only saves, permission boundaries, rejection of empty submissions, mobile and desktop layouts, normal attachment retry and navigation. Verify both requested first visits independently without altering existing memories.
+
 ## 2026-12-29 • Direct OpenAI guidance
 - The gateway rejects guidance and reflection with billing verification errors. Use the approved production-only OpenAI secret and existing API billing. Keep OCI, login, enrollment and Home navigation unchanged.
 - Replace gateway requests with server-side OpenAI requests with storage disabled. Show retention terms before category guidance or individually selected story, photo and name. Require updated consent on the server and recheck media permissions. Keep local fallback.

@@ -37,7 +37,7 @@ export async function POST(request:NextRequest){
       if(!answers)return invalid();
       state.interview=answers;
     }else if(body.op==="remember"){
-      if(typeof body.text!=="string"||!body.text.trim()||body.text.length>2000)return invalid();
+      if(typeof body.text!=="string"||(!body.text.trim()&&!ids.length)||body.text.length>2000)return invalid();
       if(ids.length&&(await pictures(viewer,"",ids)).length!==ids.length)return reply({},403);
       state.memories.unshift({text:body.text.trim(),ids});
     }else return invalid();

@@ -110,12 +110,14 @@ it("refreshes once after an explicit thread mutation", async () => {
   expect({ postLoads, receipts }).toEqual({ postLoads: 2, receipts: 2 });
 });
 it("keeps an original-only photo visible and available for tagging", async () => {
-  media = { mediaKind: "image", originalUrl: "/sample.jpg", previewUrl: "", taggedPeople: [] };
+  media = { mediaKind: "image",label:"IMG_938199.HEIC",fileName:"IMG_938199.HEIC", originalUrl: "/sample.jpg", previewUrl: "", taggedPeople: [] };
   await openThread();
   expect(host.querySelector(".conversation-image-frame img")?.getAttribute("src")).toBe("/sample.jpg");
   expect(host.querySelectorAll("textarea")).toHaveLength(1);
   await act(()=>host.querySelector(".album-tile").click());
   expect(host.textContent).toContain("Photo Memories");
+  expect(host.textContent).not.toContain("IMG_938199");
+  expect(host.querySelector(".album-tile").getAttribute("aria-label")).toContain("Open Photo");
   await act(()=>host.querySelector(".photo-links button").click());
   expect(host.querySelector('[aria-label="Photo Memories"]')).toBeTruthy();
 });

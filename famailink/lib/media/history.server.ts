@@ -1,4 +1,5 @@
 import "server-only";
+import {photoTitle} from "@/lib/media/photo-title";
 import oracledb from "oracledb";
 import { withConnection } from "@/lib/oci/client";
 import { mediaObjectUrl } from "@/lib/oci/object-storage";
@@ -93,7 +94,7 @@ export async function memories(viewer:string,needle:string,offset:number,exact?:
     const rows=result.rows as Record<string,string>[];
     const items=rows.slice(0,12).map((r):Recollection=>({
       post:r.POST_ID,reply:r.COMMENT_ID,file:r.FILE_ID,circle:r.THREAD_ID,topic:r.CONVERSATION_ID,
-      group:r.GROUP_NAME,subject:r.TITLE,photo:mediaObjectUrl(r.PICTURE),title:r.LABEL||r.TITLE,
+      group:r.GROUP_NAME,subject:r.TITLE,photo:mediaObjectUrl(r.PICTURE),title:photoTitle(r.LABEL)||r.TITLE,
       caption:r.CAPTION_TEXT||"",photographer:r.CONTRIBUTOR||"Family member",date:r.PHOTO_DATE||"",
       precision:r.DATE_PRECISION||"",place:[r.LANDMARK_NAME,r.PLACE_NAME].filter(Boolean).join(" · "),
       contributor:r.RESPONDENT||"Family member",words:r.COMMENT_TEXT,time:r.CREATED_AT

@@ -1,0 +1,21 @@
+.pp-launch{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.pp-launch button{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;border:1px solid #c7dcd6;color:#1c554a;background:#fff;border-radius:14px;font:inherit;font-weight:600;min-height:44px;cursor:pointer}
+.pp-launch>button{flex:1;font-size:15px;font-weight:600;white-space:nowrap}
+.pp-launch .pp-add,.pp-dialog .pp-save{background:#16594e;border-color:#16594e;color:#fff}
+.pp-launch dialog.pp-dialog{box-sizing:border-box;width:min(510px,calc(100vw - 24px));max-height:90dvh;overscroll-behavior:contain;overflow:auto;padding:clamp(16px,4vw,28px);border:none;border-radius:22px;background:white;color:#183e38;box-shadow:0 18px 50px #183e3844}
+.pp-dialog::backdrop{background:#152d35aa}
+.pp-dialog fieldset{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;padding:0;border:none;margin:0;gap:14px}
+.pp-heading{display:flex;align-items:center;justify-content:space-between}
+.pp-heading h2{font:600 26px/1.2 Georgia,serif;margin:0}
+.pp-heading button{font-size:22px;line-height:1;min-width:44px}
+.pp-dialog small{font-size:14px;color:#49645d}
+.pp-dialog p,.pp-dialog strong{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.pp-dialog .pp-choose{border:2px dashed #87afa4;background:#f1f8f4;min-height:148px;font-size:16px}
+.pp-dialog .pp-large{width:100%;max-height:45dvh;object-fit:contain;border-radius:14px;background:#eff3f2}
+.pp-dialog textarea{box-sizing:border-box;display:block;font:inherit;font-size:16px;width:100%;border:1px solid #afc5bd;border-radius:12px;padding:10px;margin-top:6px;color:inherit;background:white}
+.pp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.pp-grid button{display:grid;grid-template-columns:minmax(0,1fr);padding:4px;text-align:left;overflow:hidden}
+.pp-grid img{display:block;aspect-ratio:1;width:100%;object-fit:cover;border-radius:10px}
+.pp-grid span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px 5px}
+.pp-dialog [role=alert]{color:#8c223b}
+.pp-dialog button:disabled{opacity:.65;cursor:wait}

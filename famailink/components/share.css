@@ -262,6 +262,13 @@
 .share-dialog .chat-menu button { justify-content:flex-start; }
 .share-dialog .group-hint { color:var(--text-muted); font-size:14px; }
 .share-dialog button:hover, .share-suggestions button:hover { background:var(--surface-soft); color:var(--accent-strong); }
+.share-shell .attachment-tray li:has(img){grid-template-rows:auto 1fr auto}
+.share-dialog:has(.share-viewer img){width:min(680px,calc(100% - 20px));padding:14px}
+.share-dialog .share-viewer:has(img){gap:14px}
+.share-viewer:has(img) p{margin:0;white-space:pre-wrap;line-height:1.5}
+.share-viewer:has(img) time{font-size:14px;color:var(--text-muted)}
+.share-viewer:has(img) .viewer-actions{border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap}
+.share-viewer:has(img) .viewer-actions .danger-button{border-color:transparent;background:transparent}
 .share-dialog .share-viewer { display:grid; gap:10px; margin-top:10px; overflow-wrap:anywhere; }
 .share-viewer img, .share-viewer video { width:100%; display:block; max-height:54dvh; object-fit:contain; border-radius:12px; }
 .photo-links, .share-suggestions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }

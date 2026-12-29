@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-29 • Photo entry and Share viewer
+
+Camera attachments used filenames as display labels in previews, replies and the viewer. Hide photo filenames and retain human captions and titles. Home previously required text and could only reference existing media. Add a private device picker and library on Home and Memories, plus photo-only private memories. Apply famailink/migrations/2026-12-29-private-photos.sql first. Verify upload without text, optional caption, reload, owner isolation, Share attachments and deployed navigation.
+
 ## 2026-12-29 • OpenAI pilot
 
 Opting into the AI suggestion or requesting a reflection fell back to scripted prompts because both handlers called a gateway that returned 403 for billing verification. Use direct OpenAI with the existing sensitive production key, disabled completion storage, retention notices and per-request selection. Verify with synthetic category and reflection requests, blocked older consent, photo permissions and navigation comparisons on candidate and production.

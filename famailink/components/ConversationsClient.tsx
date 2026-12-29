@@ -719,9 +719,10 @@ export function ConversationsClient({
     const accepted: Attachment[] = [];
     const skipped: string[] = [];
     for (const file of files) {
+      const label=file.type.startsWith("image/")?"Photo "+(files.indexOf(file)+1):file.name;
       const error = attachmentError(file);
-      if (error) skipped.push(`${file.name}: ${error}`);
-      else if (attachments.length + accepted.length >= MAX_ATTACHMENTS) skipped.push(`${file.name}: maximum ${MAX_ATTACHMENTS} per send`);
+      if (error) skipped.push(`${label}: ${error}`);
+      else if (attachments.length + accepted.length >= MAX_ATTACHMENTS) skipped.push(`${label}: maximum ${MAX_ATTACHMENTS} per send`);
       else accepted.push({ file, id: crypto.randomUUID() });
     }
     setAttachments(current => [...current, ...accepted]);
@@ -1310,7 +1311,7 @@ export function ConversationsClient({
             {replyPost && <div className="chat-context">
               {replyPost.media?.mediaKind==="image" && <img alt="" src={replyPost.media.previewUrl || replyPost.media.originalUrl} />}
               <div><b>Replying to {replyPost.authorPersonId===session.personId?"yourself":replyPost.authorDisplayName}</b>
-                <p>{replyPost.media?.fileName || quoteText(replyPost)}</p></div>
+                <p>{quoteText(replyPost)}</p></div>
               <button disabled={busy||hasFailures} aria-label="Cancel reply" className="chat-icon" onClick={()=>setReplyId("")}><Icon name="close" size={17} /></button>
             </div>}
             {!!attachments.length && <AttachmentTray items={attachments} busy={busy} onRemove={removeAttachment} onRetry={id => void createPost(id)} />}

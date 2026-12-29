@@ -1,4 +1,5 @@
 "use client";
+import {PrivatePhotos} from "./PrivatePhotos";
 
 import {useEffect,useRef,useState} from "react";
 import {aiNoticeVersion,actions,direction,goals,interests,type Action,type Answers,type Visit,type Photo} from "@/lib/home/welcome";
@@ -127,11 +128,13 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
     <button className="pw-strip" onClick={()=>{setError("");show(visit.interview?"ideas":"hello");}}>
       <strong>{visit.interview?labels[first]:"Get to know Famailink"}</strong> <span>For you ›</span>
     </button>
+    <PrivatePhotos viewer={viewer}/>
     {step&&<dialog ref={dialog} aria-labelledby="pw-title" onCancel={e=>{e.preventDefault();if(!busy)show(undefined);}}>
       <fieldset disabled={busy}>
         <header>{back[step]?<button onClick={()=>{setError("");show(back[step]);}}>‹ Back</button>:<small>FAMAILINK</small>}
           <button onClick={()=>show(undefined)}>Go to Home</button></header>
         <h2 id="pw-title" tabIndex={-1}>{title[step]}</h2>
+        {["hello","ideas","photos","write","saved"].includes(step)&&<PrivatePhotos compact viewer={viewer}/>}
         {step==="hello"&&<>
           <p>Your family is already here. Let’s find a photo, a story or someone you’d love to catch up with.</p>
           <p>A few questions will help us get started. You can skip any of them. Your answers are private.</p>
@@ -173,13 +176,13 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
             return <button key={photo.id} aria-pressed={active} disabled={!active&&selected.length>=6}
               onClick={()=>pick(active?selected.filter(p=>p.id!==photo.id):[...selected,photo])}><Picture photo={photo}/>{active?"✓ Selected":""}</button>;
           })}</div>
-          <button className="pw-primary" onClick={()=>{ask("");show("write");}}>{selected.length?"Tell the story · "+selected.length+" of 6":"Write without photos"}</button>
+          <button className="pw-primary" onClick={()=>{ask("");show("write");}}>{selected.length?"Continue · "+selected.length+" of 6":"Write without photos"}</button>
         </>}
         {step==="write"&&<>
           {gallery}
           {answers.now&&<p>{answers.now}</p>}
           {question&&<strong role="status">AI · {question}</strong>}
-          <textarea aria-label="Memory" rows={5} maxLength={2000} value={text} onChange={e=>setText(e.target.value)}/>
+          <textarea aria-label="Memory" placeholder={selected.length?"Add a story (optional)":undefined} rows={5} maxLength={2000} value={text} onChange={e=>setText(e.target.value)}/>
           {(!!selected.length||!!text.trim())&&<details>
             <summary>Ask OpenAI for a question about this moment</summary>
             <p>Choose what to send to OpenAI for one follow-up question.</p>
@@ -195,20 +198,20 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
             <p><small>{retention}</small></p>
             <button disabled={!(includePhoto&&selected.length)&&!(includeText&&text.trim())} onClick={guide}>Send this to OpenAI</button>
           </details>}
-          <button disabled={!text.trim()} className="pw-primary" onClick={()=>show("review")}>Review memory</button>
+          <button disabled={!text.trim()&&!selected.length} className="pw-primary" onClick={()=>show("review")}>{!text.trim()&&selected.length?"Review photos":"Review memory"}</button>
           <button onClick={()=>{pick([]);show("ideas");}}>Other ideas</button>
         </>}
         {step==="review"&&<>
           {gallery}<p className="pw-story">{text}</p><small>Only you can see this memory. The original photos keep their existing permissions.</small>
-          <button className="pw-primary" onClick={()=>call("remember",{text,ids:selected.map(p=>p.id)},result=>{
+          <button className="pw-primary" disabled={!text.trim()&&!selected.length} onClick={()=>call("remember",{text,ids:selected.map(p=>p.id)},result=>{
             setVisit(result);setText("");pick([]);show("saved");
           })}>Save privately</button>
         </>}
         {step==="saved"&&<>
           {visit.memories.map((memory,i)=><article key={i}>
-            <p className="pw-story">{memory.text}</p>
+            {memory.text&&<p className="pw-story">{memory.text}</p>}
             {!!memory.ids.length&&<button onClick={()=>{ask("");setText(memory.text);void find("",memory.ids);}}>View photos &amp; make a copy</button>}
-            <button onClick={()=>{show(undefined);compose(memory.text);}}>Share text · Choose recipients</button>
+            {memory.text&&<button onClick={()=>{show(undefined);compose(memory.text);}}>Share text · Choose recipients</button>}
           </article>)}
           <button onClick={()=>{pick([]);setText("");show("ideas");}}>Explore more</button>
         </>}

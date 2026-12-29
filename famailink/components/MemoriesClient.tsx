@@ -1,4 +1,5 @@
 "use client";
+import {PrivatePhotos} from "./PrivatePhotos";
 
 import { useEffect, useRef, useState } from "react";
 import {markPhoto} from "./ReviewBadges";
@@ -36,7 +37,7 @@ function Evidence({item,viewer}:{item:Recollection;viewer:string}){
   </article>;
 }
 
-export function MemoriesClient({viewer,username,initial}:{viewer:string;username:string;initial?:MemoryRef}){
+export function MemoriesClient({viewer,username,initial,welcome}:{welcome?:boolean;viewer:string;username:string;initial?:MemoryRef}){
   const [term,setTerm]=useState("");
   const [search,setSearch]=useState<{query:string;offset:number;exact?:MemoryRef}>({query:"",offset:0,exact:initial});
   const [page,setPage]=useState<HistoryPage>();
@@ -72,6 +73,7 @@ export function MemoriesClient({viewer,username,initial}:{viewer:string;username
   }
   return <main className="shell">
     <FamailinkChrome active="memories" username={username} personId={viewer}/>
+    {welcome&&<PrivatePhotos viewer={viewer}/>}
     <section className="history">
       <header><p>From Share</p><h1>Memories</h1>
         <p>Find a family photo by a name, place, date or words from a reply.</p></header>

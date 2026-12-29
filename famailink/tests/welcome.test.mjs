@@ -29,6 +29,11 @@ it("saves private answers without contacting AI by default",async()=>{
   expect((await (await send({op:"finish",answers})).json()).interview).toEqual(answers);
   expect(recommend).not.toHaveBeenCalled();
 });
+it("allows a permitted photo without a story but rejects an empty memory",async()=>{
+  expect((await send({op:"remember",text:""})).status).toBe(400);
+  pictures.mockResolvedValueOnce([{id:"one"}]);
+  expect((await send({op:"remember",text:"",ids:["one"]})).status).toBe(200);
+});
 it("never attaches an inaccessible photo",async()=>{
   pictures.mockResolvedValueOnce([]);
   expect((await send({op:"remember",text:"hi",ids:["other"]})).status).toBe(403);

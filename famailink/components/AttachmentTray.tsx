@@ -11,8 +11,10 @@ type Props = {
   onRetry: (id: string) => void;
 };
 
-function Preview({ item, busy, onRemove, onRetry }: Omit<Props, "items"> & { item: Attachment }) {
+function Preview({ position,item, busy, onRemove, onRetry }: Omit<Props, "items"> & { item: Attachment;position:number }) {
   const { file, id, progress, error } = item;
+  const photo=file.type.startsWith("image/");
+  const label=photo?"Photo "+position:file.name;
   const [url, setUrl] = useState("");
   const tile = useRef<HTMLLIElement>(null);
   const active = Boolean(progress && progress !== "Sent" && progress !== "Waiting");
@@ -31,13 +33,13 @@ function Preview({ item, busy, onRemove, onRetry }: Omit<Props, "items"> & { ite
         <video src={url} controls playsInline preload="metadata" aria-label={file.name} />
       ) : url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt={file.name} loading="lazy" />
+        <img src={url} alt={label} loading="lazy" />
       ) : <span className="attachment-file">{file.type.startsWith("audio/") ? "Audio" : "File"}</span>}
-      <strong title={file.name}>{file.name}</strong>
+      {!photo&&<strong title={file.name}>{file.name}</strong>}
       <small>{error || progress || `${(file.size / 1048576).toFixed(1)} MiB`}</small>
       <div className="attachment-actions">
-        {error ? <button type="button" className="primary-button" disabled={busy} aria-label={`Retry ${file.name}`} onClick={() => onRetry(id)}>Retry</button> : null}
-        <button type="button" className="secondary-button" disabled={busy} aria-label={`Remove ${file.name}`} onClick={() => onRemove(id)}>Remove</button>
+        {error ? <button type="button" className="primary-button" disabled={busy} aria-label={`Retry ${label}`} onClick={() => onRetry(id)}>Retry</button> : null}
+        <button type="button" className="secondary-button" disabled={busy} aria-label={`Remove ${label}`} onClick={() => onRemove(id)}>Remove</button>
       </div>
     </li>
   );
@@ -51,7 +53,7 @@ export function AttachmentTray({ items, ...actions }: Props) {
         <strong>{failed && !actions.busy ? `${items.length} unsent` : `${items.length} of ${MAX_ATTACHMENTS} selected`}</strong>
         <small>{failed && !actions.busy ? "Retry or remove unsent files" : "Videos up to 100 MiB · Other files 40 MiB"}</small>
       </div>
-      <ul>{items.map(item => <Preview key={item.id} item={item} {...actions} />)}</ul>
+      <ul>{items.map((item,i) => <Preview position={i+1} key={item.id} item={item} {...actions} />)}</ul>
     </section>
   );
 }

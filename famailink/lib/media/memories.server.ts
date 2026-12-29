@@ -1,4 +1,5 @@
 import "server-only";
+import {photoTitle} from "@/lib/media/photo-title";
 import oracledb from "oracledb";
 import { withConnection } from "@/lib/oci/client";
 import { mediaObjectUrl } from "@/lib/oci/object-storage";
@@ -149,7 +150,7 @@ export async function loadMemory(viewer: string, row: Row): Promise<MemoryData> 
       conversationId: row.CONVERSATION_ID,
       fileId: row.FILE_ID,
       url: mediaObjectUrl(row.ORIGINAL_OBJECT_KEY),
-      label: row.LABEL || "",
+      label: photoTitle(row.LABEL,row.FILE_NAME),
       description: row.DESCRIPTION || "",
       photoDate: date,
       replies: (comments.rows as Row[]).map((r) => ({ author: r.AUTHOR_DISPLAY_NAME, text: r.COMMENT_TEXT })),

@@ -1,5 +1,9 @@
 # Design Choices
 
+## 2026-12-29 • Private device photos
+
+Approved a private photo library for welcome pilot members. Keep resized JPEGs and thumbnails in OCI with a member-scoped key and optional caption, apart from shared family media. Encode images without filenames or embedded metadata, and check the owner on every read. Only the member sees their private collection. Adding a private photo does not start a conversation, change the tree or send anything to AI. Existing authorized family photos can also be remembered without writing a story.
+
 ## 2026-12-29 • Direct OpenAI for the welcome pilot
 
 Steve approved using the existing OpenAI API billing and server-only production key because the Vercel gateway rejected requests. This supersedes the gateway and zero-retention requirement below. Disable completion storage and disclose default abuse-monitoring retention before sending. Require the current notice and opt-in for categories. For each reflection let the member choose story text, first photo and optionally its related name. Retain live access checks, image resizing and metadata removal. Never send private conversations or raw interview answers. Use local suggestions if OpenAI is unavailable.

@@ -50,7 +50,7 @@ it("accepts mixed picks, appends a capture and releases only removed previews", 
   await choose([photo, video]);
   await choose([new File(["extra"], "next.jpg", { type: "image/jpeg" })], 'input[accept="image/*"]');
   expect(host.querySelectorAll(".attachment-tray li")).toHaveLength(3);
-  await click(host.querySelector('[aria-label="Remove lake.jpg"]'));
+  await click(host.querySelector('[aria-label="Remove Photo 1"]'));
   expect(revoked.mock.calls).toEqual([["blob:lake.jpg"]]);
   expect(host.querySelector(".attachment-tray video")).toBeTruthy();
   expect(button("Send 2")).toBeTruthy();
@@ -77,7 +77,7 @@ it("continues after a failed item and retries only that ticket in the original a
   expect(host.querySelectorAll(".attachment-tray li")).toHaveLength(1);
   expect(revoked.mock.calls).toEqual([["blob:walk.mp4"]]);
   retry = true;
-  await click(host.querySelector('[aria-label="Retry lake.jpg"]'));
+  await click(host.querySelector('[aria-label="Retry Photo 1"]'));
   const attempts = sendDirectUpload.mock.calls.map(([input]) => input);
   expect(attempts.map(input => input.file.name)).toEqual(["lake.jpg", "walk.mp4", "lake.jpg"]);
   expect(attempts[2].job).toEqual(job);
@@ -93,7 +93,8 @@ it("continues after a failed item and retries only that ticket in the original a
 it("reports skipped picks without losing valid items or exceeding the limit", async () => {
   await choose([new File([], "empty.jpg", { type: "image/jpeg" }), ...Array(21).fill(photo)]);
   expect(host.textContent).toContain("Skipped 2");
-  expect(host.textContent).toContain("empty.jpg");
+  expect(host.textContent).not.toContain("empty.jpg");
+  expect(host.textContent).toContain("Photo 1");
   expect(host.textContent).toContain("maximum 20");
   expect(button("Send 20")).toBeTruthy();
   expect(host.querySelector('[aria-label="Choose media source"]').disabled).toBe(true);

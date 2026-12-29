@@ -5,6 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import Link from "next/link";
 import { Icon, initials, ShareDialog } from "./ShareUI";
 import type { ConversationPost, ConversationComment } from "./ConversationsClient";
+import {photoTitle} from "@/lib/media/photo-title";
 import { groupMediaPosts } from "@/lib/media/album";
 import {sourcePath,type MemoryRef} from "@/lib/media/history";
 import {MessageDialog,routes,selectText,type Selection,type TopicActions,type Origin} from "./BranchControls";
@@ -33,8 +34,11 @@ function timeline(posts: ConversationPost[]): Message[] {
   return messages.sort((a,b) => a.time?.localeCompare(b.time) || 0);
 }
 
+function attachmentTitle(media:NonNullable<ConversationPost["media"]>){
+  return media.mediaKind==="image" ? photoTitle(media.label,media.fileName)||"Photo" : media.label||media.fileName||"Attachment";
+}
 export function quoteText(post: ConversationPost) {
-  return post.caption || post.media?.label || post.media?.fileName || "Attachment";
+  return post.caption || (post.media?attachmentTitle(post.media):"Attachment");
 }
 
 type Props = {
@@ -211,9 +215,9 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
                   const file = tile.media!;
                   const picture = file.mediaKind === "image" && (file.previewUrl || file.originalUrl);
                   return <button type="button" key={tile.postId} className="album-tile conversation-image-frame"
-                    aria-label={`Open ${file.label || file.fileName || "attachment"}, ${n+1} of ${group.length}`}
+                    aria-label={`Open ${attachmentTitle(file)}, ${n+1} of ${group.length}`}
                     onClick={() => setViewId(tile.postId)}>
-                    {picture ? <img src={picture} alt="" loading="lazy" /> : <strong>{file.fileName || file.mediaKind}</strong>}
+                    {picture ? <img src={picture} alt="" loading="lazy" /> : <strong>{attachmentTitle(file)}</strong>}
                     {n===3 && group.length>4 && <span className="extra">+{group.length-4}</span>}
                   </button>;
                 })}
@@ -249,7 +253,7 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
         }}>{active.comment ? "Delete reply" : active.album.length>1 ? "Delete first attachment" : "Delete message"}</button>
       </div>
     </ShareDialog>}
-    {viewed && media && !editing && <ShareDialog title={media.label || (media.mediaKind==="image"?"Photo":media.fileName || "Attachment")} close={() => setViewId("")}>
+    {viewed && media && !editing && <ShareDialog title={attachmentTitle(media)} close={() => setViewId("")}>
       <div className="share-viewer">
         {album.length>1 && <div className="share-page">
           <button aria-label="Previous attachment" disabled={index<=0} onClick={() => setViewId(album[index-1].postId)}><Icon name="back" /></button>
@@ -257,9 +261,10 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
           <button aria-label="Next attachment" disabled={index>=album.length-1} onClick={() => setViewId(album[index+1].postId)}><Icon name="next" /></button>
         </div>}
         {media.mediaKind==="image" ? <a href={media.originalUrl || media.previewUrl} target="_blank" rel="noreferrer">
-          <img src={media.originalUrl || media.previewUrl} alt={media.description || media.label || "Shared photo"} />
+          <img src={media.originalUrl || media.previewUrl} alt={media.description || attachmentTitle(media)} />
         </a> : media.mediaKind==="video" ? <video key={viewId} controls playsInline preload="metadata"><source src={media.originalUrl} type={media.mimeType || undefined} /></video>
           : <a href={media.originalUrl} target="_blank" rel="noreferrer">{media.fileName || "Open attachment"}</a>}
+        {media.mediaKind==="image"&&viewed.caption&&viewed.caption!==media.description&&<p>{viewed.caption}</p>}
         {media.photoDate && <time>{media.photoDate}</time>}
         {media.description && <p>{media.description}</p>}
         {media.mediaKind==="image" && <div className="photo-links">
