@@ -3,6 +3,7 @@ import type { ConnectionStep } from "./connections";
 
 export type HomePerson = { id: string; name: string; relation: string; subscribed: boolean };
 export type Profile = HomePerson & {
+  inShareDirectory: boolean;
   canVitals: boolean; canMedia: boolean; birthDate: string; defaultSubscribed: boolean;
   connection?: ConnectionStep[];
 };
@@ -10,14 +11,18 @@ export type Couple = { first: string; second: string; date: string };
 export type HomeGroup = { id: string; name: string; size: number };
 export type GroupItem = {
   id: string; groupId: string; title: string; text: string; author: string; createdAt: string;
-} & ({ kind: "event"; date: string; time: string; location: string } | { kind: "announcement"; recipients?: string[] });
+} & ({ kind: "event"; date: string; time: string; location: string; directRecipientId?: string } | { kind: "announcement"; recipients?: string[] });
 export type Milestone = {
   kind: "birthday" | "anniversary"; date: string; title: string; info: string;
   people: { id: string; name: string }[];
+  directRecipientId?: string;
   connection?: ConnectionStep[];
   photo?: { url: string; headshot: boolean };
 };
+export type HomeChat = { group:string; topic:string; direct:boolean; count:number; label:string; title:string; time:string };
+export type HomeInbox = { unread:number; chats:HomeChat[] };
 export type HomeData = {
+  inbox?: HomeInbox;
   today: string; viewerName: string; people: HomePerson[]; milestones: Milestone[];
   groups: HomeGroup[]; items: GroupItem[];
 };

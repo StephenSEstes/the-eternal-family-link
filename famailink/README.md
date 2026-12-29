@@ -2,6 +2,14 @@
 
 This is the clean Famailink MVP app track.
 
+See [Product assessment and priorities](PRODUCT-STRATEGY.md) for Famailink's private, ad-free approach to building family histories from everyday conversations and photos, the Kunbaa comparison and the proposed order of work.
+
+Use the [phased implementation plan](IMPLEMENTATION-PLAN.md) for the app and prototype comparison, Home priority rules, delivery milestones, privacy safeguards, AI cost scenarios and pilot checks.
+
+## Connected family experience
+
+Home prioritizes unread chats and family dates. Memories searches original group photo replies in Share. It needs no new storage, feature flag or AI provider. The Life Stories proposal is deferred.
+
 ## Navigation performance
 
 Run `npm test` for every change. The suite checks the authenticated Home request path, date fallback, batched calendar reads, graph fetch sizes, deferred membership, current access rules, readiness thresholds and regression reporting. It runs without live account credentials. For local virtual passkey coverage set the existing `FAMAILINK_TEST_PLAYWRIGHT` and optional `FAMAILINK_TEST_CHROMIUM` variables.

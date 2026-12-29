@@ -13,6 +13,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Verify`:
 - `Rollback Notes`:
 
+<a id="famailink-connected-local"></a>
+## December 28, 2026 · Connected Home, Share and Memories
+
+- **Code and UX gap.** Home ranked calendar activity without conversation context. Finding a photo reply after later messages required scrolling. A separate story editor would introduce a second access model for a deferred feature.
+- **Decision.** Prioritize direct and group unread conversations ahead of family dates. Reuse the calendar request, check recipients before sending, confirm group replies and deduplicate retries. Add Memories between Share and Tree. Search live Share sources and return to the exact attributed answer. No Life Stories code, migration, AI or copied history.
+- **Verification.** Check current membership and blocks, deleted or imported sources, direct chats, private responses, session mismatch, recipient review and navigation against Phase 0B. Compare the staged deployment with production and verify disposable test cleanup. Retain physical phone and large family checks.
+- **Rollback.** Restore the Phase 0B deployment without undoing Share activity.
+
 <a id="famailink-navigation-0b"></a>
 ## 2026-12-28 (Famailink Phase 0B, live)
 

@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { createCircleConversation, listCircleConversations } from "@/lib/conversations/store";
-import { actorFromSession, isRecord, jsonError, normalize } from "@/lib/conversations/route-helpers";
+import { actorFromSession, isRecord, jsonError, normalize, readStringArray } from "@/lib/conversations/route-helpers";
 import { dispatchPendingPushNotifications, queueConversationActivityNotifications } from "@/lib/notifications/store";
 
 type RouteContext = {
@@ -30,19 +30,26 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const { circleId } = await context.params;
   const payload = await request.json().catch(() => null);
-  if (!isRecord(payload)) {
+  if (!isRecord(payload) || (payload.viewer!==undefined && payload.viewer!==session.personId)) {
     return NextResponse.json({ error: "payload_must_be_object" }, { status: 400 });
   }
 
   try {
     const actor = actorFromSession(session);
+    const requestId=normalize(payload.requestId);
+    if((payload.viewer!==undefined||payload.directRecipient!==undefined||payload.recipients!==undefined||requestId)
+       && (payload.viewer!==session.personId||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(requestId)
+         || !Array.isArray(payload.recipients)||!normalize(payload.initialMessage))){
+      return NextResponse.json({error:"review_required"},{status:400});
+    }
     const conversation = await createCircleConversation({
       actor,
       circleId,
       title: normalize(payload.title),
       initialMessage: normalize(payload.initialMessage),
+      ...(requestId?{review:{requestId,recipients:readStringArray(payload.recipients),direct:normalize(payload.directRecipient)}}:{}),
     });
-    after(async () => {
+    if(!conversation.replayed)after(async () => {
       try {
         await queueConversationActivityNotifications({
           actor,

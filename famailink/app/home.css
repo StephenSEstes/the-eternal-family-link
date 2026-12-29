@@ -7,6 +7,27 @@
   overflow-wrap:anywhere;
 }
 .family-home p,.family-home h1,.family-home h2 { margin:0; }
+.family-home .today,.family-home .today-board{max-width:930px;margin:1rem auto}
+.family-home .today-top,.family-home .today-links,.family-home .today-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.family-home .today-top{justify-content:space-between;margin-bottom:16px}
+.family-home .today-top h1{font:normal clamp(27px,4vw,38px) Georgia,serif}
+.family-home .today-top .h-date,.family-home .today-body>p:first-child{letter-spacing:.09em;font-weight:700;text-transform:uppercase;font-size:12px}
+.family-home .today-top .h-date{color:var(--muted)}
+.family-home .today-links a{display:inline-flex;align-items:center;padding:8px 13px;border-radius:10px;min-height:44px;background:var(--surface);border:1px solid var(--line);font-weight:600;color:var(--ink);text-decoration:none}
+.family-home .today-card{background:linear-gradient(140deg,#164946,#377874);border-radius:24px;position:relative;isolation:isolate;overflow:hidden;min-height:clamp(295px,47dvh,460px);display:flex;align-items:end;color:white;touch-action:pan-y}
+.family-home .today-card>svg{position:absolute;z-index:-2;height:100%;width:auto;right:-25%;bottom:0}
+.family-home .today-card:before{content:"";inset:0;position:absolute;z-index:-1;background:linear-gradient(29deg,#08282c 1%,#103c3ce6 40%,transparent 87%)}
+.family-home .today-body{padding:clamp(22px,5vw,50px);max-width:100%}
+.family-home .today-body>p:first-child{color:#ffe2af}
+.family-home .today-body h2{color:inherit;font:normal clamp(30px,4.5vw,49px)/1.08 Georgia,serif;margin:10px 0;max-width:23ch}
+.family-home .today-body .today-links{margin-top:20px}
+.family-home .today-controls{justify-content:flex-end;margin-top:12px}
+.family-home .today-board summary{cursor:pointer;padding:13px 0;color:var(--accent-strong);font-weight:650;border-top:1px solid var(--line)}
+@media(max-width:600px){
+  .family-home .today-card>svg{right:-62%}
+  .family-home .today-top .today-links{gap:5px}
+  .family-home .today-top .today-links :is(a,button){padding-inline:8px;font-size:13px}
+}
 .family-home h1,.family-home h2 { line-height:1.25; }
 .family-home h2 { font-size:20px; }
 .family-home small { font-size:13px; color:var(--muted); }

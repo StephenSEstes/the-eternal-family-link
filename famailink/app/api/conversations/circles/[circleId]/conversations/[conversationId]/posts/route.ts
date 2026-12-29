@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { createConversationPost, listConversationPosts } from "@/lib/conversations/store";
-import { actorFromSession, isRecord, jsonError, normalize } from "@/lib/conversations/route-helpers";
+import { actorFromSession, isRecord, jsonError, normalize, sendReview } from "@/lib/conversations/route-helpers";
 import { dispatchPendingPushNotifications, queueConversationActivityNotifications } from "@/lib/notifications/store";
 import { PILOT_ID } from "@/lib/whatsapp/transcript";
 
@@ -53,11 +53,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const actor = actorFromSession(session);
     const post = await createConversationPost({
       actor,
+      review:sendReview(payload,session.personId),
       circleId,
       conversationId,
       caption: normalize(payload.caption),
     });
-    after(async () => {
+    if(!post.replayed)after(async () => {
       try {
         await queueConversationActivityNotifications({
           actor,

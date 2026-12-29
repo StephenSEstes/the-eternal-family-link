@@ -104,6 +104,8 @@ describe("connected family navigation", () => {
     expect(tree.relationships.some(r => r.toPersonId === "grandchild")).toBe(true);
     const directory = await listRelatedFamilyPeople("bob");
     expect(directory.map(p=>p.personId)).not.toContain("child");
+    const profiles = await homeProfiles("bob");
+    expect(profiles.filter(p => p.inShareDirectory).map(p => p.id).sort()).toEqual(directory.map(p => p.personId).sort());
     expect(await personSettingsAccess("bob","unrelated")).toBeNull();
     const access = await personSettingsAccess("bob","grandchild");
     expect(access.sharingDefaults).toEqual({shareVitals:true,shareStories:false,shareMedia:false,shareConversations:false});

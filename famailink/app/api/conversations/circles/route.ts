@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
   if (!session) return unauthorized;
 
   const payload = await request.json().catch(() => null);
-  if (!isRecord(payload)) {
+  if (!isRecord(payload) || (payload.viewer!==undefined && payload.viewer!==session.personId)) {
     return NextResponse.json({ error: "payload_must_be_object" }, { status: 400 });
   }
 

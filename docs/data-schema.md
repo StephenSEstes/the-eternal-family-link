@@ -772,7 +772,7 @@ This section is a quick reference for the three data areas that drive profile/me
   - `thread_id`
   - `family_group_key`
   - `title`
-  - `conversation_kind` (`general` | `topic`)
+  - `conversation_kind` (`general` | `topic` | `direct` for verified Famailink one-to-one sends)
   - `owner_person_id`
   - `created_by_person_id`
   - `created_by_email`

@@ -1,6 +1,9 @@
 /* eslint-disable @next/next/no-img-element -- Private media URLs require the signed-in viewer. */
 "use client";
 import { Tutorial } from "./Tutorial";
+import Link from "next/link";
+import { setNavigationDay } from "@/lib/home/navigation-day";
+import { startNavigation } from "@/lib/navigation-timing";
 
 import { type CSSProperties, type ChangeEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
@@ -83,6 +86,8 @@ type ConversationsClientProps = {
   initialCircles: ConversationCircle[];
   initialCircleId: string;
   initialConversationId: string;
+  sourcePost?:string;
+  sourceReply?:string;
 };
 type GroupDirectory = {
   people: PersonOption[];
@@ -206,6 +211,7 @@ export function ConversationsClient({
   initialCircles,
   initialCircleId: requestedCircleId,
   initialConversationId: requestedConversationId,
+  sourcePost,sourceReply,
 }: ConversationsClientProps) {
   const startCircleId = initialCircles.some((circle) => circle.circleId === requestedCircleId) ? requestedCircleId : "";
   const startConversationId = startCircleId ? requestedConversationId : "";
@@ -236,6 +242,18 @@ export function ConversationsClient({
   const [drafts,setDrafts]=useState<Record<string,string>>({});
   const [replies,setReplies]=useState<Record<string,string>>({});
   const postDraft=drafts[selectedConversationId] ?? "";
+  const sendKeys=useRef(new Map<string,{signature:string;id:string}>());
+  const [confirmReply,setConfirmReply]=useState<{topic:string;post:string;message:string;audience:string}|null>(null);
+  function sendFields(text:string,post=""){
+    const recipients=memberList.map(m=>m.personId);
+    const signature=JSON.stringify([text,post,recipients]);
+    let record=sendKeys.current.get(selectedConversationId);
+    if(!record||record.signature!==signature){
+      record={signature,id:crypto.randomUUID()};
+      sendKeys.current.set(selectedConversationId,record);
+    }
+    return {requestId:record.id,viewer:session.personId,recipients};
+  }
   const replyId=replies[selectedConversationId] ?? "";
   const setPostDraft=(text:string)=>setDrafts(current=>({...current,[selectedConversationId]:text}));
   const setReplyId=(id:string)=>setReplies(current=>({...current,[selectedConversationId]:id}));
@@ -825,9 +843,10 @@ export function ConversationsClient({
     try {
       if (!attachments.length) {
         const result = await fetchJson<{ post?: ConversationPost }>(url, {
-          method: "POST", body: JSON.stringify({ caption }),
+          method: "POST", body: JSON.stringify({ caption,...sendFields(caption) }),
         });
-        life.suggest(caption,"Conversation");
+        sendKeys.current.delete(selectedConversationId);
+        if(memberList.length>=3)life.suggest(caption,"Conversation");
         setPostDraft("");
         if (result.post) showSavedPost(result.post);
         setStatus({ tone: "info", message: result.post ? "Message sent." : "Message sent. Refresh the conversation to see it." });
@@ -893,9 +912,10 @@ export function ConversationsClient({
     try {
       const result = await fetchJson<{ comment?: ConversationComment }>(`/api/conversations/circles/${encodeURIComponent(selectedCircle.circleId)}/conversations/${encodeURIComponent(selectedConversation.conversationId)}/posts/${encodeURIComponent(postId)}/comments`, {
         method: "POST",
-        body: JSON.stringify({ commentText }),
+        body: JSON.stringify({ commentText,...sendFields(commentText,postId) }),
       });
-      life.suggest(commentText,"Reply");
+      sendKeys.current.delete(selectedConversationId);
+      if(memberList.length>=3)life.suggest(commentText,"Reply");
       setPostDraft("");
       setReplyId("");
       if (result.comment) {
@@ -1049,8 +1069,9 @@ export function ConversationsClient({
   const modalCircle = circles.find(circle => circle.circleId===memberGroup);
   const hint = <p className="group-hint">Each topic has its own group chat.</p>;
   const sendLabel = busy ? "Working…" : hasFailures ? "Retry unsent" : attachments.length > 1 ? `Send ${attachments.length}` : "Send";
-  function replyTo(post: ConversationPost) {
+  function replyTo(post: ConversationPost,question?:string) {
     if (attachments.length) { setStatus({tone:"info",message:"Send or remove the attached files before replying."}); return; }
+    if(question&&!postDraft.trim())setPostDraft(question);
     setReplyId(post.postId);
     requestAnimationFrame(() => input.current?.focus());
   }
@@ -1060,6 +1081,12 @@ export function ConversationsClient({
   }
   const topics = selectedConversation ? [selectedConversation, ...sortedConversations.filter(t=>t!==selectedConversation).slice(0,2)] : [];
   const memberList = selectedCircle?.members ?? [];
+  const audienceKey=JSON.stringify(memberList.map(m=>m.personId));
+  function sendOrReview(){
+    if(memberList.length>=3&&!attachments.length){
+      setConfirmReply({topic:activeThreadId,post:replyPost?.postId||"",message:postDraft,audience:audienceKey});
+    }else void (replyPost?createComment(replyPost.postId):createPost());
+  }
   const heading = selectedCircle && <header>
     <div className="chat-head">
       <button className="chat-icon conversation-back-button" aria-label={selectedConversationId ? "Back to conversations" : "Back to groups"}
@@ -1072,6 +1099,7 @@ export function ConversationsClient({
       <button className="chat-icon" aria-haspopup="dialog" disabled={busy} aria-label={selectedConversationId?"Conversation options":"Group options"} onClick={()=>setMenu("options")}><Icon name="menu" /></button>
     </div>
     {selectedConversationId && <nav className="chat-topics" aria-label="Conversations">
+      <Link href="/" className="chat-shortcut" prefetch={false} onNavigate={()=>{setNavigationDay();startNavigation("home");}}>Home</Link>
       {topics.map(t=><button className="chat-shortcut" key={t.conversationId} title={t.title}
         aria-current={t===selectedConversation?"page":undefined} disabled={busy} onClick={()=>switchTopic(t)}>
         <span>{t.title}</span>{unreadBadge(t.unreadCount)}</button>)}
@@ -1090,6 +1118,7 @@ export function ConversationsClient({
           <button className="primary-button" onClick={()=>setComposerOpen(true)}><Icon name="plus" size={18} />Add Group</button>
           <button className="inbox-options" aria-haspopup="dialog" onClick={()=>setMenu("settings")}><Icon name="menu" />Options</button>
         </div>
+        <a href="/memories" className="life-link">Memories</a>
         <a href="/family?tab=life" className="life-link">My life event suggestions</a>
         {life.panel}
         {!sortedCircles.length && <p className="inbox-empty">No groups yet. Add a group to start sharing.</p>}
@@ -1129,9 +1158,10 @@ export function ConversationsClient({
           {loadingConversations || loadingPosts || loadedThreadId !== activeThreadId || !selectedConversation ?
             <div>{(loadingConversations || loadingPosts) && <ActionFeedback pending={loadingConversations?"Loading conversations…":"Loading messages…"} />}</div> :
             <ShareThread key={activeThreadId} viewer={session.personId} members={memberList} posts={posts} memberStyle={styleFor}
+              source={activeThreadId===startConversationId&&sourcePost&&sourceReply?{post:sourcePost,reply:sourceReply}:undefined}
               unread={selectedConversation.unreadCount} lastRead={selectedConversation.memberLastReadAt}
               busy={busy} loading={loadingPosts} paging={paging} older={older} earlier={earlierMessages} onRead={acknowledge}
-              reply={replyTo} tag={openTagDialog} editing={Boolean(tagDialog || menu || memberGroup || managementDialog)}
+              reply={replyTo} tag={openTagDialog} editing={Boolean(tagDialog || menu || memberGroup || managementDialog || confirmReply)}
               remove={deletePost} removeComment={deleteComment} />}
           <footer>
           {life.panel}
@@ -1203,11 +1233,11 @@ export function ConversationsClient({
                 onKeyDown={event=>{
                   if (event.key==="Enter" && !event.shiftKey && !isMobileDevice && !event.nativeEvent.isComposing) {
                     event.preventDefault();
-                    if (canSendPost && !busy && !loadingPosts && !hasFailures) void (replyPost?createComment(replyPost.postId):createPost());
+                    if (canSendPost && !busy && !loadingPosts && !hasFailures) sendOrReview();
                   }
                 }} />
               <button className="chat-icon chat-send" type="button" disabled={busy || loadingPosts || !selectedConversation || !canSendPost}
-                onClick={()=>void (replyPost ? createComment(replyPost.postId) : createPost())}>
+                onClick={sendOrReview}>
                 <Icon name="send" /><span className="share-sr">{sendLabel}</span>
               </button>
             </div>
@@ -1215,6 +1245,16 @@ export function ConversationsClient({
         </>}
       </section>}
 
+      {confirmReply&&confirmReply.topic===activeThreadId&&<ShareDialog title="Send to group?" close={()=>setConfirmReply(null)}>
+        <p><strong>{selectedCircle?.title}</strong> · {memberList.filter(m=>m.personId!==session.personId).map(m=>m.displayName).join(", ")}</p>
+        <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{confirmReply.message}</p>
+        {confirmReply.audience!==audienceKey&&<p role="alert">Membership changed. Review your recipients again.</p>}
+        <button className="secondary-button" onClick={()=>setConfirmReply(null)}>Keep editing</button>
+        <button className="primary-button" disabled={busy||loadingPosts||confirmReply.audience!==audienceKey||
+          confirmReply.post!==(replyPost?.postId||"")||confirmReply.message!==postDraft} onClick={()=>{
+          setConfirmReply(null);void (replyPost?createComment(replyPost.postId):createPost());
+        }}>Send to group</button>
+      </ShareDialog>}
       {modalCircle && <ShareDialog title={modalCircle.title} close={()=>setMemberGroup("")}>
         <p className="conversation-meta">{modalCircle.members.length} {modalCircle.members.length===1?"member":"members"}</p>
         <ul className="member-list" aria-label="Group members">{modalCircle.members.map((member,i)=>

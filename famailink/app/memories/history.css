@@ -1,0 +1,16 @@
+.history{max-width:1000px;margin:26px auto;overflow-wrap:anywhere}
+.history header>p:first-child,.history-details>small:first-child{color:var(--accent-strong);font-weight:650;letter-spacing:.07em;text-transform:uppercase;font-size:12px}
+.history h1,.history h2{font:normal clamp(30px,4vw,44px)/1.1 Georgia,serif;margin:8px 0}
+.history p{margin:6px 0;line-height:1.5}
+.history form,.history-paging{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}
+.history input{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--ink);flex:1;min-width:150px;max-width:100%;font:inherit}
+.history-entry{display:grid;grid-template-columns:1.15fr 1fr;align-items:start;gap:22px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:18px}
+.history-entry img{width:100%;height:auto;max-height:480px;object-fit:contain;border-radius:13px;background:var(--accent-soft)}
+.history-entry>div{min-width:0}
+.history-entry>div:first-child p,.history small{color:var(--muted);font-size:14px}
+.history-details{display:grid;gap:12px}
+.history-details h2{font-size:clamp(24px,3vw,34px)}
+.history blockquote{margin:0;border-left:4px solid var(--accent-strong);background:var(--accent-soft);border-radius:0 12px 12px 0;padding:14px;white-space:pre-wrap}
+.history blockquote p{font:normal 20px/1.4 Georgia,serif;max-height:14em;overflow:auto}
+.history a{color:var(--accent-strong);font-weight:650}
+@media(max-width:700px){.history-entry{grid-template-columns:1fr;gap:10px;padding:12px}.history-entry img{max-height:320px}}

@@ -3366,12 +3366,12 @@ dialog.install-dialog {
   .app-tabs {
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(4, auto);
+    grid-template-columns: repeat(5, minmax(0,auto));
     gap: 2px;
   }
 
   .app-tab {
-    font-size: clamp(12px, 3.4vw, 14px);
+    font-size: clamp(11px, 3.15vw, 14px);
     display: grid;
     place-items: center;
     min-height: 44px;

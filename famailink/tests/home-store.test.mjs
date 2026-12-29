@@ -30,6 +30,11 @@ beforeEach(()=>{
     INSERT INTO people VALUES ('author','Rose',NULL,NULL);
     INSERT INTO share_threads VALUES ('g','famailink-person','person_group','active','Family');
     INSERT INTO share_thread_members VALUES ('g','author','TRUE',NULL),('g','member','TRUE','My family');`);
+  db.exec(`ALTER TABLE share_thread_members ADD COLUMN muted_until TEXT;
+    CREATE TABLE share_conversations(thread_id,conversation_id,title,conversation_kind,conversation_status);
+    CREATE TABLE share_conversation_members(thread_id,conversation_id,person_id,is_active,last_read_at);
+    CREATE TABLE share_posts(thread_id,conversation_id,post_id,author_person_id,author_display_name,created_at,post_status,file_id,family_group_key);
+    CREATE TABLE share_post_comments(thread_id,post_id,author_person_id,author_display_name,created_at,comment_status);`);
   db.function("nvl",(x,y)=>x??y);
   withConnection.mockImplementation(fn=>fn({execute:async(sql,binds)=>{
     const stmt=db.prepare(sql);
@@ -41,6 +46,26 @@ beforeEach(()=>{
   }}));
 });
 afterEach(()=>db.close());
+it("returns one exact destination per unread topic and honors live restrictions without duplicating dates", async()=>{
+  db.exec(`INSERT INTO share_conversations VALUES ('g','album','Photo','topic','active'),('g','dm','Dinner','direct','active');
+    INSERT INTO share_conversation_members VALUES ('g','album','member','TRUE','2026'),('g','dm','member','TRUE',NULL);
+    INSERT INTO share_posts(thread_id,conversation_id,post_id,author_person_id,author_display_name,created_at)
+      VALUES ('g','album','p','author','Rose','2027'),('g','dm','d','author','Rose','2026'),
+      ('g','album','old','author','Rose','2025'),('g','album','self','member','Me','2028');
+    INSERT INTO share_post_comments VALUES ('g','old','author','Rose','2028','active'),('g','p','author','Rose','2028','deleted');
+    INSERT INTO famailink_home_items(item_id,thread_id,item_kind,event_day) VALUES ('e','g','event','2027-01-14');`);
+  const home=await read();
+  expect(home.items).toHaveLength(1);
+  expect(home.inbox).toMatchObject({unread:3,chats:[{direct:true,topic:"dm",count:1},{direct:false,topic:"album",count:2}]});
+  db.exec("UPDATE share_thread_members SET muted_until='9999'");
+  expect((await read()).inbox).toEqual({unread:3,chats:[]});
+  db.exec("UPDATE share_thread_members SET muted_until=NULL; INSERT INTO famailink_person_blocks VALUES ('member','author')");
+  expect((await read()).inbox.chats).toEqual([]);
+  db.exec("DELETE FROM famailink_person_blocks; UPDATE share_conversation_members SET is_active='FALSE' WHERE conversation_id='dm'; UPDATE share_posts SET post_status='deleted' WHERE post_id='old'");
+  expect((await read()).inbox.unread).toBe(1);
+  db.exec("UPDATE share_thread_members SET is_active='FALSE' WHERE person_id='member'");
+  expect((await read()).inbox).toEqual({unread:0,chats:[]});
+});
 it("batches calendar facts while enforcing Vitals grants and omitting private details", async () => {
   const profiles = ["a","b"].map(id => ({ id, name: id, canVitals: true, subscribed: true }));
   homeProfiles.mockResolvedValue(profiles);
@@ -62,7 +87,6 @@ it("prefers the canonical headshot, excludes conversation images and respects se
     CREATE TABLE media_assets(media_id TEXT,file_id TEXT,media_kind TEXT,thumbnail_object_key TEXT,
       original_object_key TEXT,photo_date TEXT,created_at TEXT);
     CREATE TABLE media_links(media_id TEXT,entity_id TEXT,entity_type TEXT,usage_type TEXT);
-    CREATE TABLE share_posts(file_id TEXT,family_group_key TEXT);
     INSERT INTO media_assets VALUES
       ('1','portrait','image','head shot','full','2019',NULL),
       ('2','family','image',NULL,'family','2020',NULL),
@@ -70,7 +94,7 @@ it("prefers the canonical headshot, excludes conversation images and respects se
       ('4','orphan','image','orphan','efl-media/famailink/share/file','2022',NULL),
       ('5','movie','video','film','clip','2023',NULL);
     INSERT INTO media_links SELECT media_id,'alice','person','photo' FROM media_assets;
-    INSERT INTO share_posts VALUES ('group','famailink-person');`);
+    INSERT INTO share_posts(file_id,family_group_key) VALUES ('group','famailink-person');`);
   const result=await read();
   expect(result.milestones[0]).toMatchObject({connection:relative.connection,photo:{headshot:true,url:"/api/media/object?key=head%20shot"}});
   expect(JSON.stringify(result.people)).not.toMatch(/connection|photo|canMedia/);
@@ -81,6 +105,26 @@ it("prefers the canonical headshot, excludes conversation images and respects se
   relative.canMedia=true;
   relative.canVitals=false;
   expect((await read()).milestones).toEqual([]);
+});
+it("offers only enabled, eligible direct recipients, independently of group access",async()=>{
+  const person={id:"author",name:"Rose",birthDate:"1995-01-12",subscribed:true,canVitals:true,inShareDirectory:true};
+  homeProfiles.mockResolvedValue([person]);
+  await publishHomeItem("author",base);
+  const targets=async(viewer)=>{
+    const result=await read(viewer);
+    return [result.milestones[0]?.directRecipientId,result.items[0].directRecipientId];
+  };
+  expect(await targets()).toEqual([undefined,undefined]);
+  db.exec("INSERT INTO user_access VALUES ('author','TRUE'); INSERT INTO famailink_app_access VALUES ('author','TRUE')");
+  expect(await targets()).toEqual(["author","author"]);
+  expect(await targets("author")).toEqual([undefined,undefined]);
+  db.exec("INSERT INTO attributes VALUES ('person','author','death',NULL)");
+  expect(await targets()).toEqual([undefined,undefined]);
+  db.exec("DELETE FROM attributes");
+  person.inShareDirectory=false;
+  expect(await targets()).toEqual([undefined,undefined]);
+  homeProfiles.mockResolvedValue([]);
+  expect(await targets()).toEqual([undefined,undefined]);
 });
 it("returns only authorized groups and posts, without raw private dates",async()=>{
   expect((await read()).groups).toEqual([{id:"g",name:"My family",size:2}]);

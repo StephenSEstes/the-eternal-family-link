@@ -417,6 +417,7 @@ export async function homeProfiles(viewerPersonId: string): Promise<Profile[]> {
     const category = preview.viewerToTargetRelationships[0]?.category;
     rows.push({
       id: targetPersonId, name: person.displayName, relation: category ? RELATIONSHIP_LABELS[category] : "",
+      inShareDirectory: targetPersonId !== viewerPersonId && !hits.has("extended_family"),
       subscribed: preview.subscription.isSubscribed,
       defaultSubscribed: evaluateSubscriptionDefault(state.subscriptionDefaults, hits).allowed,
       canVitals, birthDate: canVitals ? person.birthDate : "",

@@ -10,7 +10,7 @@ import { NavigationLabel } from "@/components/NavigationLabel";
 import { useShareUpdates } from "./useShareUpdates";
 
 type FamailinkChromeProps = {
-  active: "home" | "tree" | "conversations" | "coming" | "administration";
+  active: "home" | "tree" | "conversations" | "coming" | "administration" | "memories";
   username: string;
   personId: string;
   unread?: number;
@@ -51,7 +51,7 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
   }
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
-    if (active !== "home") finishNavigation(active);
+    if (active !== "home" && active !== "memories") finishNavigation(active);
   }, [active]);
   const [badge, setBadge] = useState({ personId, count: 0 });
   useShareUpdates(unread===undefined ? personId : "", async () => {
@@ -86,6 +86,9 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
         <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations" onNavigate={() => { if (active !== "conversations") startNavigation("conversations"); }} aria-current={active === "conversations" ? "page" : undefined}>
           <NavigationLabel>Share</NavigationLabel>
           {total>0 && <span className="nav-unread" aria-label={total+" unread messages"}>{total>99?"99+":total}</span>}
+        </Link>
+        <Link className={`app-tab${active === "memories" ? " is-active" : ""}`} href="/memories" prefetch={false} aria-current={active === "memories" ? "page" : undefined}>
+          <NavigationLabel>Memories</NavigationLabel>
         </Link>
         <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree" onNavigate={() => { if (active !== "tree") startNavigation("tree"); }} aria-current={active === "tree" ? "page" : undefined}>
           <NavigationLabel>Family Tree</NavigationLabel>
@@ -140,7 +143,7 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
         ) : null}
       </div>
     </header>
-    {active!=="conversations" && <Tutorial page={active}/>}
+    {active!=="conversations" && active!=="memories" && <Tutorial page={active}/>}
     </>
   );
 }

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Icon, initials, ShareDialog } from "./ShareUI";
 import type { ConversationPost, ConversationComment } from "./ConversationsClient";
 import { groupMediaPosts } from "@/lib/media/album";
+import {sourcePath,type MemoryRef} from "@/lib/media/history";
 
 type Message = {
   key: string; author: string; name: string; text: string; time: string;
@@ -36,17 +37,19 @@ export function quoteText(post: ConversationPost) {
 }
 
 type Props = {
+  source?:MemoryRef;
   posts: ConversationPost[]; viewer: string; members: {personId:string; displayName:string}[];
   memberStyle: (id: string) => CSSProperties; lastRead?: string; unread: number;
   loading: boolean; busy: boolean; older: string; paging: boolean; earlier: () => void;
-  onRead: (through: string) => void; reply: (post: ConversationPost) => void;
+  onRead: (through: string) => void; reply: (post: ConversationPost,question?:string) => void;
   remove: (id: string) => void; removeComment: (post: string, comment: string) => void;
   tag: (post: ConversationPost) => void; editing: boolean;
 };
 
 export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unread, loading, busy, older, paging,
-  earlier, onRead, reply, remove, removeComment, tag, editing }: Props) {
+  earlier, onRead, reply, remove, removeComment, tag, editing, source }: Props) {
   const messages = useMemo(() => timeline(posts), [posts]);
+  const target=source&&messages.find(m=>m.post.postId===source.post&&m.comment?.commentId===source.reply)?.key;
   const log = useRef<HTMLDivElement>(null);
   const bottom = useRef(true);
   const nodes = useRef(new Map<string, HTMLElement>());
@@ -83,7 +86,7 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
     const old = previousIds.current;
     previousIds.current = ids;
     if (!old) {
-      const node = boundary && nodes.current.get(boundary);
+      const node = target?nodes.current.get(target):boundary && nodes.current.get(boundary);
       if (node) {
         el.scrollTop = node.offsetTop - 32;
       } else el.scrollTop = el.scrollHeight;
@@ -98,7 +101,7 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
       if (count) setNewCount(n => n + count);
     }
     track();
-  }, [messages, posts, viewer, loading, boundary]);
+  }, [messages, posts, viewer, loading, boundary,target]);
   useEffect(() => {
     if (loading || away || editing || viewId || actions || !previousIds.current) return;
     function receipt() {
@@ -131,6 +134,7 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
   }
   return <div className="chat-body">
     <div ref={log} className="chat-log conversation-posts" role="log" aria-label="Messages" onScroll={track}>
+      {source&&!target&&<p role="status">The linked reply is unavailable.</p>}
       {older && <button className="chat-earlier" type="button" disabled={paging} onClick={() => {
         const key = messages[0]?.key, node = nodes.current.get(key);
         if (node && log.current) position.current = {key, offset:node.offsetTop - log.current.scrollTop};
@@ -154,7 +158,8 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
             for (const id of ids) { if (node) nodes.current.set(id,node); else nodes.current.delete(id); }
           }}>
             {!own && <span aria-hidden="true" className="chat-avatar">{initials(name)}</span>}
-            <div className="chat-bubble conversation-post-bubble">
+            <div className="chat-bubble conversation-post-bubble" style={target===key?{outline:"3px solid var(--accent-strong)",outlineOffset:2}:undefined}>
+              {target===key&&<strong>Original reply</strong>}
               <div className="chat-byline">
                 <strong>{imported ? message.name + (matched && matched !== message.name ? " (" + matched + ")" : "") : name}</strong>
                 <time dateTime={time}>{time && date.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</time>
@@ -165,6 +170,8 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
                 <span>{sender(post.authorPersonId,post.authorDisplayName)} · {quoteText(post)}</span>
               </button>}
               {text && <p className="chat-message">{text}</p>}
+              {comment&&post.media?.mediaKind==="image"&&members.length>=3&&!post.postId.startsWith("wa-")&&
+                <Link href={sourcePath(post.postId,comment.commentId)} prefetch={false} style={{color:"inherit",textDecoration:"underline"}}>View memory</Link>}
               {!comment && post.media && <div className="chat-photos conversation-album" aria-label={group.length+" attachments"}>
                 {group.slice(0,4).map((tile,n) => {
                   const file = tile.media!;
@@ -214,6 +221,9 @@ export function ShareThread({ posts, viewer, members, memberStyle, lastRead, unr
         {media.mediaKind==="image" && <div className="photo-links">
           {media.taggedPeople?.map(person => <Link key={person.personId} href={`/tree?personId=${encodeURIComponent(person.personId)}`}>{person.displayName}</Link>)}
           <button disabled={busy} onClick={() => tag(viewed)}>Photo Memories</button>
+          {members.length>=3&&!viewed.postId.startsWith("wa-")&&<button disabled={busy} onClick={()=>{
+            setViewId("");reply(viewed,"What’s the story behind this photo?");
+          }}>Ask about this photo</button>}
         </div>}
         <div className="viewer-actions">
           <button disabled={busy} onClick={() => { setViewId(""); reply(viewed); }}><Icon name="reply" size={18} />Reply</button>

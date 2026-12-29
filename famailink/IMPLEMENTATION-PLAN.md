@@ -1,8 +1,8 @@
 # Famailink implementation plan
 
-**December 27, 2026 · Product direction and proposed engineering sequence**
+**December 28, 2026 · Product direction and proposed engineering sequence**
 
-**The first milestone is a reply from Home.** A member opens Home, sees who is waiting, opens the right conversation, replies, then sees the next family date. This must work with personalization off, without an AI service, and without copying a message into a second inbox.
+**One milestone connects Home, Share and Memories.** A member can reply privately, ask about a group photo, check a family date and find an attributed answer later. Life Stories are deferred. This release uses the existing schema.
 
 The longer-term product promise is that ordinary conversations and photos can build a private, ad-free family history. The test is whether a relative can find a memory, understand who contributed it and recover the original source years later.
 
@@ -13,8 +13,8 @@ This plan records Steve’s priorities and the [product assessment](PRODUCT-STRA
 | 0 | Verified baseline | Can the team reproduce current behavior and restore a family’s records and media? |
 | 0A | Responsive signed-in navigation | Can Home, Share and Tree load without database setup or redundant reads and keep permissions current? |
 | 0B | Repeat navigation under 500 ms | Do all three screens meet the budget with current permissions and no regression against the reviewed baseline? |
-| 1 | Home and Share | Can a person find and answer the right conversation without missing a family date? |
-| 2 | One sourced memory | Can a relative recover the story, correct it and control access? |
+| 0C | Device, privacy and recovery validation | Do real phones, larger families, account changes and isolated restore pass? |
+| 1A + 1B + 1C + 2 | [Connected family experience](#connected-family-experience) | Can a person reply and find the original photo and answer while retaining current access controls? |
 | 3 | More and interviews | Do optional questions lead people to features they value without surprising them about sharing? |
 | 4 | Adaptive Home | Does local learning improve voluntary participation while preserving trust? |
 | 5 | Two independent decisions | Does generation justify its cost and risk? Are families ready to pay for preservation? |
@@ -54,7 +54,7 @@ Repository review of `famailink-mvp` at `bdaefb9`, plus the current working tree
 
 ## Phased delivery
 
-The first three phases form the minimum useful product test. Start privacy and recovery work immediately. Run each release through the checks below. The phases describe dependencies, not promised dates.
+Keep Phase 0C open alongside the combined milestone. Steve approved the [offline walkthrough](../docs/prototypes/famailink/index.html#connected) for local implementation. Pilot expansion and deployment require separate decisions.
 
 ### 0 · Establish a trustworthy baseline
 
@@ -120,7 +120,26 @@ The live checks passed for the inbox count, recipient list, group picker, permit
 
 **Implementation and production benchmark complete.** Steve approved the Live 0B column above as the [release baseline](scripts/navigation-budget.mjs) on December 28, 2026. Flag any increase in a screen’s median or p95, even below 500 ms. Physical phones on Wi-Fi and cellular and larger active families remain separate [open validation tasks](../TODO.md#active), along with the remaining access and recovery checks.
 
-### 1 · Put communication first on Home
+### Connected family experience
+
+**December 28, 2026.** Steve approved release using existing records. Keep the photo and discussion in Share. Check both memberships, blocks, deleted sources, direct threads and import exclusions on each lookup. Defer Life Stories and AI, including new storage.
+
+Use the independent c9112e9 reference application and the separately verified pre-change working copy for comparisons. Neither contains production credentials or a family database. A source archive does not satisfy the Phase 0C recovery exercise.
+
+**One development cycle, four testable checkpoints.** Previously the plan stopped at sending a message and treated memory retrieval as a later project. Designing these together lets us test whether a reply can still be found after later messages, while keeping the original audience intact. Existing phase IDs remain for traceability.
+
+| Checkpoint | Member experience | Evidence before integration |
+| --- | --- | --- |
+| 1A · Eligible activity | See who is waiting and where the reply goes. | Match Home and Share across direct, group, muted, blocked, duplicate and withdrawn messages. Distinguish messages from conversations. |
+| 1B · One Home card | Open the right thread or advance without marking it read. Dates come before optional prompts. | Check swipe, keyboard, unread counts, failed refresh, calendar and a new arrival while composing. |
+| 1C · Respond | Reply privately or review the group audience before sending. Return to the next Home priority. | Prove recipient, cancellation, draft recovery, retry without duplication, stale permission denial and two-device read state. |
+| 2. Recover the original | Search by a word in a reply and follow its exact link. | Verify attribution, older replies, blocks and revocation. |
+
+**Review scenario.** Reply to Emma privately. Ask who took the canoe photo in Family album. Rose’s scripted reply supplies the recollection. Check the dates on Home, then search Memories for “anniversary” and open the original photo reply. Remove access and verify that search and old links no longer return it.
+
+**Release gate.** Compare all three destinations against the approved Phase 0B values and flag any slower median or p95. Require both below 500 ms and feedback within 100 ms. Verify access on a deployed fixture with multiple accounts. Restore the Phase 0B app for a full rollback without deleting conversations. Resolve any disclosure, failed restore or delivery defect before expanding the pilot.
+
+#### 1A–1C · Home and Share details
 
 1. **Read before writing.** Build a small server-side summary from existing authorized Share queries and `GET /api/home`. Include a stable destination, audience type, permitted display label, unread count, last activity and dates. Keep message bodies and attachment URLs out of the ranking input. Batch reads and reuse refresh signals. Start with no schema change.
 2. **Resolve a count mismatch.** The app badge sums unread messages. The prototype counts unread conversations. For example, three messages in one conversation produce one card. Label each count explicitly and use the same eligibility rules. If the destination cannot be verified, open Share instead of guessing from group size.
@@ -130,13 +149,9 @@ The live checks passed for the inbox count, recipient list, group picker, permit
 
 **Exit** — With learning disabled and with a strong game preference, prove the same order for an unread direct message, group message, dinner, birthday and anniversary. Swiping changes no unread state. Removing access clears the corresponding card, count and deep link. Verify cancellation, expired sessions, two-device read reconciliation and a message arriving mid-reply. Roll back to the existing Home board without undoing messages.
 
-### 2 · Turn one conversation into a recoverable memory
+#### 2. Searchable Memories
 
-- Start with one permitted group photo and one attributed reply. Preserve references to the original circle, conversation, post, comment, media and author. Keep event dates, precision and competing recollections distinct. Leave private texts and game guesses out of automatic history.
-- Add a searchable Memories view by person, place, date and event. Start with an authorized query over existing sources. Review any missing storage or index requirements before a migration. Use the original media wherever possible.
-- Create a private, editable draft with a source link. Require review before publishing. Evaluate both story and source access on every read. A profile tag cannot expand the source audience. On deletion or revocation, suppress derived snippets, search entries, prompts and exports. Define what happens to previously downloaded copies before a live trial.
-
-**Exit** — In the pilot, find the canoe photo after intervening replies, recover the exact answer, correct an uncertain date without changing the original, then withdraw access. Verify an unrelated account cannot discover the memory. Keep the manual path usable with all optional analysis off.
+Find a group photo and its original comment by name, place, date or words in the conversation. Check exact links and suppress removed sources, blocked authors and private discussions. No independent narrative, publication or history index is part of this release.
 
 ### 3 · Introduce interests, More and private interviews
 
@@ -211,6 +226,7 @@ The table assumes every active member uses the stated volume. For partial adopti
 | 1A. Specify the eligible conversation summary and ordering | Engineering | Fixtures for direct, group, muted, blocked, withdrawn, duplicate and stale activity |
 | 1B. Integrate one read-only card and shortcuts | Product and engineering | Desktop, keyboard, iPhone and Android walkthroughs, including a failed or late refresh |
 | 1C. Reuse the verified composer and pilot the complete return journey | Engineering and QA | Correct recipient, retry without duplication, read-state reconciliation and rollback demonstrated |
+| 2. Search and reopen a memory | Product, engineering and QA | Original source, attribution, denial after removal and no extra read receipt |
 
 For every code phase, run `npm run lint --prefix famailink`, `npm test --prefix famailink`, `npx --no-install tsc --noEmit` from inside `famailink` for the type check, and `npm run build --prefix famailink` from the repository root. Extend existing Home, Share, privacy, media and notification tests. Validate in an authorized deployed test environment with controlled accounts. Verify a release after deployment through the reviewed production validation procedure. Local viewport tests alone cannot approve a release.
 

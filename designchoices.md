@@ -1,5 +1,13 @@
 # Design Choices
 
+## 2026-12-28 · Connected family experience (approved for implementation)
+
+Steve approved Memories between Share and Family Tree so the original discussion and the family history are one tap apart. Keep Coming last, the existing privacy menu and the Phase 0B regression rules. The five main destinations are Home, Share, Memories, Family Tree and Coming.
+
+Use the existing conversation kind to mark a newly verified one-to-one send as direct. A two-member group alone is ambiguous. Never infer a direct conversation from group size. Keep group messages and already-shared history in Share under the existing rules. Exclude private threads, imported pilot material, blocked contributors and ambiguous two-person sources from memory discovery.
+
+Steve requested a practical release using the existing schema. Memories reads the original Share photo and exact comment after checking current group and topic access. This avoids copies, sync work and competing access rules. Life Stories, AI processing and new storage are deferred. Revisit storage when a separate editable narrative has a demonstrated need. No private drafts or publication API in this release.
+
 ## 2026-12-28 · Famailink Phase 0B performance budget (live)
 
 Require sub-500 ms median and p95 repeat navigation for Home, Share and Tree. Flag slower readings even if the budget still passes. Compare releases against the reviewed production timings, using actual content readiness and a separate first visit. Keep test results anonymous and report misses to Steve. Do not collect family activity in production to run this check.
@@ -68,7 +76,7 @@ Steve approved implementation and deployment on December 26 because returning fr
 
 ## 2026-12-23
 
-- **Famailink navigation.** Use Home, Share, Family Tree and Coming in that order. Steve requested putting Share second and using the space freed by the duplicate Privacy tab to describe ideas for Famailink. Privacy & Notifications stays under the initials in the upper right. Existing URLs and administrator permissions stay the same.
+- **Famailink navigation.** Updated December 28, 2026. Use Home, Share, Memories, Family Tree and Coming. Privacy & Notifications stays under the initials in the upper right. Existing URLs and administrator permissions stay the same.
 
 - **Private suggestions on Coming.** Steve approved replacing the read-only page with a fixed list of plans and a private form for ideas and improvements. The list alone gave members no way to contribute. Keep submitted names and messages separate from the list, family posts, alerts and email. Only the author and current Famailink administrators can read a submission. Recheck access for each page of results and use one ID per draft so retries do not duplicate a submission. Prototype review deferred.
 

@@ -14,7 +14,7 @@ import { buildDirectory, recipients, type Selection } from "./audience";
 import type { GroupItem, HomePerson } from "./calendar";
 
 const format = { outFormat: oracledb.OUT_FORMAT_OBJECT };
-const enabled = `SELECT a.person_id FROM famailink_app_access a WHERE a.is_enabled='TRUE'
+export const enabled = `SELECT a.person_id FROM famailink_app_access a WHERE a.is_enabled='TRUE'
   AND EXISTS (SELECT 1 FROM user_access u WHERE u.person_id=a.person_id
     AND LOWER(TRIM(NVL(u.is_enabled,'TRUE'))) IN ('true','1','y','yes'))`;
 

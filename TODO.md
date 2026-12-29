@@ -4,6 +4,34 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Release connected Home, Share and Memories using the existing schema (2026-12-28)
+  Priority: High
+  - Steve approved deployment. This scope supersedes story-related steps below. Keep the single-reply experiment outside the released app. No migration, new storage, generated narrative, AI service or background processing.
+  - Use the existing calendar and Share reads for priority cards. Verify direct versus group, mute and block rules, reviewed recipients, retry and navigation. Keep the five tabs and searchable group photo replies with exact links. Recheck live permissions and reject expired or mismatched sessions.
+  - Run lint, types, automated tests and build. Ship a clean archive of the approved revision to the linked Famailink project. Check protected routes and signed-in access on the staged version and after promotion. Use isolated disposable test data, verify cleanup and preserve the prior deployment for rollback.
+  - Compare 20 repeat visits per screen with Phase 0B including feedback, medians and p95. Flag any regression, retain device and large-family checks, record results and push the approved release changes. Stop promotion on a disclosure or broken flows.
+
+- [ ] Deferred · Review the proposed AI Life Stories prototype with Steve when needed (2026-12-28)
+  Priority: Deferred
+  - Use fictional data in docs/prototypes/famailink/prototype.html only. Connect an album photo, an attributed Share reply, an interview and an event into one reviewable chapter. Identify the evidence and uncertainty behind the text. Keep private chats and unapproved content out.
+  - Show a private draft, background preparation, corrections, source selection, reviewed readers and explicit publication. Compare reader views before and after loss of access or consent. Withhold affected text, allow a fresh draft from remaining evidence and keep Home communications first.
+  - Rebuild index.html with the prototype build script. Exercise wide and phone layouts, keyboard, empty, failed, retry, blocked and reset paths. Record simplifications and give Steve the clickable review. No live processing, API changes, app changes or schema changes in this review.
+
+- [ ] Implement the connected family experience after Steve’s walkthrough approval (2026-12-28)
+  Priority: High
+  - Before changes, archive the committed Phase 0B application at c9112e9 and the tracked workspace including unfinished Home code separately. Verify extraction, file hashes and the independent test run. Keep secrets, deployment links and real records out.
+  - 1A. Reproduce the gap with unread comments, muted groups, revoked membership, deleted posts and direct messages. Reuse calendar and activity paths. Return minimal authenticated conversation metadata with Home and refresh via existing Share signals. Require live group and topic membership. Never classify a group by size alone or send message bodies to the ranker.
+  - 1B. Present one keyboard and swipe accessible Home card. Prioritize direct unread, group unread, dates and announcements. Preserve calendar, reminders, subscription, install and announcement tools. Mark read only when the exact Share thread opens. Preserve drafts and provide retry on failure.
+  - 1C. Integrate the existing private and group composer, verify the recipient set before writing, show group review, preserve failed drafts and use a stable request ID to reconcile an uncertain send. Keep links to the exact original reply and permit photo follow-ups in Share.
+  - 2. Provide a Memories tab between Share and Family Tree. Read original Share sources under current permissions. Defer independent stories, new tables and AI processing.
+
+- [ ] Review the connected family experience · Phases 1A, 1B, 1C and 2 (2026-12-28)
+  Priority: High
+  - Steve approved the [plan](famailink/IMPLEMENTATION-PLAN.md#connected-family-experience) and [fictional walkthrough](docs/prototypes/famailink/index.html#connected) for local implementation. Deployment remains separate.
+  - Connect a private reply and confirmed group question to an attributed answer, family reminders and searchable memory. The story editor remains a prototype only.
+  - Rebuild the standalone preview. Verify desktop, phone-sized layout, keyboard, unread state, failure and retry, source links, corrections, removal, empty results and reset. Ask Steve to review before implementation.
+  - After separate approval, deliver one milestone with four checkpoints. Use authorized Home and Share reads, direct links and existing send actions. Check any missing storage with Steve before migration. Verify access, recovery, Phase 0B timings and rollback at each checkpoint. Keep Phase 0C open.
+
 - [ ] Validate Phase 0B navigation on physical phones (2026-12-28)
   Priority: High
   - Run the [signed-in circuit](famailink/README.md#navigation-performance) on physical phones over Wi-Fi and cellular. Record first visits separately and compare median and p95 over 20 repeats per screen. Report the device and network, feedback delays and any missed targets.

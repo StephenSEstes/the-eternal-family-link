@@ -89,10 +89,32 @@ it("guards the default screen and loads Home for a signed-in member with a profi
   expect(host.querySelector("dialog").textContent).toContain("No photo available");
   expect(host.querySelector("dialog img")).toBeNull();
 });
-it("puts Share second and Coming last while keeping privacy in the initials menu",async()=>{
+it("keeps the Home card short, advances without marking read, and links to the exact chat",async()=>{
+  data.inbox={unread:3,chats:[
+    {direct:true,topic:"direct",group:"pair",label:"Emma",title:"Dinner",count:2},
+    {direct:false,topic:"photos",group:"family",label:"Family",title:"Album",count:1}
+  ]};
+  await render();
+  const card=()=>host.querySelector(".today-card");
+  expect(card().textContent).toContain("Message from Emma");
+  expect(card().querySelector("a").getAttribute("href")).toBe("/conversations?circleId=pair&conversationId=direct");
+  expect(host.querySelector(".nav-unread").textContent).toBe("3");
+  expect(host.textContent).toContain("2 unread chats");
+  await click(button("Next"));
+  expect(card().querySelector("a").getAttribute("href")).toBe("/conversations?circleId=family&conversationId=photos");
+  await act(()=>card().dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true})));
+  expect(card().textContent).toContain("Alice’s birthday");
+  await click(button("Got it"));
+  expect(host.querySelector(".h-entry").textContent).toContain("Alice");
+  expect(writes).toEqual([]);
+  expect(host.querySelector("details").open).toBe(false);
+  await click(button("Calendar (1)"));
+  expect(host.querySelector("details").open).toBe(true);
+});
+it("puts Memories between Share and Tree while keeping privacy in the initials menu",async()=>{
   await render();
   expect([...host.querySelectorAll("nav a")].map(link=>[link.textContent,link.getAttribute("href")])).toEqual([
-    ["Home","/"],["Share","/conversations"],["Family Tree","/tree"],["Coming","/coming"]
+    ["Home","/"],["Share","/conversations"],["Memories","/memories"],["Family Tree","/tree"],["Coming","/coming"]
   ]);
   expect(host.querySelector('a[href="/administration"]')).toBeNull();
   const account=host.querySelector(".account-trigger");
@@ -189,6 +211,87 @@ it("labels a family image and leaves the anniversary dialog alone",async()=>{
   await click(host.querySelector('[aria-label="Close"]'));
   await click(host.querySelectorAll(".h-entry")[1]);
   expect(host.querySelector("dialog img,dialog ol")).toBeNull();
+});
+function eventData() {
+  data.milestones=[];
+  data.items=[{kind:"event",id:"dinner",title:"Dinner",groupId:"family",author:"Alice",directRecipientId:"a",
+    date:data.today,time:"",location:"",text:"At the lake",createdAt:"2026-12-20T00:00:00Z"}];
+}
+const pair=()=>Response.json({circle:{circleId:"pair",members:[{personId:"me"},{personId:"a"}]}});
+const sent=()=>Response.json({conversation:{conversationId:"topic"}});
+it("opens an editable birthday greeting and uses only the exact pair on send",async()=>{
+  data.milestones[0].directRecipientId="a";
+  await render();
+  await click(host.querySelector(".h-entry"));
+  await click(button("Send birthday message"));
+  const draft=host.querySelector("dialog textarea");
+  expect(draft.value).toContain("Happy birthday");
+  expect(writes).toEqual([]);
+  draft.value="Have a wonderful day!";
+  fetch.mockResolvedValueOnce(pair()).mockResolvedValueOnce(sent());
+  await submit();
+  const calls=fetch.mock.calls.slice(-2);
+  expect(calls[0][0]).toBe("/api/conversations/circles");
+  expect(JSON.parse(calls[0][1].body).memberPersonIds).toEqual(["a"]);
+  expect(calls[1][0]).toBe("/api/conversations/circles/pair/conversations");
+  expect(JSON.parse(calls[1][1].body)).toEqual({title:"Alice’s birthday",initialMessage:"Have a wonderful day!",
+    requestId:expect.any(String),viewer:"me",recipients:["me","a"],directRecipient:"a"});
+  expect(host.textContent).toContain("Message sent to Alice");
+});
+it("keeps a private event draft private even on failure, then retries to the author",async()=>{
+  eventData();
+  await render();
+  await click(host.querySelector(".h-entry"));
+  await click(button("Message Alice privately"));
+  const draft=host.querySelector("dialog textarea");
+  draft.value="Can I arrive early?";
+  fetch.mockResolvedValueOnce(Response.json({circle:{circleId:"family",members:[{personId:"me"},{personId:"a"},{personId:"b"}]}}));
+  const count=fetch.mock.calls.length;
+  await submit();
+  expect(fetch).toHaveBeenCalledTimes(count+1);
+  expect(host.querySelector('dialog [role="alert"]')).toBeTruthy();
+  expect(draft.value).toBe("Can I arrive early?");
+  fetch.mockResolvedValueOnce(pair()).mockResolvedValueOnce(sent());
+  await submit();
+  expect(fetch.mock.calls.at(-1)[0]).toBe("/api/conversations/circles/pair/conversations");
+});
+it("uses the original event group, names the audience and blocks a second send",async()=>{
+  eventData();
+  data.groups.unshift({id:"other",size:3,name:"Other"});
+  await render();
+  await click(host.querySelector(".h-entry"));
+  await click(button("Message entire group"));
+  expect(host.querySelector("dialog").textContent).toContain("Family (2 members)");
+  await submit();
+  expect(writes).toEqual([]);
+  const message=host.querySelector("textarea");
+  expect(host.querySelector('[role="alert"]').textContent).toContain("Write a message");
+  message.value="See you there!";
+  await act(async()=>message.dispatchEvent(new Event("input",{bubbles:true})));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  fetch.mockResolvedValueOnce(Response.json({circle:{circleId:"family",members:[{personId:"me"},{personId:"a",displayName:"Alice"}]}}));
+  await submit();
+  expect(host.querySelector("dialog").textContent).toContain("Send to Alice?");
+  expect(message.readOnly).toBe(true);
+  let finish;
+  fetch.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const count=fetch.mock.calls.length;
+  await submit();
+  await submit();
+  expect(fetch).toHaveBeenCalledTimes(count+1);
+  const [url,opts]=fetch.mock.calls.at(-1);
+  expect(url).toBe("/api/conversations/circles/family/conversations");
+  expect(JSON.parse(opts.body)).toEqual({title:"Dinner",initialMessage:"See you there!",requestId:expect.any(String),viewer:"me",recipients:["me","a"]});
+  await act(async()=>finish(sent()));
+  expect(host.textContent).toContain("Message sent to Family");
+});
+it("keeps the group option when the author cannot receive a direct message",async()=>{
+  eventData();
+  delete data.items[0].directRecipientId;
+  await render();
+  await click(host.querySelector(".h-entry"));
+  expect(button("Message Alice privately")).toBeUndefined();
+  expect(button("Message entire group")).toBeTruthy();
 });
 it("keeps a failed event draft and reuses its id on retry",async()=>{
   await render();await click(button("Add event"));

@@ -8,6 +8,8 @@ type ConversationsPageProps = {
   searchParams: Promise<{
     circleId?: string;
     conversationId?: string;
+    postId?: string;
+    commentId?: string;
   }>;
 };
 
@@ -38,6 +40,8 @@ async function loadShare({ searchParams }: ConversationsPageProps) {
       initialCircles={circles}
       initialCircleId={normalize(params.circleId)}
       initialConversationId={normalize(params.conversationId)}
+      sourcePost={normalize(params.postId)}
+      sourceReply={normalize(params.commentId)}
     />
   );
 }

@@ -902,11 +902,12 @@ async function insertPost(
     familyGroupKey: string;
     actor: SessionActor;
     caption: string;
+    requestPostId?:string;
     fileId?: string;
     createdAt: string;
   },
 ) {
-  const postId = newId("post");
+  const postId = input.requestPostId || newId("post");
   await connection.execute(
     `INSERT INTO share_posts (
        post_id,
@@ -1096,19 +1097,53 @@ export async function createCircleConversation(input: {
   circleId: string;
   title: string;
   initialMessage?: string;
-}): Promise<CircleConversation> {
+  review?: { requestId:string; recipients:string[]; direct:string };
+}): Promise<CircleConversation & {replayed?:boolean}> {
   const actorPersonId = normalize(input.actor.personId);
   const circle = await getConversationCircleForPerson(input.circleId, actorPersonId);
   if (!circle) throw new Error("group_not_found_or_not_member");
   const title = normalize(input.title) || "General";
   const memberIds = circle.members.map((member) => member.personId);
   const createdAt = nowIso();
-  const conversationId = newId("conv");
+  const review=input.review;
+  const conversationId = review ? "conv_"+createHash("sha256").update(JSON.stringify([actorPersonId,review.requestId])).digest("hex").slice(0,32) : newId("conv");
   const initialMessage = normalize(input.initialMessage);
 
-  return withConnection(async (rawConnection) => {
+  const replay = await withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
     try {
+      if(review){
+        // Use the membership writer's lock. Never send to a different set after review.
+        const locked=await connection.execute(`SELECT thread_id FROM share_threads WHERE thread_id=:circleId
+          AND family_group_key='famailink-person' AND LOWER(TRIM(NVL(thread_status,'active')))<>'archived' FOR UPDATE`,
+          {circleId:circle.circleId}, OUT_FORMAT);
+        const fresh=(await listMembersForCircles(connection,[circle.circleId])).get(circle.circleId)??[];
+        const expected=new Set(review.recipients);
+        if(!locked.rows?.length||!expected.has(actorPersonId)||expected.size<2||expected.size!==memberIds.length||
+          fresh.length!==expected.size||fresh.some(m=>!expected.has(m.personId))||memberIds.some(id=>!expected.has(id))||
+          (review.direct&&(expected.size!==2||review.direct===actorPersonId||!expected.has(review.direct)))){
+          throw Error("review_recipients_again");
+        }
+        const blocked=await connection.execute(`SELECT 1 FROM famailink_person_blocks b JOIN share_thread_members m
+          ON m.thread_id=:circleId AND LOWER(TRIM(NVL(m.is_active,'TRUE')))<>'false'
+          WHERE (b.blocker_person_id=:viewer AND b.blocked_person_id=m.person_id)
+            OR (b.blocked_person_id=:viewer AND b.blocker_person_id=m.person_id) FETCH FIRST 1 ROWS ONLY`,
+          {circleId:circle.circleId, viewer:actorPersonId},OUT_FORMAT);
+        if(blocked.rows?.length)throw Error("review_recipients_again");
+        const prior=await connection.execute(`SELECT c.conversation_id FROM share_conversations c
+          JOIN share_posts p ON p.conversation_id=c.conversation_id AND p.thread_id=c.thread_id
+          WHERE c.conversation_id=:conversationId AND c.thread_id=:circleId AND c.created_by_person_id=:viewer
+            AND p.author_person_id=:viewer AND c.title=:title AND c.conversation_kind=:kind
+            AND p.created_at=c.created_at AND LOWER(TRIM(NVL(p.post_status,'active')))<>'deleted'
+            AND DBMS_LOB.COMPARE(p.caption_text,TO_CLOB(:message))=0`,
+          {conversationId,circleId:circle.circleId,viewer:actorPersonId,title,kind:review.direct?"direct":"topic",message:initialMessage},OUT_FORMAT);
+        if(prior.rows?.length){
+          const previous=await getConversationForPerson(connection,{conversationId,circleId:circle.circleId,personId:actorPersonId});
+          if(!previous)throw Error("conversation_unavailable");
+          await connection.rollback();
+          return {...previous,replayed:true};
+        }
+      }
       await connection.execute(
         `INSERT INTO share_conversations (
            conversation_id,
@@ -1142,7 +1177,7 @@ export async function createCircleConversation(input: {
           circleId: circle.circleId,
           familyGroupKey: circle.familyGroupKey || FAMAILINK_SHARE_KEY,
           title,
-          conversationKind: "topic",
+          conversationKind: review?.direct?"direct":"topic",
           ownerPersonId: actorPersonId,
           createdByPersonId: actorPersonId,
           createdByEmail: normalizeLower(input.actor.userEmail),
@@ -1214,11 +1249,19 @@ export async function createCircleConversation(input: {
       throw error;
     }
 
-    const conversations = await listCircleConversations({ circleId: circle.circleId, personId: actorPersonId });
-    const created = conversations.find((conversation) => conversation.conversationId === conversationId);
-    if (!created) throw new Error("created_conversation_not_found");
-    return created;
+    return null;
   });
+  if(replay)return replay;
+  // Release the write connection before reading back. The pool is shared with live activity.
+  if(review){
+    const created=await withConnection(db=>getConversationForPerson(db,{circleId:circle.circleId,conversationId,personId:actorPersonId}));
+    if(!created)throw Error("created_conversation_not_found");
+    return created;
+  }
+  const conversations = await listCircleConversations({ circleId: circle.circleId, personId: actorPersonId });
+  const created = conversations.find((conversation) => conversation.conversationId === conversationId);
+  if (!created) throw new Error("created_conversation_not_found");
+  return created;
 }
 
 export async function updateCircleConversation(input: {
@@ -1744,7 +1787,29 @@ export async function findConversationUploadPost(input: { fileId: string; circle
   return post;
 }
 
+type ReviewedSend={requestId:string;recipients:string[]};
+async function verifySend(db:DbConnection,scope:{actor:SessionActor;circleId:string;conversationId:string;review?:ReviewedSend}){
+  if(!scope.review)return;
+  const lock=await db.execute(`SELECT thread_id FROM share_threads WHERE thread_id=:circleId
+    AND family_group_key='famailink-person' AND LOWER(TRIM(NVL(thread_status,'active')))<>'archived' FOR UPDATE`,
+    {circleId:scope.circleId},OUT_FORMAT);
+  const rows=await db.execute(`SELECT tm.person_id,CASE WHEN EXISTS(SELECT 1 FROM famailink_person_blocks b
+      WHERE (b.blocker_person_id=:viewer AND b.blocked_person_id=tm.person_id)
+        OR (b.blocked_person_id=:viewer AND b.blocker_person_id=tm.person_id)) THEN 1 ELSE 0 END AS blocked
+    FROM share_thread_members tm JOIN share_conversation_members cm ON cm.thread_id=tm.thread_id AND cm.person_id=tm.person_id
+    WHERE tm.thread_id=:circleId AND cm.conversation_id=:conversationId
+      AND LOWER(TRIM(NVL(tm.is_active,'TRUE')))<>'false' AND LOWER(TRIM(NVL(cm.is_active,'TRUE')))<>'false'`,
+    {circleId:scope.circleId,conversationId:scope.conversationId,viewer:scope.actor.personId},OUT_FORMAT);
+  const expected=new Set(scope.review.recipients);
+  if(!lock.rows?.length||!expected.has(scope.actor.personId)||!rows.rows?.length||rows.rows.length!==expected.size||
+    rows.rows.some(r=>Number(r.BLOCKED)||!expected.has(getCell(r,"PERSON_ID"))))throw Error("refresh_recipients");
+}
+function reviewedId(kind:string,person:string,topic:string,token:string){
+  return kind+"_"+createHash("sha256").update(JSON.stringify([person,topic,token])).digest("hex").slice(0,32);
+}
+
 export async function createConversationPost(input: {
+  review?:ReviewedSend;
   actor: SessionActor;
   circleId: string;
   conversationId: string;
@@ -1757,6 +1822,7 @@ export async function createConversationPost(input: {
   if (!caption && !fileId) throw new Error("post_text_or_media_required");
   const published = await withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
+    await verifySend(connection,input);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -1767,6 +1833,17 @@ export async function createConversationPost(input: {
     let postId = "";
     let replayed = false;
     try {
+      if(input.review){
+        postId=reviewedId("post",input.actor.personId,input.conversationId,input.review.requestId);
+        const prior=await connection.execute(`SELECT caption_text FROM share_posts WHERE post_id=:postId
+          AND author_person_id=:viewer AND conversation_id=:topic AND thread_id=:circleId
+          AND LOWER(TRIM(NVL(post_status,'active')))<>'deleted'`,
+          {postId,viewer:input.actor.personId,topic:input.conversationId,circleId:input.circleId},OUT_FORMAT);
+        if(prior.rows?.length){
+          if(prior.rows[0].CAPTION_TEXT!==caption)throw Error("send_conflict");
+          replayed=true;
+        }
+      }
       if (input.deduplicateFile && fileId) {
         postId = await lockUploadPublication(connection, { fileId, circleId: input.circleId, conversationId: input.conversationId, personId: input.actor.personId }, OUT_FORMAT);
         if (!await getConversationForPerson(connection, { circleId: input.circleId, conversationId: input.conversationId, personId: input.actor.personId })) {
@@ -1776,6 +1853,7 @@ export async function createConversationPost(input: {
       }
       if (!replayed) {
         postId = await insertPost(connection, {
+          requestPostId:postId,
           circleId: conversation.circleId,
           conversationId: conversation.conversationId,
           familyGroupKey: conversation.familyGroupKey || FAMAILINK_SHARE_KEY,
@@ -1878,16 +1956,18 @@ export async function deleteConversationPost(input: {
 }
 
 export async function createConversationComment(input: {
+  review?:ReviewedSend;
   actor: SessionActor;
   circleId: string;
   conversationId: string;
   postId: string;
   commentText: string;
-}): Promise<ConversationComment> {
+}): Promise<ConversationComment & {replayed?:boolean}> {
   const commentText = normalize(input.commentText);
   if (!commentText) throw new Error("comment_text_required");
-  return withConnection(async (rawConnection) => {
+  const {commentId,replayed}=await withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
+    await verifySend(connection,input);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -1908,8 +1988,20 @@ export async function createConversationComment(input: {
     if (!postCheck.rows?.[0]) throw new Error("post_not_found");
 
     const createdAt = nowIso();
-    const commentId = newId("comment");
+    const commentId = input.review?reviewedId("comment",input.actor.personId,input.conversationId,input.review.requestId):newId("comment");
+    let replayed=false;
+    if(input.review){
+      const prior=await connection.execute(`SELECT comment_text FROM share_post_comments WHERE comment_id=:commentId
+        AND post_id=:postId AND thread_id=:circleId AND author_person_id=:viewer
+        AND LOWER(TRIM(NVL(comment_status,'active')))<>'deleted'`,
+        {commentId,postId:input.postId,circleId:input.circleId,viewer:input.actor.personId},OUT_FORMAT);
+      if(prior.rows?.length){
+        if(prior.rows[0].COMMENT_TEXT!==commentText)throw Error("send_conflict");
+        replayed=true;
+      }
+    }
     try {
+      if(!replayed){
       await connection.execute(
         `INSERT INTO share_post_comments (
            comment_id,
@@ -1973,21 +2065,20 @@ export async function createConversationComment(input: {
         { updatedAt: createdAt, lastPostAt: createdAt, circleId: conversation.circleId },
         { autoCommit: false },
       );
+      }
       await connection.commit();
     } catch (error) {
       await connection.rollback();
       throw error;
     }
-    const posts = await listConversationPosts({
-      circleId: conversation.circleId,
-      conversationId: conversation.conversationId,
-      personId: input.actor.personId,
-      onlyPost: normalize(input.postId),
-    });
-    const created = posts.flatMap((post) => post.comments).find((comment) => comment.commentId === commentId);
-    if (!created) throw new Error("created_comment_not_found");
-    return created;
+    return {commentId,replayed};
   });
+  const posts = await listConversationPosts({
+    circleId:input.circleId,conversationId:input.conversationId,personId:input.actor.personId,onlyPost:normalize(input.postId)
+  });
+  const created = posts.flatMap((post) => post.comments).find((comment) => comment.commentId === commentId);
+  if (!created) throw new Error("created_comment_not_found");
+  return replayed?{...created,replayed:true}:created;
 }
 
 export async function deleteConversationComment(input: {

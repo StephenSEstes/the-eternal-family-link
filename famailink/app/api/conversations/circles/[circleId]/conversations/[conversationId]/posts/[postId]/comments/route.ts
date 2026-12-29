@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { createConversationComment } from "@/lib/conversations/store";
-import { actorFromSession, isRecord, jsonError, normalize } from "@/lib/conversations/route-helpers";
+import { actorFromSession, isRecord, jsonError, normalize, sendReview } from "@/lib/conversations/route-helpers";
 import { dispatchPendingPushNotifications, queueConversationActivityNotifications } from "@/lib/notifications/store";
 
 type RouteContext = {
@@ -22,12 +22,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const actor = actorFromSession(session);
     const comment = await createConversationComment({
       actor,
+      review:sendReview(payload,session.personId),
       circleId,
       conversationId,
       postId,
       commentText: normalize(payload.commentText),
     });
-    after(async () => {
+    if(!comment.replayed)after(async () => {
       try {
         await queueConversationActivityNotifications({
           actor,

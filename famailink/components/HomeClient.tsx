@@ -11,13 +11,15 @@ import { finishNavigation } from "@/lib/navigation-timing";
 import { InstallFamailink } from "./InstallFamailink";
 import { useLifeSuggestion } from "./LifeSuggestion";
 import { lifeTypes } from "@/lib/family/life";
-import { Hills, HomeIcon } from "./HomeArt";
+import { HomeIcon } from "./HomeArt";
+import { FamilyToday } from "./FamilyToday";
+import { useShareUpdates } from "./useShareUpdates";
 import { NavigationLabel } from "./NavigationLabel";
 import { addDays, todayInZone, type GroupItem, type HomeData, type Milestone } from "@/lib/home/calendar";
 
 type EventItem = Extract<GroupItem, { kind: "event" }>;
 type Detail = GroupItem | Milestone;
-type Panel = "event" | "announcement" | "subscriptions" | Detail;
+type Panel = "event" | "announcement" | "subscriptions" | "message" | Detail;
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const endpoint = () => "/api/home?zone=" + encodeURIComponent(zone());
 const asDate = (day: string) => new Date(day + "T12:00:00");
@@ -31,8 +33,9 @@ function eventInfo(item: EventItem) {
 }
 const groupName = (data: HomeData, id: string) => data.groups.find(g => g.id === id)?.name;
 
-function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => void }) {
-  const { today, viewerName, milestones, items, groups } = data;
+function HomeBoard({ data, show, inboxError, retry,viewer }: { data: HomeData; show: (panel: Panel) => void; inboxError:boolean; retry:()=>void;viewer:string }) {
+  const { today, milestones, items, groups } = data;
+  const board=useRef<HTMLDetailsElement>(null);
   const events = items.filter((e): e is EventItem => e.kind === "event");
   const notices = items.filter(n => n.kind === "announcement");
   const schedule = [...milestones, ...events].sort((a,b) => a.date.localeCompare(b.date)
@@ -45,10 +48,10 @@ function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => voi
   const news = useRef<HTMLElement>(null);
 
   return <>
-    <div className="h-hero">
-      <Hills />
-      <p className="h-date">{longDate(today)}</p>
-      <h1>{viewerName ? `Hello, ${viewerName.split(/\s+/)[0]}!` : "Welcome home!"}</h1>
+    <FamilyToday data={data} viewer={viewer} show={show} inboxError={inboxError} retry={retry} compose={()=>show("message")}
+      calendar={()=>{if(board.current){board.current.open=true;board.current.scrollIntoView?.({block:"start"});}}}/>
+    <details ref={board} className="today-board">
+      <summary>Full calendar &amp; announcements</summary>
       <p>{counts || "Your next 30 days are clear."}</p>
       <div className="h-quick-actions">
         <button className="h-quick" onClick={() => {
@@ -58,7 +61,6 @@ function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => voi
         <InstallFamailink />
         {!!groups.length && <MemoryButton/>}
       </div>
-    </div>
     {!groups.length && <p className="h-tip">To add events, <Link href="/conversations">join or create a group in Share</Link>.</p>}
     <div className="h-columns">
       <section className="h-panel" aria-label="Upcoming dates">
@@ -95,10 +97,11 @@ function HomeBoard({ data, show }: { data: HomeData; show: (panel: Panel) => voi
         {!notices.length && <p className="h-blank">No announcements yet. Post a note to your subscribers.</p>}
       </section>
     </div>
+    </details>
   </>;
 }
 
-function BirthdayDetails({ item }: { item: Milestone }) {
+function BirthdayDetails({ item, compose }: { item: Milestone; compose: (target: MessageTarget) => void }) {
   const { photo, connection } = item;
   const name = item.people[0].name;
   const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
@@ -117,6 +120,9 @@ function BirthdayDetails({ item }: { item: Milestone }) {
           : photo.headshot ? "" : "Family photo"}</small>
       </div>
     </div>
+    {item.directRecipientId === item.people[0].id
+      ? <button className="primary-button" onClick={() => compose({ kind: "private", ...item.people[0] })}>Send birthday message</button>
+      : <small>Private messaging is unavailable for this person.</small>}
     <section className="h-connection">
       <h3>How you’re connected</h3>
       {connection?.length ? <ol>
@@ -130,22 +136,89 @@ function BirthdayDetails({ item }: { item: Milestone }) {
   </>;
 }
 
-function Details({ item, data }: { item: Detail; data: HomeData }) {
+type MessageTarget = { kind: "private"; id: string; name: string } | { kind: "group"; id: string; name: string; size: number };
+
+function Recipients({data,choose}:{data:HomeData;choose:(target:MessageTarget)=>void}){
+  const [names,setNames]=useState<{personId:string;displayName:string}[]>();
+  const [error,setError]=useState(false);
+  const [search,setSearch]=useState("");
+  const [attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch("/api/conversations/directory",{cache:"no-store",signal:controller.signal}).then(async res=>{
+      if(!res.ok)throw Error();
+      const result=await res.json();
+      if(!controller.signal.aborted)setNames(result.people);
+    }).catch(()=>{if(!controller.signal.aborted)setError(true);});
+    return ()=>controller.abort();
+  },[attempt]);
+  const match=(name:string)=>name.toLowerCase().includes(search.trim().toLowerCase());
+  return <div className="h-detail">
+    <label>Find a relative or group<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+    <strong>Private message</strong>
+    {error?<button onClick={()=>{setError(false);setAttempt(n=>n+1);}}>Retry directory</button>:!names?"Loading relatives…":
+      names.filter(p=>match(p.displayName)).map(p=><button key={p.personId} onClick={()=>choose({kind:"private",id:p.personId,name:p.displayName})}>{p.displayName}</button>)}
+    <strong>Group message</strong>{data.groups.filter(g=>g.size>1&&match(g.name)).map(g=>
+      <button key={g.id} onClick={()=>choose({...g,kind:"group"})}>{g.name} ({g.size})</button>)}
+  </div>;
+}
+
+async function sendCalendarMessage(target: MessageTarget, viewer: string, viewerName: string, title: string, text: string, requestId:string, recipients:string[]) {
+  async function post(url: string, body: object) {
+    const response = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({...body,viewer}),
+    });
+    if (response.status === 401) throw new Error("Your session ended. Sign in again to send.");
+    if (response.status === 400 || response.status === 404) {
+      throw new Error("Couldn’t send to this recipient. Check your access in Share.");
+    }
+    if (!response.ok) throw new TypeError();
+    return response.json();
+  }
+
+  const circles = "/api/conversations/circles";
+  let groupId = target.id;
+  if (target.kind === "private") {
+    const { circle } = await post(circles, {
+      memberPersonIds: [target.id], title: [viewerName, target.name].filter(Boolean).join(" & "),
+    });
+    const members = new Set(circle?.members?.map((p: { personId: string }) => p.personId));
+    if (!circle?.circleId || members.size !== 2 || !members.has(viewer) || !members.has(target.id)) {
+      throw new Error("Couldn’t confirm the private recipients. Nothing was sent.");
+    }
+    groupId = circle.circleId;
+  }
+  const { conversation } = await post(`${circles}/${encodeURIComponent(groupId)}/conversations`, {
+    title, initialMessage: text, requestId, recipients,
+    directRecipient:target.kind==="private"?target.id:undefined,
+  });
+  if (!conversation?.conversationId) throw new TypeError();
+}
+
+function Details({ item, data, compose }: { item: Detail; data: HomeData; compose: (target: MessageTarget) => void }) {
   if ("people" in item) return <div className="h-detail">
-    {item.kind === "birthday" ? <BirthdayDetails key={item.people[0].id} item={item} />
+    {item.kind === "birthday" ? <BirthdayDetails key={item.people[0].id} item={item} compose={compose} />
       : <><strong>{longDate(item.date)}</strong><p>{item.info}</p></>}
     <div className="h-links">{item.people.map(p => <Link className="secondary-button" key={p.id}
       href={`/tree?personId=${encodeURIComponent(p.id)}`}><NavigationLabel>View {p.name}’s profile</NavigationLabel></Link>)}</div>
   </div>;
+  const group = data.groups.find(g => g.id === item.groupId);
+  const authorId = item.kind === "event" && item.directRecipientId;
   return <div className="h-detail">
     {item.kind === "event" && <><strong>{longDate(item.date)}</strong><p>{eventInfo(item)}</p></>}
-    <small>{groupName(data,item.groupId) || "Family announcement"} · {item.author} · {new Date(item.createdAt).toLocaleDateString()}</small>
+    <small>{group?.name || "Family announcement"} · {item.author} · {new Date(item.createdAt).toLocaleDateString()}</small>
     <p className="h-body">{item.text}</p>
+    {authorId && <button className="primary-button" onClick={() => compose({ kind: "private", id: authorId, name: item.author })}>
+      Message {item.author} privately
+    </button>}
+    {item.kind === "event" && group && group.size > 1 &&
+      <button onClick={() => compose({ kind: "group", ...group })}>Message entire group</button>}
     {item.kind==="announcement" && item.recipients && <details><summary>Recipients at posting ({item.recipients.length})</summary><p>{item.recipients.join(", ")}</p></details>}
   </div>;
 }
 
-function HomeDialog({ panel, data, close, saved, suggest }: {
+function HomeDialog({ panel, data, close, saved, suggest, viewer, sent }: {
+  viewer: string; sent: (result: string) => void;
   suggest:ReturnType<typeof useLifeSuggestion>["suggest"];
   panel: Panel; data: HomeData; close: () => void; saved: (result: string) => void;
 }) {
@@ -155,9 +228,11 @@ function HomeDialog({ panel, data, close, saved, suggest }: {
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [target, setTarget] = useState<MessageTarget | null>(null);
   const follow = panel === "subscriptions";
   const isEvent = panel === "event";
-  const title = typeof panel === "object" ? panel.title : follow ? "Your subscriptions" : isEvent ? "Add event" : "Post announcement";
+  const title = typeof panel === "object" ? panel.title : panel==="message"?"New message":follow ? "Your subscriptions" : isEvent ? "Add event" : "Post announcement";
+  const [review,setReview]=useState<{text:string;members:{personId:string;displayName:string}[]}|null>(null);
   const audience=useAudience(panel==="announcement");
   const count=audience.selected.length;
   const label = follow ? "Save changes" : isEvent ? title : "Post to "+count+(count===1?" person":" people");
@@ -167,6 +242,44 @@ function HomeDialog({ panel, data, close, saved, suggest }: {
     el.querySelector("input")?.focus();
     return () => el.close();
   }, []);
+
+  async function send(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!target || lock.current) return;
+    const text = String(new FormData(e.currentTarget).get("message") || "").trim();
+    if (!text) return setError("Write a message before sending.");
+    lock.current = true;
+    setError("");
+    if(target.kind==="group"&&!review){
+      setPending("Checking group…");
+      try{
+        const res=await fetch("/api/conversations/circles/"+encodeURIComponent(target.id),{cache:"no-store"});
+        if(!res.ok)throw Error();
+        const {circle}=await res.json();
+        if(circle.circleId!==target.id||circle.members.length<2||!circle.members.some((m:{personId:string})=>m.personId===viewer))throw Error();
+        setReview({text,members:circle.members});
+      }catch{setError("Couldn’t confirm the audience. Check the group in Share before sending.");}
+      finally{lock.current=false;setPending("");}
+      return;
+    }
+    if(review&&text!==review.text){setReview(null);lock.current=false;return;}
+    setPending("Sending message…");
+    try {
+      const recipients=target.kind==="group"?review!.members.map(m=>m.personId):[viewer,target.id];
+      const body=JSON.stringify([target.id,text,recipients]);
+      if(request.current?.body!==body)request.current={body,id:crypto.randomUUID()};
+      await sendCalendarMessage(target,viewer,data.viewerName,title,text,request.current.id,recipients);
+    } catch (err) {
+      lock.current = false;
+      setPending("");
+      setError(err instanceof TypeError || err instanceof SyntaxError
+        ? "Send couldn’t be confirmed. Check Share before retrying. Your draft is still here."
+        : (err as Error).message);
+      return;
+    }
+    sent(`Message sent to ${target.name}.`);
+    if(target.kind==="group")suggest(text,"Conversation");
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -208,7 +321,19 @@ function HomeDialog({ panel, data, close, saved, suggest }: {
 
   return <dialog ref={ref} aria-labelledby="home-title" onCancel={e => { e.preventDefault(); if (!lock.current) close(); }}>
     <div className="h-heading"><h2 id="home-title">{title}</h2><button aria-label="Close" disabled={!!pending} onClick={close}>×</button></div>
-    {typeof panel === "object" ? <Details item={panel} data={data} /> :
+    {typeof panel === "object" || panel==="message" ? target ? <form className="h-detail" onSubmit={send}>
+      <strong>{target.kind === "private" ? `Private message to ${target.name}` : `Entire group · ${target.name} (${target.size} members)`}</strong>
+      <label>Message<textarea name="message" autoFocus required maxLength={2000} disabled={!!pending} readOnly={!!review}
+        onInput={() => setError("")}
+        defaultValue={typeof panel==="object"&&panel.kind === "birthday" ? `Happy birthday, ${target.name.split(/\s+/)[0]}!` : ""} /></label>
+      {review&&<p>Send to {review.members.filter(m=>m.personId!==viewer).map(m=>m.displayName).join(", ")}?</p>}
+      <small>This starts a new topic in Share.</small>
+      <ActionFeedback pending={pending} message={error} error />
+      <div className="h-links">
+        <button type="button" disabled={!!pending} onClick={() => { if(review)setReview(null);else setTarget(null); setError(""); }}>{review?"Keep editing":"Cancel"}</button>
+        <button className="primary-button" disabled={!!pending}>{target.kind === "group" ? review?"Send to group":"Review recipients" : "Send privately"}</button>
+      </div>
+    </form> : panel==="message"?<Recipients data={data} choose={setTarget}/>:<Details item={panel} data={data} compose={setTarget} /> :
       <form onSubmit={submit}>
         <fieldset className="h-detail" disabled={!!pending}>
           {follow ? <>
@@ -260,6 +385,28 @@ export function HomeClient({ username, personId, notices, initialData }: {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const refresh = () => { setVersion(n => n + 1); setError(""); setData(null); };
+  const [inboxError,setInboxError]=useState(false);
+  const inboxRequest=useRef(0);
+  useEffect(()=>()=>{inboxRequest.current++;},[personId,version]);
+  useShareUpdates(data?personId:"",async()=>{
+    const seq=++inboxRequest.current;
+    try{
+      const res=await fetch("/api/conversations/unread?home=1",{cache:"no-store"});
+      if(res.status===401){window.location.assign("/login");throw Error();}
+      if(!res.ok)throw Error();
+      const inbox=await res.json();
+      if(inbox.viewer!==personId||!Array.isArray(inbox.chats))throw Error();
+      if(inboxRequest.current===seq){
+        setData(d=>d&&({...d,inbox}));setInboxError(false);
+      }
+      return true;
+    }catch{
+      if(inboxRequest.current===seq){
+        setInboxError(true);setData(d=>d&&({...d,inbox:undefined}));
+      }
+      throw Error("home_inbox_unavailable");
+    }
+  });
   useEffect(() => {
     // Confirm the browser's date before rendering. Never reuse boot data after a write or refresh.
     if (version === 0 && initialData && initialData.today === todayInZone(zone())) {
@@ -289,15 +436,16 @@ export function HomeClient({ username, personId, notices, initialData }: {
     return () => { window.clearInterval(timer); window.removeEventListener("focus", checkDay); };
   }, [data, panel]);
   return <main className="shell">
-    <FamailinkChrome active="home" username={username} personId={personId} />
+    <FamailinkChrome active="home" username={username} personId={personId} unread={data?.inbox?.unread??0} />
     <div className="family-home">
       <ActionFeedback message={message} floating />
       {notices}
       {life.panel}
       {!data && !error && <ActionFeedback pending="Loading your family calendar…" />}
       {error && <div className="h-tip"><ActionFeedback message={error} error /><button onClick={refresh}>Try again</button></div>}
-      {data && <HomeBoard data={data} show={next => { setMessage(""); setPanel(next); }} />}
-      {panel && data && <HomeDialog panel={panel} data={data} suggest={life.suggest} close={() => setPanel(null)}
+      {data && <HomeBoard viewer={personId} inboxError={inboxError} retry={()=>{setInboxError(false);refresh();}} data={data} show={next => { setMessage(""); setPanel(next); }} />}
+      {panel && data && <HomeDialog panel={panel} data={data} viewer={personId} suggest={life.suggest} close={() => setPanel(null)}
+        sent={result => { setPanel(null); setMessage(result); }}
         saved={result => { setPanel(null); setMessage(result); refresh(); }} />}
     </div>
   </main>;
