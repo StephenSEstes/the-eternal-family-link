@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AnnouncementAudience, useAudience } from "./AnnouncementAudience";
 import { MemoryButton } from "./PhotoMemories";
 import { ActionFeedback } from "./ActionFeedback";
+import { PersonalWelcome } from "./PersonalWelcome";
 import { FamailinkChrome } from "./FamailinkChrome";
 import { finishNavigation } from "@/lib/navigation-timing";
 import { InstallFamailink } from "./InstallFamailink";
@@ -205,8 +206,8 @@ function Details({ item, data, compose }: { item: Detail; data: HomeData; compos
   </div>;
 }
 
-function HomeDialog({ panel, data, close, saved, suggest, viewer, sent }: {
-  viewer: string; sent: (result: string) => void;
+function HomeDialog({ draft, panel, data, close, saved, suggest, viewer, sent }: {
+  draft:string; viewer: string; sent: (result: string) => void;
   suggest:ReturnType<typeof useLifeSuggestion>["suggest"];
   panel: Panel; data: HomeData; close: () => void; saved: (result: string) => void;
 }) {
@@ -313,7 +314,7 @@ function HomeDialog({ panel, data, close, saved, suggest, viewer, sent }: {
       <strong>{target.kind === "private" ? `Private message to ${target.name}` : `Entire group · ${target.name} (${target.size} members)`}</strong>
       <label>Message<textarea name="message" autoFocus required maxLength={2000} disabled={!!pending} readOnly={!!review}
         onInput={() => setError("")}
-        defaultValue={typeof panel==="object"&&panel.kind === "birthday" ? `Happy birthday, ${target.name.split(/\s+/)[0]}!` : ""} /></label>
+        defaultValue={typeof panel==="object"&&panel.kind === "birthday" ? `Happy birthday, ${target.name.split(/\s+/)[0]}!` : draft} /></label>
       {review&&<p>Send to {review.members.filter(m=>m.personId!==viewer).map(m=>m.displayName).join(", ")}?</p>}
       <small>This starts a new topic in Share.</small>
       <ActionFeedback pending={pending} message={error} error />
@@ -366,6 +367,7 @@ export function HomeClient({ username, personId, notices, initialData }: {
   username: string; personId: string; notices?: React.ReactNode; initialData?: HomeData;
 }) {
   const life=useLifeSuggestion(personId);
+  const [draft,setDraft]=useState("");
   const [data, setData] = useState<HomeData | null>(null);
   useEffect(() => { if (data) finishNavigation("home"); }, [data]);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -373,6 +375,7 @@ export function HomeClient({ username, personId, notices, initialData }: {
   useEffect(()=>{setReviewed(viewed(personId));},[personId]);
   const swipe=useRef<{x:number;y:number}|null>(null);
   function review(next:Panel){
+    setDraft("");
     if(typeof next==="object"){
       viewed(personId,next);
       setReviewed(current=>new Set([...current,noticeKey(next)]));
@@ -437,6 +440,9 @@ export function HomeClient({ username, personId, notices, initialData }: {
   return <main className="shell">
     <FamailinkChrome active="home" username={username} personId={personId} unread={data?.inbox?.unread??0}
       highlights={data?agenda(data,reviewed,Date.now()).count:0}/>
+    {data?.welcome && <PersonalWelcome viewer={personId} name={data.viewerName} compose={text=>{
+      review("message");setDraft(text);
+    }}/>}
     <div className="family-home" onTouchStart={e=>{const t=e.touches[0];swipe.current=t?{x:t.clientX,y:t.clientY}:null;}}
       onTouchEnd={e=>{const t=e.changedTouches[0],from=swipe.current;
         if(from&&t&&t.clientX-from.x>Math.max(75,2*Math.abs(t.clientY-from.y))){
@@ -453,7 +459,7 @@ export function HomeClient({ username, personId, notices, initialData }: {
       {error && <div className="h-tip"><ActionFeedback message={error} error /><button onClick={refresh}>Try again</button></div>}
       {data && <HomeBoard key={personId} reviewed={reviewed} viewer={personId} inboxError={inboxError} retry={()=>{setInboxError(false);refresh();}} data={data} show={review} />}
       {notices}
-      {panel && data && <HomeDialog panel={panel} data={data} viewer={personId} suggest={life.suggest} close={() => setPanel(null)}
+      {panel && data && <HomeDialog draft={draft} panel={panel} data={data} viewer={personId} suggest={life.suggest} close={() => setPanel(null)}
         sent={result => { setPanel(null); setMessage(result); }}
         saved={result => { setPanel(null); setMessage(result); refresh(); }} />}
     </div>

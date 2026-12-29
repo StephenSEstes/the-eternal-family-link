@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 • Famailink
+Added a resettable personal welcome and private photo memories for enrolled members. [Release details](docs/change-summary.md).
+
 This file is a quick release-log entry point.
 
 - Canonical release notes: `docs/change-summary.md`

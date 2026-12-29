@@ -24,6 +24,7 @@ beforeEach(()=>{
       title TEXT,body_text TEXT,event_day TEXT,event_time TEXT,location_label TEXT,created_at TEXT);
     CREATE TABLE famailink_announcement_recipients(item_id TEXT,person_id TEXT, PRIMARY KEY(item_id,person_id));
     ALTER TABLE famailink_home_items ADD COLUMN audience_type TEXT DEFAULT 'group';
+    CREATE TABLE famailink_welcome(person_id TEXT PRIMARY KEY);
     CREATE TABLE famailink_app_access(person_id TEXT,is_enabled TEXT);
     CREATE TABLE user_access(person_id TEXT,is_enabled TEXT);
     CREATE TABLE famailink_person_blocks(blocker_person_id TEXT,blocked_person_id TEXT);
@@ -47,6 +48,11 @@ beforeEach(()=>{
   }}));
 });
 afterEach(()=>db.close());
+it("only flags Home for enrolled viewers",async()=>{
+  db.exec("INSERT INTO famailink_welcome VALUES ('member')");
+  expect((await read()).welcome).toBe(true);
+  expect((await read("alice")).welcome).toBeUndefined();
+});
 it("returns one exact destination per unread topic and honors live restrictions without duplicating dates", async()=>{
   db.exec(`INSERT INTO share_conversations VALUES ('g','album','Photo','topic','active'),('g','dm','Dinner','direct','active');
     INSERT INTO share_conversation_members VALUES ('g','album','member','TRUE','2026'),('g','dm','member','TRUE',NULL);

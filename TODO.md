@@ -1,5 +1,10 @@
 # Project TODO
 
+## 2026-12-29 • Signed-in welcome pilot
+- Existing Home and device tutorials cannot start a member-specific interview. Preserve login, tabs and all existing content. Use an OCI pilot row per enrolled person, private interview and separate memory data, with revision checks and an operator-only interview reset.
+- Add a session-bound private API and a Home interview with interests, occupation, intent, current focus, actionable prompts, permitted photo selection and review. Use only approved inputs for optional AI guidance with local fallback. Keep Share explicit.
+- Validate access boundaries, stale updates, private saves, responsive flow, standard suite, build and deployed Home, Share and Tree timings against reviewed baseline. Release to the verified pair only and confirm a fresh interview for Elizabeth without touching family content.
+
 This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 

@@ -1,5 +1,10 @@
 # Design Choices
 
+## 2026-12-29 • Personal welcome pilot
+
+Approved exception to deferred private storage and AI. Enroll individual members by OCI row so existing members can start fresh without changing their accounts. Store answers and private memory text with media references separately from family records. Resolve permissions on each use. Operator reset clears interview only and increments revision. No public reset.
+Optional guidance uses broad categories. A separate explicit action can send the displayed story, first selected family photo (resized, metadata stripped) and associated display name for one question via Vercel AI Gateway with zero-retention routing. Exclude conversations, protect media with live access checks, and fall back locally. AI cannot send, publish or update records.
+
 ## 2026-12-28 · Release 1A prototype alignment
 
 Steve authorized bringing Home and Share in line with the reviewed prototype. Continue the most recent explicitly private chat for the verified pair. Keep earlier histories available. Adding people selects an expanded audience for future messages and leaves earlier history with its original readers. Ordinary members and owners cannot expel another member. Keep voluntary leave, safety controls and ownership transfer.

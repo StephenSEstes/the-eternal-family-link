@@ -1,0 +1,30 @@
+.pw{margin:10px auto;color:#253e3b;font-size:16px;line-height:1.5}
+.pw button,.pw input,.pw textarea{font:inherit;color:inherit}
+.pw button{background:#fff;border:1px solid #cfdfd9;border-radius:14px;min-height:44px;padding:9px 15px;cursor:pointer;font-weight:600}
+.pw button:hover{border-color:#146258}
+.pw button:disabled{cursor:default;opacity:.55}
+.pw .pw-strip,.pw header,.pw form{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pw .pw-strip{width:100%;background:#eff8f1;color:#23574f;text-align:left}
+.pw-strip span{white-space:nowrap;font-size:14px}
+.pw dialog{box-sizing:border-box;width:min(540px,calc(100% - 22px));max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:none;border-radius:24px;padding:clamp(16px,4vw,32px);background:linear-gradient(#e9f5ee,#fffaf4 230px);color:inherit;box-shadow:0 24px 90px #162c3040}
+.pw dialog::backdrop{background:#142d32a8}
+.pw fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:16px;overflow-wrap:anywhere}
+.pw h2{font:600 clamp(25px,5vw,32px)/1.15 Georgia,serif;letter-spacing:-.02em;margin:6px 0;outline:none}
+.pw p{margin:0}
+.pw header button,.pw header small{background:none;border:0;padding:0;color:#23574f;font-weight:700;font-size:14px}
+.pw header small{letter-spacing:.16em}
+.pw input:not([type=checkbox]),.pw textarea{border:1px solid #96ada6;border-radius:12px;width:100%;min-width:0;background:white;padding:12px;box-sizing:border-box}
+.pw input[type=checkbox]{width:18px;height:18px;accent-color:#15584d}
+.pw label,.pw small{color:#465e58;font-size:14px}
+.pw .pw-primary,.pw button[aria-pressed=true]{color:white;background:#16594e;border-color:#16594e}
+.pw-options{display:flex;flex-wrap:wrap;gap:7px}
+.pw-options button{border-radius:24px;font-size:15px}
+.pw-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.pw-photos:empty{display:none}
+.pw-photos img{width:100%;display:block;aspect-ratio:1.25;object-fit:contain;background:#e6eee9;border-radius:9px}
+.pw-photos button{padding:6px;font-size:14px}
+.pw .pw-story{white-space:pre-wrap;margin-bottom:12px}
+.pw article{background:white;padding:14px;border-radius:16px}
+.pw [role=alert]{color:#8c223b}
+.pw [role]{margin-top:15px}
+@media(max-width:420px){.pw-options button{padding:7px 11px;font-size:14px}}

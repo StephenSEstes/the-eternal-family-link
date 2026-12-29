@@ -23,7 +23,7 @@ const membership = `FROM share_threads t
     AND LOWER(TRIM(NVL(m.is_active, 'TRUE'))) <> 'false'`;
 
 // One round trip for the independent calendar inputs. Only the authorized projection leaves the server.
-async function calendarInputs() {
+async function calendarInputs(viewer: string) {
   return withConnection(async connection => {
     const result = await connection.execute(
       `SELECT 'couple' AS row_kind, TRIM(husband_person_id) AS first_id, TRIM(wife_person_id) AS second_id,
@@ -35,17 +35,19 @@ async function calendarInputs() {
            AND (LOWER(TRIM(attribute_type)) IN ('death','died') OR LOWER(TRIM(attribute_type_category)) = 'death')
        UNION ALL
        SELECT 'active', person_id, NULL, NULL, NULL FROM (${enabledMembersSql})
-       ORDER BY wedding, tie_breaker`, {}, { ...format, prefetchRows: 256, fetchArraySize: 256 });
+       UNION ALL
+       SELECT 'welcome', person_id, NULL, NULL, NULL FROM famailink_welcome WHERE person_id=:viewer
+       ORDER BY wedding, tie_breaker`, {viewer}, { ...format, prefetchRows: 256, fetchArraySize: 256 });
     const rows = result.rows as Row[];
     const couples = rows.filter(r => r.ROW_KIND === "couple")
       .map(r => ({ first: r.FIRST_ID ?? "", second: r.SECOND_ID ?? "", date: r.WEDDING ?? "" }));
     const ids = (kind: string) => new Set(rows.filter(r => r.ROW_KIND === kind).map(r => r.FIRST_ID ?? ""));
-    return { couples, deceased: ids("death"), active: ids("active") };
+    return { welcome: ids("welcome").has(viewer), couples, deceased: ids("death"), active: ids("active") };
   });
 }
 
 async function readCalendar(viewer: string, today: string) {
-  const [profiles, { couples, deceased, active }] = await Promise.all([homeProfiles(viewer), calendarInputs()]);
+  const [profiles, { welcome, couples, deceased, active }] = await Promise.all([homeProfiles(viewer), calendarInputs(viewer)]);
   const viewerName = profiles.find(p => p.id === viewer)?.name ?? "";
   const people = profiles.filter(p => p.id !== viewer).map(({ id, name, subscribed, relation }) =>
     ({ id, name, subscribed, relation })).sort((a,b) => a.name.localeCompare(b.name));
@@ -93,7 +95,7 @@ async function readCalendar(viewer: string, today: string) {
     return dates;
   });
   const [milestones, notices] = await Promise.all([datesPromise, personalAnnouncements(viewer, people)]);
-  return { viewerName, people, milestones, directRecipients, notices };
+  return { ...(welcome ? {welcome} : {}), viewerName, people, milestones, directRecipients, notices };
 }
 
 async function readGroups(viewer: string, today: string) {

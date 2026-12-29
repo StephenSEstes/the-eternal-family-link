@@ -22,6 +22,7 @@ export type Milestone = {
 export type HomeChat = { group:string; topic:string; direct:boolean; count:number; label:string; title:string; time:string };
 export type HomeInbox = { unread:number; chats:HomeChat[] };
 export type HomeData = {
+  welcome?: boolean;
   inbox?: HomeInbox;
   today: string; viewerName: string; people: HomePerson[]; milestones: Milestone[];
   groups: HomeGroup[]; items: GroupItem[];
