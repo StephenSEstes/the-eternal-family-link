@@ -3,14 +3,33 @@ import { destinations, evaluateNavigation, rounds } from "../scripts/navigation-
 import { verifyOrigin } from "../scripts/navigation-performance.mjs";
 
 const visits = () => Array.from({ length: rounds }, (_, i) => destinations.map(screen => ({
-  screen, ms: i === 0 ? 3200 : 350, feedback: 50,
+  screen, ms: i === 0 ? 3200 : 340, feedback: 50,
 }))).flat();
 
 it("keeps first visits out of repeat timing and exposes per-screen results", () => {
   const { rows, flags } = evaluateNavigation(visits());
   expect(flags).toEqual([]);
   expect(rows).toHaveLength(3);
-  for (const row of rows) expect(row).toMatchObject({ first: 3200, repeats: 20, median: 350, p95: 350 });
+  for (const row of rows) expect(row).toMatchObject({ first: 3200, repeats: 20, median: 340, p95: 340 });
+});
+
+it.each([
+  ["Share", 353.5, 359],
+  ["Family Tree", 348, 354],
+  ["Home", 351.5, 357],
+])("accepts Phase 0B for %s and flags either metric getting slower", (screen, median, p95) => {
+  function check(mid, high) {
+    const samples = visits();
+    const repeats = samples.filter(s => s.screen === screen).slice(1);
+    repeats.forEach((s, i) => {
+      s.ms = i < 10 ? Math.floor(mid) : i < 18 ? Math.ceil(mid) : high;
+    });
+    return evaluateNavigation(samples).flags;
+  }
+  const warning = screen + " slowed down against the reviewed baseline";
+  expect(check(median, p95)).toEqual([]);
+  expect(check(median + 0.5, p95)).toEqual([warning]);
+  expect(check(median, p95 + 1)).toEqual([warning]);
 });
 
 it("flags a slower median even under budget and treats exactly 500 ms as a miss", () => {

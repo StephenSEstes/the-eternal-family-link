@@ -4,14 +4,13 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
-- [ ] Phase 0B · Keep repeat navigation under 500 ms (2026-12-28)
+- [ ] Validate Phase 0B navigation on physical phones (2026-12-28)
   Priority: High
-  - Reproduce signed-in Home → Share → Family Tree → Home. Phase 0A median/p95 in ms was 1096.5/1117 for Home, 423.5/489 for Share and 1459/1535 for Tree. Current app compute is in Virginia, Oracle is in Phoenix. Home repeats authentication after mount. Tree waits on sequential network and administrative queries.
-  - Configure a single western US function region, measure lightweight graph reads with bounded Oracle fetch buffers and remove unnecessary serial calendar reads. No migration, new grants, authentication changes or shared cache. Recheck the session, live access rules, blocks and memberships on every request.
-  - On Home tab navigation provide only a short-lived calendar-day hint. Fetch Home data once on the authenticated server render. Validate the day on both sides. Keep the zone-aware API for direct entry, failure, day rollover and mutations. Never store private content or identifiers in the hint.
-  - Return the usable Tree map before membership details. Keep membership-dependent choices pending until the current viewer’s data arrives. Reject late responses and keep retry. Preserve live Share updates, read receipts and all permissions.
-  - Add regular query, privacy and navigation tests. Supply a deployed Chromium check with approved test credentials, no recorded content and a nonzero result on slow or regressed routes. Include baseline comparison and escalate any regression to Steve. Review the results for every feature release.
-  - Verify lint, types, automated tests and production build. After approval run the same 21 circuits on the deployed app. Require median and p95 below 500 ms for every destination, no silent regression, no unauthorized disclosure and no errors. Check physical devices, larger families, retries and account changes before sign-off. Roll back the release if access or delivery regresses. See [implementation plan](famailink/IMPLEMENTATION-PLAN.md).
+  - Run the [signed-in circuit](famailink/README.md#navigation-performance) on physical phones over Wi-Fi and cellular. Record first visits separately and compare median and p95 over 20 repeats per screen. Report the device and network, feedback delays and any missed targets.
+
+- [ ] Validate Phase 0B navigation with larger families (2026-12-28)
+  Priority: High
+  - Repeat the circuit with an approved larger test tree and active inbox. Check live delivery, account changes, blocked and revoked access, retries and local dates. Report only timings, aggregate counts and errors. Keep family content and identifiers out of results.
 
 - [ ] Phase 0A · Make signed-in Famailink navigation responsive (2026-12-28)
   Priority: High
@@ -1582,6 +1581,8 @@ I will update this list as we add, complete, or remove work.
 - [ ] Add deployment and ops hardening tasks
 
 ## Completed
+- [x] Phase 0B · Implement faster signed-in navigation and benchmark production (2026-12-28)
+  - Steve approved the [Phase 0B baseline](famailink/IMPLEMENTATION-PLAN.md#0b--keep-repeat-navigation-under-500-ms) from `aaeb7c8`. All 60 repeat visits finished under 500 ms. Use the approved median and p95 for each screen and report any slowdown on future releases.
 - [x] Famailink subscriber announcements (2026-12-24)
   - Steve confirmed completion. Released in `fc13291`. Verified recipient review, exclusions, duplicate submissions, subscription revocation and author-only recipient names. Existing group announcements retain their audience.
 - [x] Famailink manual photo tagging (2026-12-24)

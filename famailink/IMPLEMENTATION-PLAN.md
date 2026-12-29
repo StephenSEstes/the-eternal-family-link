@@ -116,7 +116,9 @@ All times are milliseconds. Each pair shows median / p95 over 20 repeat circuits
 
 All 60 repeat visits passed. Family Tree exceeded 500 ms on first entry. Phase 0A Home p95 rose by 37 ms on retest with unchanged code. Phase 0B improved all six metrics against both comparisons. Pending feedback p95 fell from 13 to 7 ms in the paired runs. Browser requests to `/api/home` fell from 22 to 1, including initial load. The calendar still loads on the server. The region and query changes shipped together, so the benchmark cannot separate their effects.
 
-The live checks passed for the inbox count, recipient list, group picker, permitted relative and four signed-out requests. No browser or API errors occurred during navigation. Keep the original reference pending review. Run the remaining exit checks above, including physical phones on cellular and larger active families, before closing this phase.
+The live checks passed for the inbox count, recipient list, group picker, permitted relative and four signed-out requests. No browser or API errors occurred during navigation.
+
+**Implementation and production benchmark complete.** Steve approved the Live 0B column above as the [release baseline](scripts/navigation-budget.mjs) on December 28, 2026. Flag any increase in a screen’s median or p95, even below 500 ms. Physical phones on Wi-Fi and cellular and larger active families remain separate [open validation tasks](../TODO.md#active), along with the remaining access and recovery checks.
 
 ### 1 · Put communication first on Home
 

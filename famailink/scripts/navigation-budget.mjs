@@ -1,8 +1,9 @@
-// Reviewed production reference, 2026-12-28. Update only after reviewing a matched release run.
+// Approved Phase 0B production timings in ms (aaeb7c8, 2026-12-28, 20 repeats per screen).
+// Update only after reviewing a matched release run with Steve.
 export const baseline = {
-  Share: { median: 423.5, p95: 489 },
-  "Family Tree": { median: 1459, p95: 1535 },
-  Home: { median: 1096.5, p95: 1117 },
+  Share: { median: 353.5, p95: 359 },
+  "Family Tree": { median: 348, p95: 354 },
+  Home: { median: 351.5, p95: 357 },
 };
 export const destinations = Object.keys(baseline);
 export const rounds = 21;
