@@ -14,12 +14,14 @@ Concise release notes for what changed, why it changed, and what to verify.
 - `Rollback Notes`:
 
 <a id="famailink-navigation-0b"></a>
-## 2026-12-28 (Famailink Phase 0B, pending deployment)
+## 2026-12-28 (Famailink Phase 0B, live)
 
 - **Code and configuration.** Repeating the deployed Home → Share → Tree → Home circuit measured Home p95 of 1,117 ms and Tree p95 of 1,535 ms. Home made a second authenticated request. Tree waited for sequential membership and administration queries. Virginia compute also made repeated trips to Phoenix.
-- **Mitigation.** Configure San Francisco compute for the candidate. Tune fetch sizes for graph and group member reads. Batch calendar metadata and use the authenticated Home render for tab visits. Stream the authorized membership projection after the Tree map. Keep the existing fallback, access checks and live refreshes. No new fields or production data changes.
+- **Mitigation.** Run the app in San Francisco (sfo1). Tune fetch sizes for graph and group member reads. Batch calendar metadata and use the authenticated Home render for tab visits. Stream the authorized membership projection after the Tree map. Keep the existing fallback, access checks and live refreshes. No new fields or lasting production data changes.
 - **Evidence.** Five paired read-only checks after warmup from the development machine measured median people, relationship and household reads of 138, 223 and 86 ms with the original options and 48, 46 and 47 ms with larger buffers. All three row counts matched. The combined calendar SELECT ran on Oracle. These are query timings, not deployed navigation measurements.
-- **Verification.** Follow the [regular navigation checks](../famailink/README.md#navigation-performance). Report slower screens and missing measurements. Validate local time, account changes, stale and blocked access, sign-out, invitation retry and live messages. Keep the prior Home messaging draft outside this release. No production result is claimed until the deployment is measured.
+- **Deployment.** Promoted `aaeb7c8` as `dpl_H3SSTZmifceBariTL6xhcN4QsVfh` after lint, type checking, 327 tests, production build and staged access checks passed. The separate Home messaging draft stayed out of the release.
+- **Verification.** All 60 repeat visits finished within 366 ms. Home, Share and Tree p95 fell to 357, 359 and 354 ms. The first Tree visit took 644 ms. See the [paired results](../famailink/IMPLEMENTATION-PLAN.md#0b--keep-repeat-navigation-under-500-ms). Four signed-out reads returned 401. Authenticated directory and unread responses used `private, no-store`. Both disposable fixtures were removed and verified empty.
+- **Follow-up.** Run the [regular navigation checks](../famailink/README.md#navigation-performance) on each release and report slowdowns. Keep the reviewed reference until Steve approves an update. Check physical phones, larger families, account changes, revocation, blocking, retry, local dates and live delivery before final sign-off.
 - **Rollback.** Restore Phase 0A deployment `dpl_AncUKLrbfzw8FSPB4N4aJwSkb5YK`, retaining current data and permissions.
 
 <a id="famailink-navigation-20261228"></a>

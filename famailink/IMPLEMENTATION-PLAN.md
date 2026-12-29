@@ -95,13 +95,28 @@ Only Share met the one-second repeat p95 goal. Investigate the sequential family
 
 ### 0B · Keep repeat navigation under 500 ms
 
-**Code and configuration issue.** On a repeat Home visit the session check precedes a second authenticated calendar request. The calendar also waits for independent database reads. Tree blocks the map on a longer chain of membership, invitation and administration queries. The live app currently runs in Virginia and Oracle is in Phoenix. The regional contribution to latency is unmeasured.
+**Code and configuration issue.** On a repeat Home visit the session check precedes a second authenticated calendar request. The calendar also waits for independent database reads. Tree blocks the map on a longer chain of membership, invitation and administration queries. Phase 0A ran in Virginia with Oracle in Phoenix. The separate contribution of region placement to latency is unmeasured.
 
 1. Test a single San Francisco function region closer to Oracle and larger fetch buffers only for narrow graph queries. Keep connection limits unchanged. Validate the production build and measure the full circuit again in a controlled deployment.
 2. Read the authorized calendar during the Home navigation request using a temporary date-only hint. Keep date validation, direct-entry fallback and explicit refresh after a write. Batch independent calendar lookups. Render the Tree once live permissions and graph data are ready and deliver the membership controls separately. Keep all authorization on the server.
 3. Run privacy and request-count regressions in the standard suite. For every release, run the [deployed navigation check](README.md#navigation-performance) on a controlled signed-in fixture. Keep one first circuit separate and at least 20 repeat visits per destination. Measure actual content readiness including the first group, usable map and populated Home. Continue checking pending feedback within 100 ms. Record only numeric timings, fixed screen names and aggregate errors.
 
 **Exit** — Each repeat median and p95 must be below 500 ms. Report any increase against the reviewed baseline to Steve with the route, before and after values, sample size and likely cause. Recheck noise with another matched run and agree on a resolution before accepting a regression or changing a baseline. Never count a spinner as ready. Test two accounts, a revoked grant, blocked relatives, failed requests, timezone changes, physical devices and a larger family. A passing local suite cannot establish deployed speed. Retain the last stable build for rollback.
+
+**Production results · December 28, 2026.** Deployed `aaeb7c8` to [Famailink](https://famailink-mvp.vercel.app/). Repeated Phase 0A just before switching deployments, then signed into Phase 0B with the same disposable account in a fresh browser context. Each run used touch Chromium at 390 × 844 in America/Denver with two test profiles and one group. After login and initial Home load, tap Share → Family Tree → Home with a 550 ms pause after each visit. Measure through the frame after the first inbox group, map or Home date appears. Exclude pauses and report the first circuit separately.
+
+All times are milliseconds. Each pair shows median / p95 over 20 repeat circuits. The reduction compares medians with the original Phase 0A results.
+
+| Destination | Original 0A | Matched 0A | Live 0B | Reduction | First 0B | Slowest repeat 0B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Home | 1096.5 / 1117 | 1096 / 1154 | 351.5 / 357 | 68% | 373 | 364 |
+| Share | 423.5 / 489 | 408 / 460 | 353.5 / 359 | 17% | 377 | 366 |
+| Family Tree | 1459 / 1535 | 1385 / 1417 | 348 / 354 | 76% | 644 | 356 |
+| Full circuit | 2983 / 3089 | 2891 / 2990 | 1041 / 1065 | 65% | 1394 | 1075 |
+
+All 60 repeat visits passed. Family Tree exceeded 500 ms on first entry. Phase 0A Home p95 rose by 37 ms on retest with unchanged code. Phase 0B improved all six metrics against both comparisons. Pending feedback p95 fell from 13 to 7 ms in the paired runs. Browser requests to `/api/home` fell from 22 to 1, including initial load. The calendar still loads on the server. The region and query changes shipped together, so the benchmark cannot separate their effects.
+
+The live checks passed for the inbox count, recipient list, group picker, permitted relative and four signed-out requests. No browser or API errors occurred during navigation. Keep the original reference pending review. Run the remaining exit checks above, including physical phones on cellular and larger active families, before closing this phase.
 
 ### 1 · Put communication first on Home
 
