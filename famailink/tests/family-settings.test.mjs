@@ -11,6 +11,7 @@ vi.mock("@/lib/oci/client",()=>({withConnection:vi.fn()}));
 
 it("keeps choices on one relationship as family switches change and after a reload",async()=>{
   const {db,connection}=fixtureDb();
+  db.exec(readFileSync(new URL("../migrations/2026-12-28-navigation-baseline.sql",import.meta.url),"utf8"));
   db.exec(readFileSync(new URL("../migrations/2026-12-27-family-settings.sql",import.meta.url),"utf8").replaceAll(" BYTE","").replace("CHECK (choices IS JSON)",""));
   const conn={...connection,commit:async()=>{},rollback:async()=>{}};
   withConnection.mockImplementation(work=>work(conn));

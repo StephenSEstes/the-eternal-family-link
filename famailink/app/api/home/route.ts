@@ -1,6 +1,7 @@
 import { announcementDirectory } from "@/lib/home/announcements.server";
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
+import { measureRequest } from "@/lib/oci/client";
 import { runViewerRecompute } from "@/lib/access/recompute";
 import { parseItem, todayInZone } from "@/lib/home/calendar";
 import { publishHomeItem, readHome, updateHomeSubscriptions } from "@/lib/home/store";
@@ -45,4 +46,7 @@ async function home(request: NextRequest) {
     return respond({ error: "home_unavailable" }, 503);
   }
 }
-export { home as GET, home as POST, home as PATCH };
+export async function GET(request: NextRequest) {
+  return measureRequest("home", () => home(request));
+}
+export { home as POST, home as PATCH };

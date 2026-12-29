@@ -10,7 +10,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import type {
-  AccessRecomputeStatus,
   ProfileSubscriptionMapRow,
   ProfileVisibilityMapRow,
   SharePersonException,
@@ -1744,7 +1743,6 @@ export function TreeClient({
   snapshot,
   visibilityRows,
   subscriptionRows,
-  personContentById,
 }: {
   initialPersonId?: string;
   initialFocus?:string;
@@ -1754,15 +1752,16 @@ export function TreeClient({
   pathIds?:string[];
   session: SessionInfo;
   snapshot: TreeSnapshot;
-  recomputeStatus: AccessRecomputeStatus;
   visibilityRows: ProfileVisibilityMapRow[];
   subscriptionRows: ProfileSubscriptionMapRow[];
-  personContentById: Record<string, PersonContent>;
 }) {
   const [focusedPersonId, setFocusedPersonId] = useState(initialPersonId || initialFocus || snapshot.viewer.personId);
   const [focusGroup, setFocusGroup] = useState<FocusGroup>("household");
   const [selected, setSelected] = useState<SelectedRelative | null>(null);
   const [settings, setSettings] = useState<ModalSettings | null>(null);
+  const [personContent, setPersonContent] = useState<PersonContent | null>(null);
+  const profileRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => profileRequest.current?.abort(), []);
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [modalError, setModalError] = useState("");
@@ -1899,31 +1898,36 @@ export function TreeClient({
     setSettings(null);
     setModalError("");
 
-    if (targetPersonId === session.personId) {
-      setSettings({
-        subscriptionException: null,
-        shareException: null,
-        subscriptionUseDefault: true,
-        receiveUpdates: true,
-        sharingUseDefault: true,
-        sharingDefaults: { shareVitals: true, shareStories: true, shareMedia: true, shareConversations: true },
-        sharingScopes: {
-          shareVitals: true,
-          shareStories: true,
-          shareMedia: true,
-          shareConversations: true,
-        },
-      });
-      setSettingsLoading(false);
-      return;
-    }
-
+    profileRequest.current?.abort();
+    const request = new AbortController();
+    profileRequest.current = request;
+    setPersonContent(null);
     setSettingsLoading(true);
-
     try {
       const state = (await fetchJson(
-        `/api/access/person-settings?targetPersonId=${encodeURIComponent(targetPersonId)}`,
-      )) as TargetPersonSettingsState;
+        `/api/access/person-settings?profile=1&targetPersonId=${encodeURIComponent(targetPersonId)}`,
+        { cache: "no-store", signal: request.signal },
+      )) as TargetPersonSettingsState & { personContent: PersonContent };
+      if (request.signal.aborted) return;
+      setPersonContent(state.personContent);
+      if (targetPersonId === session.personId) {
+        setSettings({
+          subscriptionException: null,
+          shareException: null,
+          subscriptionUseDefault: true,
+          receiveUpdates: true,
+          sharingUseDefault: true,
+          sharingDefaults: { shareVitals: true, shareStories: true, shareMedia: true, shareConversations: true },
+          sharingScopes: {
+            shareVitals: true,
+            shareStories: true,
+            shareMedia: true,
+            shareConversations: true,
+          },
+        });
+        return;
+      }
+
       const subscriptionException = state.subscriptionException ?? null;
       const shareException = state.shareException ?? null;
       const subscriptionRow = state.subscriptionRow ?? selectedPerson.subscriptionRow;
@@ -1950,9 +1954,9 @@ export function TreeClient({
         sharingScopes: shareException ? sharingScopesFromException(shareException, state.sharingDefaults) : state.sharingDefaults,
       });
     } catch (error) {
-      setModalError(error instanceof Error ? error.message : "Failed to load settings.");
+      if (!request.signal.aborted) setModalError(error instanceof Error ? error.message : "Failed to load profile.");
     } finally {
-      setSettingsLoading(false);
+      if (!request.signal.aborted) setSettingsLoading(false);
     }
   }, [session.personId]);
 
@@ -2210,11 +2214,13 @@ export function TreeClient({
         <RelativeModal
           selected={selected}
           personContent={
-            personContentById[selected.person.personId] ?? { vitals: null, media: [], conversations: [] }
+            personContent ?? { vitals: null, media: [], conversations: [] }
           }
           settings={settings}
           onClose={() => {
             if (saveBusy) return;
+            profileRequest.current?.abort();
+            setPersonContent(null);
             setSelected(null);
             setSettings(null);
             setModalError("");

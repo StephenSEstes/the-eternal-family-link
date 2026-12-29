@@ -1,3 +1,11 @@
+## Signed-in navigation · December 28, 2026
+
+For shared objects the repository’s [Oracle schema](../../oci-schema.sql) takes precedence over former fallback definitions. In particular, preserve the existing media link text columns, the family entity index and the family key at the front of the conversation membership index. No change to those objects is needed on a matching database.
+
+Access, Share and push notification requests now assume the existing tables are provisioned. No schema expansion is required. Before rollout, use the app connection and wallet configuration to run the [read-only preflight](2026-12-28-navigation-preflight.sql) on the target. Check every statement for errors, confirm equivalent valid indexes and compare column definitions against the [manual baseline](2026-12-28-navigation-baseline.sql). Run the usual separate checks for later migrations. These checks cover the old automatic setup only.
+
+Stop rollout on missing or incompatible objects. The baseline is a reference for provisioning missing objects on an approved database, never a script to replay over existing tables. For a new installation provision these objects before migrations referencing them, including 2026-12-12-access.sql. Older installations may lack share_threads.group_description, share_thread_members.group_display_name or non-key push/outbox columns. Review any differences and approve a targeted migration separately, preserving existing records. Recheck before deployment. Rollback only requires restoring the prior app revision.
+
 ## Family sharing defaults · December 27, 2026
 
 Apply 2026-12-27-family-settings.sql once before deployment with the app connection. Verify validated checks and an empty table. Existing relationship and person rules remain authoritative. Keep this metadata through a rollback. Before reverting to code with one lineage for all profile scopes, check for different profile and conversation sides and reconcile those rules first.

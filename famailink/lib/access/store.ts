@@ -25,8 +25,6 @@ import type { EffectType, RelationshipCategory } from "@/lib/model/relationships
 
 const OUT_FORMAT = { outFormat: oracledb.OUT_FORMAT_OBJECT };
 
-let schemaEnsured = false;
-
 function normalize(value?: string) {
   return String(value ?? "").trim();
 }
@@ -96,135 +94,6 @@ function normalizeStoredLineageSelection(
     return normalized;
   }
   return storedFallbackLineageSelectionForCategory(relationshipCategory);
-}
-
-async function safeExecute(connection: any, sql: string) {
-  try {
-    await connection.execute(sql);
-  } catch (error) {
-    const message = (error as Error).message ?? "";
-    if (!/ORA-00955|ORA-01408|ORA-01430|ORA-01442|already exists|already used/i.test(message)) {
-      throw error;
-    }
-  }
-}
-
-async function ensureSchema() {
-  if (schemaEnsured) return;
-
-  await withConnection(async (connection) => {
-    const statements = [
-      `CREATE TABLE subscription_default_rules (
-         rule_id VARCHAR2(128) PRIMARY KEY,
-         viewer_person_id VARCHAR2(128) NOT NULL,
-         relationship_category VARCHAR2(64) NOT NULL,
-         lineage_side VARCHAR2(24) NOT NULL,
-         is_subscribed VARCHAR2(8) NOT NULL,
-         is_active VARCHAR2(8) NOT NULL,
-         created_at VARCHAR2(64),
-         updated_at VARCHAR2(64)
-       )`,
-      "CREATE UNIQUE INDEX ux_subscription_default_rules_scope ON subscription_default_rules(viewer_person_id, relationship_category, lineage_side)",
-      "CREATE INDEX ix_subscription_default_rules_viewer ON subscription_default_rules(viewer_person_id, is_active)",
-      `CREATE TABLE subscription_person_exceptions (
-         exception_id VARCHAR2(128) PRIMARY KEY,
-         viewer_person_id VARCHAR2(128) NOT NULL,
-         target_person_id VARCHAR2(128) NOT NULL,
-         effect VARCHAR2(16) NOT NULL,
-         created_at VARCHAR2(64),
-         updated_at VARCHAR2(64)
-       )`,
-      "CREATE UNIQUE INDEX ux_subscription_person_exceptions_scope ON subscription_person_exceptions(viewer_person_id, target_person_id)",
-      "CREATE INDEX ix_subscription_person_exceptions_viewer ON subscription_person_exceptions(viewer_person_id)",
-      `CREATE TABLE owner_share_default_rules (
-         rule_id VARCHAR2(128) PRIMARY KEY,
-         owner_person_id VARCHAR2(128) NOT NULL,
-         relationship_category VARCHAR2(64) NOT NULL,
-         lineage_side VARCHAR2(24) NOT NULL,
-         share_vitals VARCHAR2(8) NOT NULL,
-         share_stories VARCHAR2(8) NOT NULL,
-         share_media VARCHAR2(8) NOT NULL,
-         share_conversations VARCHAR2(8) NOT NULL,
-         is_active VARCHAR2(8) NOT NULL,
-         created_at VARCHAR2(64),
-         updated_at VARCHAR2(64)
-       )`,
-      "CREATE UNIQUE INDEX ux_owner_share_default_rules_scope ON owner_share_default_rules(owner_person_id, relationship_category, lineage_side)",
-      "CREATE INDEX ix_owner_share_default_rules_owner ON owner_share_default_rules(owner_person_id, is_active)",
-      `CREATE TABLE owner_share_person_exceptions (
-         exception_id VARCHAR2(128) PRIMARY KEY,
-         owner_person_id VARCHAR2(128) NOT NULL,
-         target_person_id VARCHAR2(128) NOT NULL,
-         effect VARCHAR2(16) NOT NULL,
-         share_vitals VARCHAR2(8),
-         share_stories VARCHAR2(8),
-         share_media VARCHAR2(8),
-         share_conversations VARCHAR2(8),
-         created_at VARCHAR2(64),
-         updated_at VARCHAR2(64)
-       )`,
-      "CREATE UNIQUE INDEX ux_owner_share_person_exceptions_scope ON owner_share_person_exceptions(owner_person_id, target_person_id)",
-      "CREATE INDEX ix_owner_share_person_exceptions_owner ON owner_share_person_exceptions(owner_person_id)",
-      `CREATE TABLE profile_visibility_map (
-         map_id VARCHAR2(128) PRIMARY KEY,
-         viewer_person_id VARCHAR2(128) NOT NULL,
-         target_person_id VARCHAR2(128) NOT NULL,
-         tree_visible VARCHAR2(8) NOT NULL,
-         can_vitals VARCHAR2(8) NOT NULL,
-         can_stories VARCHAR2(8) NOT NULL,
-         can_media VARCHAR2(8) NOT NULL,
-         can_conversations VARCHAR2(8) NOT NULL,
-         placeholder_only VARCHAR2(8) NOT NULL,
-         reason_code VARCHAR2(4000),
-         map_version VARCHAR2(64),
-         computed_at VARCHAR2(64)
-       )`,
-      "CREATE UNIQUE INDEX ux_profile_visibility_map_scope ON profile_visibility_map(viewer_person_id, target_person_id)",
-      "CREATE INDEX ix_profile_visibility_map_viewer ON profile_visibility_map(viewer_person_id, computed_at)",
-      `CREATE TABLE profile_subscription_map (
-         map_id VARCHAR2(128) PRIMARY KEY,
-         viewer_person_id VARCHAR2(128) NOT NULL,
-         target_person_id VARCHAR2(128) NOT NULL,
-         is_subscribed VARCHAR2(8) NOT NULL,
-         reason_code VARCHAR2(4000),
-         map_version VARCHAR2(64),
-         computed_at VARCHAR2(64)
-       )`,
-      "CREATE UNIQUE INDEX ux_profile_subscription_map_scope ON profile_subscription_map(viewer_person_id, target_person_id)",
-      "CREATE INDEX ix_profile_subscription_map_viewer ON profile_subscription_map(viewer_person_id, computed_at)",
-      `CREATE TABLE access_recompute_jobs (
-         job_id VARCHAR2(128) PRIMARY KEY,
-         viewer_person_id VARCHAR2(128) NOT NULL,
-         reason VARCHAR2(64) NOT NULL,
-         status VARCHAR2(24) NOT NULL,
-         dedupe_key VARCHAR2(256),
-         requested_at VARCHAR2(64),
-         started_at VARCHAR2(64),
-         completed_at VARCHAR2(64),
-         error_message VARCHAR2(4000)
-       )`,
-      "CREATE INDEX ix_access_recompute_jobs_viewer ON access_recompute_jobs(viewer_person_id, status)",
-      `CREATE TABLE access_recompute_runs (
-         run_id VARCHAR2(128) PRIMARY KEY,
-         job_id VARCHAR2(128),
-         viewer_person_id VARCHAR2(128) NOT NULL,
-         status VARCHAR2(24) NOT NULL,
-         started_at VARCHAR2(64),
-         completed_at VARCHAR2(64),
-         processed_count VARCHAR2(32),
-         changed_count VARCHAR2(32),
-         error_message VARCHAR2(4000)
-       )`,
-      "CREATE INDEX ix_access_recompute_runs_viewer ON access_recompute_runs(viewer_person_id, started_at)",
-    ];
-
-    for (const statement of statements) {
-      await safeExecute(connection, statement);
-    }
-    await connection.commit();
-  });
-
-  schemaEnsured = true;
 }
 
 type RawSubscriptionDefaultRule = {
@@ -350,8 +219,6 @@ function normalizeShareDefaults(rows: RawShareDefaultRule[]): ShareDefaultRule[]
 }
 
 export async function listSubscriptionDefaults(viewerPersonId: string): Promise<SubscriptionDefaultRule[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT rule_id, viewer_person_id, relationship_category, lineage_side, is_subscribed, is_active, created_at, updated_at
@@ -393,7 +260,6 @@ export async function replaceSubscriptionDefaults(
     lineageSelection: DefaultLineageSelection;
   }>,
 ) {
-  await ensureSchema();
 
   await withConnection(async connection=>{
     await writeSubscriptionDefaults(connection,viewerPersonId,rows);
@@ -431,14 +297,11 @@ async function writeSubscriptionDefaults(connection:any,viewerPersonId:string,ro
       );
     }
 
-
 }
 
 export async function listSubscriptionPersonExceptions(
   viewerPersonId: string,
 ): Promise<SubscriptionPersonException[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT exception_id, viewer_person_id, target_person_id, effect, created_at, updated_at
@@ -462,39 +325,6 @@ export async function listSubscriptionPersonExceptions(
   });
 }
 
-export async function getSubscriptionPersonException(
-  viewerPersonId: string,
-  targetPersonId: string,
-): Promise<SubscriptionPersonException | null> {
-  await ensureSchema();
-
-  return withConnection(async (connection) => {
-    const result = await connection.execute(
-      `SELECT exception_id, viewer_person_id, target_person_id, effect, created_at, updated_at
-         FROM subscription_person_exceptions
-        WHERE viewer_person_id = :viewerPersonId
-          AND target_person_id = :targetPersonId
-        ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST
-        FETCH FIRST 1 ROW ONLY`,
-      {
-        viewerPersonId: normalize(viewerPersonId),
-        targetPersonId: normalize(targetPersonId),
-      },
-      OUT_FORMAT,
-    );
-    const row = ((result.rows ?? []) as Record<string, unknown>[])[0];
-    if (!row) return null;
-    return {
-      exceptionId: getCell(row, "EXCEPTION_ID"),
-      viewerPersonId: getCell(row, "VIEWER_PERSON_ID"),
-      targetPersonId: getCell(row, "TARGET_PERSON_ID"),
-      effect: getCell(row, "EFFECT") as EffectType,
-      createdAt: getCell(row, "CREATED_AT"),
-      updatedAt: getCell(row, "UPDATED_AT"),
-    };
-  });
-}
-
 export async function saveSubscriptionPersonExceptionForTarget(
   viewerPersonId: string,
   targetPersonId: string,
@@ -508,7 +338,6 @@ export async function saveSubscriptionChanges(
   changes: { targetPersonId: string; effect: EffectType | null }[],
 ) {
   if (!changes.length) return;
-  await ensureSchema();
   const timestamp = nowIso();
   const normalizedViewer = normalize(viewerPersonId);
   await withConnection(async (connection) => {
@@ -556,7 +385,6 @@ export async function replaceSubscriptionPersonExceptions(
   viewerPersonId: string,
   rows: Array<{ targetPersonId: string; effect: EffectType }>,
 ) {
-  await ensureSchema();
 
   const timestamp = nowIso();
   const normalizedViewer = normalize(viewerPersonId);
@@ -591,8 +419,6 @@ export async function replaceSubscriptionPersonExceptions(
 }
 
 export async function listShareDefaults(ownerPersonId: string): Promise<ShareDefaultRule[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT rule_id, owner_person_id, relationship_category, lineage_side, share_vitals, share_stories, share_media, share_conversations, is_active, created_at, updated_at
@@ -628,8 +454,6 @@ export async function listShareDefaults(ownerPersonId: string): Promise<ShareDef
   }
 
 export async function listAllShareDefaults(): Promise<ShareDefaultRule[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT rule_id, owner_person_id, relationship_category, lineage_side, share_vitals, share_stories, share_media, share_conversations, is_active, created_at, updated_at
@@ -676,7 +500,6 @@ export async function replaceShareDefaults(
     shareConversations: boolean;
   }>,
 ) {
-  await ensureSchema();
 
   await withConnection(async connection=>{
     await writeShareDefaults(connection,ownerPersonId,rows);
@@ -732,8 +555,6 @@ async function writeShareDefaults(connection:any,ownerPersonId:string,rows:Param
 }
 
 export async function listSharePersonExceptions(ownerPersonId: string): Promise<SharePersonException[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT exception_id, owner_person_id, target_person_id, effect, share_vitals, share_stories, share_media, share_conversations, created_at, updated_at
@@ -761,43 +582,6 @@ export async function listSharePersonExceptions(ownerPersonId: string): Promise<
   });
 }
 
-export async function getSharePersonException(
-  ownerPersonId: string,
-  targetPersonId: string,
-): Promise<SharePersonException | null> {
-  await ensureSchema();
-
-  return withConnection(async (connection) => {
-    const result = await connection.execute(
-      `SELECT exception_id, owner_person_id, target_person_id, effect, share_vitals, share_stories, share_media, share_conversations, created_at, updated_at
-         FROM owner_share_person_exceptions
-        WHERE owner_person_id = :ownerPersonId
-          AND target_person_id = :targetPersonId
-        ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST
-        FETCH FIRST 1 ROW ONLY`,
-      {
-        ownerPersonId: normalize(ownerPersonId),
-        targetPersonId: normalize(targetPersonId),
-      },
-      OUT_FORMAT,
-    );
-    const row = ((result.rows ?? []) as Record<string, unknown>[])[0];
-    if (!row) return null;
-    return {
-      exceptionId: getCell(row, "EXCEPTION_ID"),
-      ownerPersonId: getCell(row, "OWNER_PERSON_ID"),
-      targetPersonId: getCell(row, "TARGET_PERSON_ID"),
-      effect: getCell(row, "EFFECT") as EffectType,
-      shareVitals: asNullableBool(getCell(row, "SHARE_VITALS")),
-      shareStories: asNullableBool(getCell(row, "SHARE_STORIES")),
-      shareMedia: asNullableBool(getCell(row, "SHARE_MEDIA")),
-      shareConversations: asNullableBool(getCell(row, "SHARE_CONVERSATIONS")),
-      createdAt: getCell(row, "CREATED_AT"),
-      updatedAt: getCell(row, "UPDATED_AT"),
-    };
-  });
-}
-
 export async function saveSharePersonExceptionForTarget(
   ownerPersonId: string,
   targetPersonId: string,
@@ -809,7 +593,6 @@ export async function saveSharePersonExceptionForTarget(
     shareConversations: boolean | null;
   } | null,
 ) {
-  await ensureSchema();
 
   const timestamp = nowIso();
   const normalizedOwner = normalize(ownerPersonId);
@@ -863,14 +646,13 @@ export async function saveSharePersonExceptionForTarget(
   });
 }
 
-export async function listAllSharePersonExceptions(): Promise<SharePersonException[]> {
-  await ensureSchema();
-
+export async function listViewerShareExceptions(viewerPersonId: string): Promise<SharePersonException[]> {
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT exception_id, owner_person_id, target_person_id, effect, share_vitals, share_stories, share_media, share_conversations, created_at, updated_at
-         FROM owner_share_person_exceptions`,
-      {},
+         FROM owner_share_person_exceptions
+        WHERE TRIM(target_person_id) = :viewer OR TRIM(owner_person_id) = :viewer`,
+      { viewer: normalize(viewerPersonId) },
       OUT_FORMAT,
     );
     const rows = (result.rows ?? []) as Record<string, unknown>[];
@@ -902,7 +684,6 @@ export async function replaceSharePersonExceptions(
     shareConversations: boolean | null;
   }>,
 ) {
-  await ensureSchema();
 
   const timestamp = nowIso();
   const normalizedOwner = normalize(ownerPersonId);
@@ -951,8 +732,6 @@ export async function replaceSharePersonExceptions(
 }
 
 export async function listProfileVisibilityMap(viewerPersonId: string): Promise<ProfileVisibilityMapRow[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT map_id, viewer_person_id, target_person_id, tree_visible, can_vitals, can_stories, can_media, can_conversations, placeholder_only, reason_code, map_version, computed_at
@@ -984,8 +763,6 @@ export async function getProfileVisibilityMapForTarget(
   viewerPersonId: string,
   targetPersonId: string,
 ): Promise<ProfileVisibilityMapRow | null> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT map_id, viewer_person_id, target_person_id, tree_visible, can_vitals, can_stories, can_media, can_conversations, placeholder_only, reason_code, map_version, computed_at
@@ -1022,7 +799,6 @@ export async function replaceProfileVisibilityMap(
   viewerPersonId: string,
   rows: Array<Omit<ProfileVisibilityMapRow, "mapId">>,
 ) {
-  await ensureSchema();
 
   const normalizedViewer = normalize(viewerPersonId);
   await withConnection(async (connection) => {
@@ -1062,8 +838,6 @@ export async function replaceProfileVisibilityMap(
 }
 
 export async function listProfileSubscriptionMap(viewerPersonId: string): Promise<ProfileSubscriptionMapRow[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT map_id, viewer_person_id, target_person_id, is_subscribed, reason_code, map_version, computed_at
@@ -1090,8 +864,6 @@ export async function getProfileSubscriptionMapForTarget(
   viewerPersonId: string,
   targetPersonId: string,
 ): Promise<ProfileSubscriptionMapRow | null> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT map_id, viewer_person_id, target_person_id, is_subscribed, reason_code, map_version, computed_at
@@ -1123,7 +895,6 @@ export async function replaceProfileSubscriptionMap(
   viewerPersonId: string,
   rows: Array<Omit<ProfileSubscriptionMapRow, "mapId">>,
 ) {
-  await ensureSchema();
 
   const normalizedViewer = normalize(viewerPersonId);
   await withConnection(async (connection) => {
@@ -1158,8 +929,6 @@ export async function replaceProfileSubscriptionMap(
 }
 
 export async function listRecomputeJobs(viewerPersonId: string): Promise<AccessRecomputeJob[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT job_id, viewer_person_id, reason, status, dedupe_key, requested_at, started_at, completed_at, error_message
@@ -1189,7 +958,6 @@ export async function enqueueRecomputeJob(input: {
   reason: string;
   dedupeKey?: string;
 }) {
-  await ensureSchema();
 
   const viewerPersonId = normalize(input.viewerPersonId);
   const reason = normalize(input.reason) || "manual";
@@ -1239,7 +1007,6 @@ export async function enqueueRecomputeJob(input: {
 }
 
 export async function updateRecomputeJob(jobId: string, patch: Partial<AccessRecomputeJob>) {
-  await ensureSchema();
 
   await withConnection(async (connection) => {
     await connection.execute(
@@ -1262,8 +1029,6 @@ export async function updateRecomputeJob(jobId: string, patch: Partial<AccessRec
 }
 
 export async function listRecomputeRuns(viewerPersonId: string): Promise<AccessRecomputeRun[]> {
-  await ensureSchema();
-
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT run_id, job_id, viewer_person_id, status, started_at, completed_at, processed_count, changed_count, error_message
@@ -1289,7 +1054,6 @@ export async function listRecomputeRuns(viewerPersonId: string): Promise<AccessR
 }
 
 export async function createRecomputeRun(run: AccessRecomputeRun) {
-  await ensureSchema();
 
   await withConnection(async (connection) => {
     await connection.execute(

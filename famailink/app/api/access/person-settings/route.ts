@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runViewerRecompute } from "@/lib/access/recompute";
 import { personSettingsAccess } from "@/lib/access/preview";
+import { treeProfile } from "@/lib/family/store";
+import { measureRequest } from "@/lib/oci/client";
 import {
-  getSharePersonException,
-  getSubscriptionPersonException,
   saveSharePersonExceptionForTarget,
   saveSubscriptionPersonExceptionForTarget,
 } from "@/lib/access/store";
@@ -28,23 +28,11 @@ function readNullableBoolean(value: unknown) {
   throw new Error("share_scope_must_be_boolean_or_null");
 }
 
-async function readTargetState(viewerPersonId: string, targetPersonId: string) {
-  const [subscriptionException, shareException, current] = await Promise.all([
-    getSubscriptionPersonException(viewerPersonId, targetPersonId),
-    getSharePersonException(viewerPersonId, targetPersonId),
-    personSettingsAccess(viewerPersonId, targetPersonId),
-  ]);
-
-  if (!current) return null;
-  return {
-    targetPersonId,
-    subscriptionException,
-    shareException,
-    ...current,
-  };
+export async function GET(request: NextRequest) {
+  return measureRequest("profile", () => getSettings(request));
 }
 
-export async function GET(request: NextRequest) {
+async function getSettings(request: NextRequest) {
   const { session, unauthorized } = await requireRouteSession(request);
   if (!session) return unauthorized;
 
@@ -54,8 +42,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const state = await readTargetState(session.personId, targetPersonId);
-    return state ? NextResponse.json(state) : NextResponse.json({ error: "relative_not_found" }, { status: 404 });
+    const load = request.nextUrl.searchParams.get("profile") === "1" ? treeProfile : personSettingsAccess;
+    const state = await load(session.personId, targetPersonId);
+    return state ? NextResponse.json(state, { headers: { "Cache-Control": "private, no-store" } })
+      : NextResponse.json({ error: "relative_not_found" }, { status: 404 });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "load_failed" },
@@ -146,7 +136,7 @@ export async function PUT(request: NextRequest) {
         sharing: hasSharePayload,
       },
       recompute,
-      state: await readTargetState(session.personId, targetPersonId),
+      state: await personSettingsAccess(session.personId, targetPersonId),
     });
   } catch (error) {
     return NextResponse.json(

@@ -44,6 +44,28 @@ async function openThread() {
   await act(() => root.render(<ConversationsClient session={{ personId: "me" }} initialCircles={[circle]}
     initialCircleId="g" initialConversationId="t" people={[]} relationshipOptions={[]} />));
 }
+it("defers the family directory until Add Group and supports a retry without losing the inbox", async () => {
+  await act(() => root.render(<ConversationsClient session={{ personId: "me" }} initialCircles={[circle]}
+    initialCircleId="" initialConversationId="" />));
+  const reads = () => fetch.mock.calls.filter(([url]) => url.endsWith("/directory"));
+  const click = text => act(async () => [...host.querySelectorAll("button")].find(b => b.textContent.includes(text)).click());
+  expect(reads()).toHaveLength(0);
+  fetch.mockRejectedValueOnce(new Error("offline"));
+  await click("Add Group");
+  expect(reads()).toHaveLength(1);
+  expect(host.textContent).toContain("Couldn’t load relatives");
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({
+    people: [{ personId: "a", displayName: "Alex" }],
+    relationshipOptions: [{ key: "everyone", label: "Everyone", personIds: ["a"], supportsSides: false }],
+  }) });
+  await click("Try again");
+  expect(reads()).toHaveLength(2);
+  await click("Everyone");
+  expect(host.textContent).toContain("Alex");
+  await click("Cancel");
+  expect(host.textContent).toContain("Group");
+});
+
 it("waits for the viewer's time zone to display group activity", async () => {
   const lastActivityAt = "2026-12-24T03:34:00.000Z";
   const inbox = <ConversationsClient session={{ personId: "me" }}

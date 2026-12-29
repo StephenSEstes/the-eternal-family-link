@@ -26,7 +26,7 @@ async function readCalendar(viewer: string, today: string) {
   const viewerName = profiles.find(p => p.id === viewer)?.name ?? "";
   const people = profiles.filter(p => p.id !== viewer).map(({ id, name, subscribed, relation }) =>
     ({ id, name, subscribed, relation })).sort((a,b) => a.name.localeCompare(b.name));
-  const milestones = await withConnection(async connection => {
+  const datesPromise = withConnection(async connection => {
     const pairs = await connection.execute(
       `SELECT TRIM(husband_person_id) AS first_id, TRIM(wife_person_id) AS second_id, TRIM(married_date) AS wedding
        FROM households WHERE TRIM(married_date) IS NOT NULL ORDER BY married_date, household_id`, {}, format);
@@ -71,7 +71,8 @@ async function readCalendar(viewer: string, today: string) {
     }
     return dates;
   });
-  return { viewerName, people, milestones };
+  const [milestones, notices] = await Promise.all([datesPromise, personalAnnouncements(viewer, people)]);
+  return { viewerName, people, milestones, notices };
 }
 
 async function readGroups(viewer: string, today: string) {
@@ -110,8 +111,7 @@ async function readGroups(viewer: string, today: string) {
 }
 
 export async function readHome(viewer: string, today: string): Promise<HomeData> {
-  const [calendar, groups] = await Promise.all([readCalendar(viewer, today), readGroups(viewer, today)]);
-  const notices = await personalAnnouncements(viewer,calendar.people);
+  const [{ notices, ...calendar }, groups] = await Promise.all([readCalendar(viewer, today), readGroups(viewer, today)]);
   const items = [...groups.items.filter(i=>i.kind==="event"), ...[...notices,...groups.items.filter(i=>i.kind==="announcement")]
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,20)];
   return { today, ...calendar, ...groups, items };

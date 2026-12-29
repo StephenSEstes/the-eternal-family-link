@@ -13,7 +13,7 @@ import {
 } from "@/lib/family/store";
 import {
   listAllShareDefaults,
-  listAllSharePersonExceptions,
+  listViewerShareExceptions,
   listSubscriptionDefaults,
   listSubscriptionPersonExceptions,
 } from "@/lib/access/store";
@@ -387,7 +387,7 @@ async function loadComputationState(viewerPersonId: string) {
       listSubscriptionDefaults(viewerPersonId),
       listSubscriptionPersonExceptions(viewerPersonId),
       listAllShareDefaults(),
-      listAllSharePersonExceptions(),
+      listViewerShareExceptions(viewerPersonId),
       listBlockedPersonIds(viewerPersonId),
     ]);
 
@@ -464,6 +464,10 @@ export async function personSettingsAccess(viewerPersonId: string, targetPersonI
   });
   const mapId = `${mapVersion}:${targetPersonId}`;
   return {
+    targetPersonId,
+    subscriptionException: state.subscriptionPersonExceptions.find(row => row.targetPersonId === targetPersonId) ?? null,
+    // Only the viewer's outbound exception belongs in the editor.
+    shareException: state.ownerExceptionsByOwner.get(viewerPersonId)?.find(row => row.targetPersonId === targetPersonId) ?? null,
     visibilityRow: { ...visibilityRow, mapId },
     subscriptionRow: { ...subscriptionRow, mapId },
     sharingDefaults: {

@@ -4,6 +4,14 @@ This file tracks development tasks for this project.
 I will update this list as we add, complete, or remove work.
 
 ## Active
+- [ ] Phase 0A · Make signed-in Famailink navigation responsive (2026-12-28)
+  Priority: High
+  - Reproduce cold and repeat Home → Share → Tree → Home reads with instrumented fixtures. Current cold access reads can race through 22 schema statements per caller. Share adds 19. The badge fetches full circles and Tree requests unused status and duplicate graph inputs.
+  - Move existing access, Share and notification setup to a reviewed offline SQL baseline. Before release verify required objects in the target schema. No new fields, live DDL, account changes or grants. Leave the pool size and login policy alone.
+  - Keep the current UI. Reuse graph reads only within one render, remove unused reads, return an authenticated unread total with the same membership rules and defer optional work where safe. Preserve read state, refresh, blocks, dates and permissions.
+  - Add optional aggregate server timings for data loading and pool wait and browser-local navigation measurements. No content, identifiers, URLs or third-party tracking.
+  - Require zero setup statements in concurrent and warm reads, matching badge counts, isolated viewers, and passing lint, types, suite and build. After release approval compare cold and warm navigation times on deployed devices, including refresh, expiry, membership changes and rollback. See [Phase 0A](famailink/IMPLEMENTATION-PLAN.md).
+
 - [ ] Deploy reviewed Famailink Settings and first-visit tutorials (2026-12-27)
   - Isolate the approved release from unpublished Home messaging and local prototype work. Replace the invitation-first landing with a signed-in overview, optional guided Home, Share and Family Tree lessons, skip hint and replay from initials and Settings. Keep returning sign-ins, enrollment, membership and delivery unchanged.
   - Group Settings by task, retaining device, security and authorized admin controls. Use one relationship-aware picker for individual exceptions, sharing review and blocks. Include group mute controls, four family switches, relationship and individual exceptions, advanced Rules Tree and the diagnostic fallback. Preserve hidden conversation permissions, block precedence and per-member ownership. Persist settings through authenticated server operations, with no data backfill.

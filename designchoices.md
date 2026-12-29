@@ -1,5 +1,11 @@
 # Design Choices
 
+## 2026-12-28 · Famailink signed-in navigation (Phase 0A, pending rollout)
+
+Provision existing access, Share and notification objects outside the request path. A cold instance previously repeated table and index setup across parallel requests. Check the target schema using the [preflight](famailink/migrations/README.md) before rollout. Keep the current connection limits. A failed pool initialization can be attempted again by a later request. Never replay work after a connection has been handed to a caller.
+
+Deduplicate identical graph reads within one server render. Recheck permissions for the selected profile, refresh unread totals with the same membership and activity predicates as the inbox and validate recipients again when creating a group. Keep private responses out of shared caches. Browser timings stay on the device. Optional server diagnostics report fixed operation names, elapsed time and aggregate connection counts and durations only.
+
 ## 2026-12-27 · Famailink Settings and first visit
 
 Steve approved replacing the invitation-first welcome and the older administration-first rules layout. New members get a short introduction, a choice of guided lessons or Home, and a reminder at their initials if they skip. Returning sign-ins go to Home. Replay is available from the initials and Settings. Lessons must never send a message, change settings or issue invitations on a member’s behalf.

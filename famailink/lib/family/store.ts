@@ -1,3 +1,4 @@
+import { cache } from "react";
 import "server-only";
 import { photoDateLabel } from "@/lib/media/memories";
 
@@ -5,6 +6,7 @@ import oracledb from "oracledb";
 import { mediaObjectUrl } from "@/lib/oci/object-storage";
 import { conversationMediaAudienceSql } from "@/lib/media/audience";
 import { getCurrentViewerAccess } from "@/lib/access/current";
+import { personSettingsAccess } from "@/lib/access/preview";
 import { listPersonConversationSummaries, type PersonConversationSummary } from "@/lib/conversations/store";
 import { withConnection } from "@/lib/oci/client";
 import {
@@ -553,7 +555,7 @@ export async function resolveLocalUserByCredentials(
   return null;
 }
 
-export async function listPeopleLite(): Promise<PersonLite[]> {
+export const listPeopleLite = cache(async function listPeopleLite(): Promise<PersonLite[]> {
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT person_id,
@@ -574,9 +576,9 @@ export async function listPeopleLite(): Promise<PersonLite[]> {
       birthDate: getCell(row, "BIRTH_DATE"),
     }));
   });
-}
+});
 
-export async function listRelationshipsLite(): Promise<RelationshipLite[]> {
+export const listRelationshipsLite = cache(async function listRelationshipsLite(): Promise<RelationshipLite[]> {
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT from_person_id, to_person_id, LOWER(TRIM(rel_type)) AS rel_type
@@ -594,7 +596,7 @@ export async function listRelationshipsLite(): Promise<RelationshipLite[]> {
       relType: getCell(row, "REL_TYPE"),
     }));
   });
-}
+});
 
 export async function listHouseholdsLite(): Promise<HouseholdLite[]> {
   return withConnection(async (connection) => {
@@ -823,6 +825,22 @@ export async function buildPersonContentForAccess(input: {
   const viewerPersonId = normalize(input.viewerPersonId);
   const personIds = uniqueNormalized(input.personIds);
   const { visibilityRows } = await getCurrentViewerAccess(viewerPersonId);
+  return readAuthorizedContent(viewerPersonId, personIds, visibilityRows);
+}
+
+// Reuse the server's live decision for the open profile. Never accept permissions from the client.
+export async function treeProfile(viewerPersonId: string, targetPersonId: string) {
+  const current = await personSettingsAccess(viewerPersonId, targetPersonId);
+  if (!current) return null;
+  const content = await readAuthorizedContent(viewerPersonId, [targetPersonId], [current.visibilityRow]);
+  return { ...current, personContent: content[targetPersonId] };
+}
+
+async function readAuthorizedContent(
+  viewerPersonId: string,
+  personIds: string[],
+  visibilityRows: Awaited<ReturnType<typeof getCurrentViewerAccess>>["visibilityRows"],
+) {
   const visibilityByTarget = new Map(visibilityRows.map((row) => [normalize(row.targetPersonId), row]));
   const vitalsPersonIds = personIds.filter((personId) => personId === viewerPersonId || visibilityByTarget.get(personId)?.canVitals);
   const mediaPersonIds = personIds.filter((personId) => personId === viewerPersonId || visibilityByTarget.get(personId)?.canMedia);

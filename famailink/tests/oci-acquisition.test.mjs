@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { withConnection } from "@/lib/oci/client";
+import { measureRequest, withConnection } from "@/lib/oci/client";
 
 const getConnection = vi.hoisted(() => vi.fn());
+const createPool = vi.hoisted(() => vi.fn(async () => ({ getConnection })));
 vi.mock("oracledb", () => ({ default: {
-  CLOB: "CLOB", createPool: async () => ({ getConnection }),
+  CLOB: "CLOB", createPool,
 } }));
 
 const disconnect = Object.assign(new Error("NJS-500: connection closed"), {
@@ -16,6 +17,39 @@ beforeEach(() => {
   getConnection.mockReset();
 });
 afterEach(() => vi.unstubAllEnvs());
+
+it("shares pending pool creation and allows a later request to recover from failed setup", async () => {
+  vi.resetModules();
+  const client = await import("@/lib/oci/client");
+  createPool.mockRejectedValueOnce(new Error("setup failed"));
+  const task = vi.fn(async () => "ok");
+  const results = await Promise.allSettled([client.withConnection(task), client.withConnection(task)]);
+  expect(results.map(r => r.status)).toEqual(["rejected", "rejected"]);
+  expect(createPool).toHaveBeenCalledTimes(1);
+  expect(task).not.toHaveBeenCalled();
+  getConnection.mockResolvedValue({ close: vi.fn() });
+  await expect(client.withConnection(task)).resolves.toBe("ok");
+  expect(createPool).toHaveBeenCalledTimes(2);
+});
+
+it("keeps timings opt-in, request-local and free of payloads", async () => {
+  const log = vi.spyOn(console, "info").mockImplementation(() => {});
+  try {
+    getConnection.mockResolvedValue({ close: vi.fn() });
+    const read = () => withConnection(async () => "private message");
+    vi.stubEnv("FAMAILINK_PERF", "");
+    expect(await measureRequest("tree", read)).toBe("private message");
+    expect(log).not.toHaveBeenCalled();
+    vi.stubEnv("FAMAILINK_PERF", "1");
+    await Promise.all([measureRequest("home", () => Promise.all([read(), read()])), measureRequest("unread", read)]);
+    expect(log).toHaveBeenCalledTimes(2);
+    for (const [name, data] of log.mock.calls) {
+      expect(name).toBe("famailink.performance");
+      expect(data).toEqual({ operation: expect.stringMatching(/^(home|unread)$/), checkouts: data.operation === "home" ? 2 : 1,
+        waitMs: expect.any(Number), maxWaitMs: expect.any(Number), workMs: expect.any(Number), elapsedMs: expect.any(Number) });
+    }
+  } finally { log.mockRestore(); }
+});
 
 it("recovers a dropped connection before work begins", async () => {
   const close = vi.fn();

@@ -2,6 +2,30 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import oracledb from "oracledb";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+type Operation = "home" | "home-session" | "share" | "tree" | "profile" | "unread" | "group-directory";
+type Totals = { checkouts: number; waitMs: number; maxWaitMs: number; workMs: number };
+const requests = new AsyncLocalStorage<Totals>();
+
+// Never attach request objects, URL parameters, SQL, identities, results or errors.
+export async function measureRequest<T>(operation: Operation, run: () => Promise<T>): Promise<T> {
+  if (process.env.FAMAILINK_PERF !== "1") return run();
+  const totals: Totals = { checkouts: 0, waitMs: 0, maxWaitMs: 0, workMs: 0 };
+  const start = performance.now();
+  try {
+    return await requests.run(totals, run);
+  } finally {
+    console.info("famailink.performance", {
+      operation,
+      elapsedMs: Math.round(performance.now() - start),
+      checkouts: totals.checkouts,
+      waitMs: Math.round(totals.waitMs),
+      maxWaitMs: Math.round(totals.maxWaitMs),
+      workMs: Math.round(totals.workMs),
+    });
+  }
+}
 
 oracledb.fetchAsString = [oracledb.CLOB];
 
@@ -88,24 +112,46 @@ async function getPool() {
     configDir: walletDir || undefined,
     walletLocation: walletDir || undefined,
     walletPassword: walletPassword || undefined,
+  }).catch((error: unknown) => {
+    // A failed initialization must not poison every later request on this instance.
+    poolPromise = null;
+    throw error;
   });
 
   return poolPromise;
 }
 
-export async function withConnection<T>(work: (connection: any) => Promise<T>) {
+async function checkout() {
   const pool = await getPool();
   // A new connection can drop during the Oracle handshake. Retry only checkout,
   // before the caller can run SQL or commit a message.
-  const connection = await pool.getConnection().catch(async (error: unknown) => {
+  return pool.getConnection().catch(async (error: unknown) => {
     const failure = error as { code?: string; isRecoverable?: boolean } | null;
     if (!failure?.isRecoverable || (failure.code !== "NJS-500" && failure.code !== "NJS-521")) throw error;
     await new Promise(resolve => setTimeout(resolve, 200));
     return pool.getConnection();
   });
+}
+
+export async function withConnection<T>(work: (connection: any) => Promise<T>) {
+  const totals = requests.getStore();
+  const started = totals ? performance.now() : 0;
+  let connection;
+  try {
+    connection = await checkout();
+  } finally {
+    if (totals) {
+      const wait = performance.now() - started;
+      totals.checkouts++;
+      totals.waitMs += wait;
+      totals.maxWaitMs = Math.max(totals.maxWaitMs, wait);
+    }
+  }
+  const acquired = totals ? performance.now() : 0;
   try {
     return await work(connection);
   } finally {
+    if (totals) totals.workMs += performance.now() - acquired;
     await connection.close();
   }
 }

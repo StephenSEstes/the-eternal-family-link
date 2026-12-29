@@ -17,8 +17,6 @@ const OUT_FORMAT = { outFormat: oracledb.OUT_FORMAT_OBJECT };
 const FAMAILINK_SHARE_KEY = "famailink-person";
 const DEFAULT_RETRY_SECONDS = 3;
 
-let notificationTablesEnsured = false;
-
 type DbConnection = {
   execute: (
     sql: string,
@@ -116,120 +114,6 @@ function nextAttemptIso(delaySeconds = DEFAULT_RETRY_SECONDS) {
   return new Date(Date.now() + delaySeconds * 1000).toISOString();
 }
 
-function isCompatibleDdlError(message: string) {
-  return /ORA-00955|ORA-01408|ORA-01430|ORA-01442|name is already used|such column list already indexed/i.test(message);
-}
-
-function isColumnAlreadyCompatibleError(message: string) {
-  return /ORA-01430|ORA-01442|duplicate column name|column already exists/i.test(message);
-}
-
-async function tryExecuteDdl(connection: DbConnection, sql: string) {
-  try {
-    await connection.execute(sql);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!isCompatibleDdlError(message)) throw error;
-  }
-}
-
-async function ensureNotificationTables(connection: DbConnection) {
-  if (notificationTablesEnsured) return;
-
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE push_subscriptions (
-       subscription_id VARCHAR2(128) PRIMARY KEY,
-       family_group_key VARCHAR2(128) NOT NULL,
-       person_id VARCHAR2(128) NOT NULL,
-       user_email VARCHAR2(320),
-       endpoint VARCHAR2(2000) NOT NULL,
-       p256dh VARCHAR2(2000),
-       auth VARCHAR2(1024),
-       device_label VARCHAR2(256),
-       user_agent VARCHAR2(2000),
-       last_seen_at VARCHAR2(64),
-       created_at VARCHAR2(64),
-       is_active VARCHAR2(8)
-     )`,
-  );
-
-  for (const columnSql of [
-    "family_group_key VARCHAR2(128)",
-    "person_id VARCHAR2(128)",
-    "user_email VARCHAR2(320)",
-    "endpoint VARCHAR2(2000)",
-    "p256dh VARCHAR2(2000)",
-    "auth VARCHAR2(1024)",
-    "device_label VARCHAR2(256)",
-    "user_agent VARCHAR2(2000)",
-    "last_seen_at VARCHAR2(64)",
-    "created_at VARCHAR2(64)",
-    "is_active VARCHAR2(8)",
-  ]) {
-    try {
-      await connection.execute(`ALTER TABLE push_subscriptions ADD (${columnSql})`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!isColumnAlreadyCompatibleError(message)) throw error;
-    }
-  }
-
-  await tryExecuteDdl(connection, "CREATE UNIQUE INDEX ux_push_subscriptions_endpoint ON push_subscriptions(endpoint)");
-  await tryExecuteDdl(connection, "CREATE INDEX ix_push_subscriptions_person ON push_subscriptions(family_group_key, person_id, is_active)");
-
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE notification_outbox (
-       notification_id VARCHAR2(128) PRIMARY KEY,
-       family_group_key VARCHAR2(128) NOT NULL,
-       person_id VARCHAR2(128) NOT NULL,
-       user_email VARCHAR2(320),
-       channel VARCHAR2(32),
-       event_type VARCHAR2(64),
-       entity_type VARCHAR2(64),
-       entity_id VARCHAR2(256),
-       payload_json CLOB,
-       status VARCHAR2(32),
-       attempt_count NUMBER,
-       next_attempt_at VARCHAR2(64),
-       last_error VARCHAR2(2000),
-       created_at VARCHAR2(64),
-       sent_at VARCHAR2(64)
-     )`,
-  );
-
-  for (const columnSql of [
-    "family_group_key VARCHAR2(128)",
-    "person_id VARCHAR2(128)",
-    "user_email VARCHAR2(320)",
-    "channel VARCHAR2(32)",
-    "event_type VARCHAR2(64)",
-    "entity_type VARCHAR2(64)",
-    "entity_id VARCHAR2(256)",
-    "payload_json CLOB",
-    "status VARCHAR2(32)",
-    "attempt_count NUMBER",
-    "next_attempt_at VARCHAR2(64)",
-    "last_error VARCHAR2(2000)",
-    "created_at VARCHAR2(64)",
-    "sent_at VARCHAR2(64)",
-  ]) {
-    try {
-      await connection.execute(`ALTER TABLE notification_outbox ADD (${columnSql})`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!isColumnAlreadyCompatibleError(message)) throw error;
-    }
-  }
-
-  await tryExecuteDdl(connection, "CREATE INDEX ix_notification_outbox_status ON notification_outbox(status, next_attempt_at, created_at)");
-  await tryExecuteDdl(connection, "CREATE INDEX ix_notification_outbox_person ON notification_outbox(family_group_key, person_id, created_at)");
-
-  await connection.commit();
-  notificationTablesEnsured = true;
-}
-
 function mapPushSubscription(row: Record<string, unknown>): PushSubscriptionRow {
   return {
     subscriptionId: getCell(row, "SUBSCRIPTION_ID"),
@@ -280,7 +164,6 @@ export async function listActivePushSubscriptionsForPerson(personId: string) {
   if (!normalizedPersonId) return [] as PushSubscriptionRow[];
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureNotificationTables(connection);
     const result = await connection.execute(
       `SELECT
          subscription_id,
@@ -329,7 +212,6 @@ export async function upsertPushSubscription(input: {
   const subscriptionId = buildSubscriptionId(endpoint, personId);
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureNotificationTables(connection);
     await connection.execute(
       `MERGE INTO push_subscriptions target
        USING (
@@ -416,7 +298,6 @@ export async function deactivatePushSubscriptionByEndpoint(input: { personId: st
   if (!personId || !endpoint) return false;
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureNotificationTables(connection);
     const result = await connection.execute(
       `UPDATE push_subscriptions
        SET is_active = 'FALSE'
@@ -447,7 +328,6 @@ async function createNotificationOutboxEntries(input: Array<{
   if (!input.length) return 0;
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureNotificationTables(connection);
     let inserted = 0;
     for (const item of input) {
       try {
@@ -518,7 +398,6 @@ async function createNotificationOutboxEntries(input: Array<{
 async function getPendingNotificationOutbox(limit = 50) {
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureNotificationTables(connection);
     const result = await connection.execute(
       `SELECT * FROM (
          SELECT
@@ -564,7 +443,6 @@ async function markNotificationOutboxSent(notificationId: string) {
   if (!normalized) return false;
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureNotificationTables(connection);
     const result = await connection.execute(
       `UPDATE notification_outbox
        SET status = 'sent',
@@ -586,7 +464,6 @@ async function markNotificationOutboxFailed(entry:NotificationOutboxRow, errorMe
   if (!normalized) return false;
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureNotificationTables(connection);
     const result = await connection.execute(
       `UPDATE notification_outbox
        SET status = 'pending',

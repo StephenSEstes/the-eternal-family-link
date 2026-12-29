@@ -83,9 +83,12 @@ type ConversationsClientProps = {
   initialCircles: ConversationCircle[];
   initialCircleId: string;
   initialConversationId: string;
+};
+type GroupDirectory = {
   people: PersonOption[];
   relationshipOptions: RelationshipOption[];
 };
+const emptyDirectory: GroupDirectory = { people: [], relationshipOptions: [] };
 type FamilySideFilter = "both" | "maternal" | "paternal";
 type StatusState = { tone: "error" | "info"; message: string } | null;
 type ThreadDisplayMember = { personId: string; displayName: string };
@@ -203,8 +206,6 @@ export function ConversationsClient({
   initialCircles,
   initialCircleId: requestedCircleId,
   initialConversationId: requestedConversationId,
-  people,
-  relationshipOptions,
 }: ConversationsClientProps) {
   const startCircleId = initialCircles.some((circle) => circle.circleId === requestedCircleId) ? requestedCircleId : "";
   const startConversationId = startCircleId ? requestedConversationId : "";
@@ -244,6 +245,9 @@ export function ConversationsClient({
     setPendingFiles(previous=>({...previous,[selectedConversationId]:typeof next==="function"?next(previous[selectedConversationId]??[]):next}));
   }
   const [composerOpen, setComposerOpen] = useState(false);
+  const [directory, setDirectory] = useState<GroupDirectory | null>(null);
+  const [directoryFailed, setDirectoryFailed] = useState(false);
+  const [retryDirectory, setRetryDirectory] = useState(0);
   const [composerRecipientIds, setComposerRecipientIds] = useState<string[]>([]);
   const [composerSearch, setComposerSearch] = useState("");
   const [composerGroupTitle, setComposerGroupTitle] = useState("");
@@ -261,8 +265,30 @@ export function ConversationsClient({
   const recorderRef = useRef<HTMLInputElement | null>(null);
   const uploadGeneration = useRef(0);
 
+  const { people, relationshipOptions } = directory ?? emptyDirectory;
   const peopleById = useMemo(() => new Map(people.map((person) => [person.personId, person])), [people]);
   const selectedCircle = useMemo(() => circles.find((circle) => circle.circleId === selectedCircleId) ?? null, [circles, selectedCircleId]);
+  // Active members already have names. Only older posts by members who have left may need a lookup.
+  const missingName = useMemo(() => {
+    if (!selectedCircle) return false;
+    const named = new Set(selectedCircle.members.filter(m => normalize(m.displayName)).map(m => m.personId));
+    const missing = (author: { authorPersonId?: string; authorDisplayName?: string }) =>
+      !!author.authorPersonId && !normalize(author.authorDisplayName) && !named.has(author.authorPersonId);
+    return posts.some(post => missing(post) || post.comments.some(missing));
+  }, [posts, selectedCircle]);
+  const needsDirectory = composerOpen || missingName;
+  useEffect(() => {
+    if (!needsDirectory || directory) return;
+    const controller = new AbortController();
+    setDirectoryFailed(false);
+    void fetchJson<GroupDirectory>("/api/conversations/directory", { signal: controller.signal })
+      .then(result => {
+        if (!Array.isArray(result.people) || !Array.isArray(result.relationshipOptions)) throw new Error("invalid_directory");
+        if (!controller.signal.aborted) setDirectory(result);
+      })
+      .catch(() => { if (!controller.signal.aborted) setDirectoryFailed(true); });
+    return () => controller.abort();
+  }, [needsDirectory, directory, retryDirectory]);
   const selectedConversation = useMemo(() => conversations.find((conversation) => conversation.conversationId === selectedConversationId) ?? null, [conversations, selectedConversationId]);
   const activeThreadId = selectedConversation?.circleId === selectedCircleId ? selectedConversation.conversationId : "";
   const activeGroupUnread = activeThreadId ? conversations.reduce((sum, thread) => sum + thread.unreadCount, 0) : null;
@@ -1263,6 +1289,11 @@ export function ConversationsClient({
               </button>
             </div>
 
+            {!directory ? (
+              directoryFailed ? <div role="alert">Couldn’t load relatives. <button type="button" className="secondary-button"
+                onClick={() => setRetryDirectory(n => n + 1)}>Try again</button></div>
+                : <p role="status">Loading relatives…</p>
+            ) : <>
             <div className="conversation-modal-section">
               <span className="field-label">Recipients</span>
               <div className="conversation-chip-list">
@@ -1365,6 +1396,7 @@ export function ConversationsClient({
                 Add Group
               </button>
             </div>
+            </>}
           </div>
         </div>
       ) : null}

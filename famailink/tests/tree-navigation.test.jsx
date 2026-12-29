@@ -66,7 +66,6 @@ beforeEach(async () => {
         session={{ personId: "Me", username: "me" }}
         visibilityRows={[]}
         subscriptionRows={[]}
-        personContentById={{}}
       />,
     ),
   );
@@ -113,7 +112,6 @@ async function openTree(props = {}) {
         session={{ personId: "Me", username: "me" }}
         visibilityRows={[]}
         subscriptionRows={[]}
-        personContentById={{}}
         {...props}
       />,
     ),
@@ -198,7 +196,10 @@ it("distinguishes direct and requested additions before submitting", async () =>
 });
 it("shows gender without Vitals and saves a restriction without opting into other sharing", async () => {
   await click(host.querySelector('button[title="Mom"]'));
+  expect(fetch.mock.calls.some(([url]) => url.includes("person-settings"))).toBe(false);
   await click(button("View Profile"));
+  expect(fetch.mock.calls.filter(([url]) => url.includes("person-settings")).map(([url]) => url))
+    .toEqual(["/api/access/person-settings?profile=1&targetPersonId=Mom"]);
   expect(host.querySelector('[role="dialog"]').textContent).toContain("Female");
   await click(button("Updates & Sharing"));
   await click(button("Custom", host.querySelector('[aria-label="Sharing mode"]')));

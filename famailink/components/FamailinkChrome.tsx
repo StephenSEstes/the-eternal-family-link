@@ -3,7 +3,8 @@
 import { Tutorial } from "./Tutorial";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { finishNavigation, startNavigation } from "@/lib/navigation-timing";
 import { NavigationLabel } from "@/components/NavigationLabel";
 import { useShareUpdates } from "./useShareUpdates";
 
@@ -43,20 +44,28 @@ export function BrandMark() {
 
 export function FamailinkChrome({ active, username, personId, unread }: FamailinkChromeProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [count,setCount] = useState(0);
+  useEffect(() => {
+    if (active !== "home") finishNavigation(active);
+  }, [active]);
+  const [badge, setBadge] = useState({ personId, count: 0 });
   useShareUpdates(unread===undefined ? personId : "", async () => {
-    const response = await fetch("/api/conversations/circles",{cache:"no-store"});
-    if (!response.ok) { setCount(0); return false; }
-    const data = await response.json() as {circles:{unreadCount:number}[]};
-    setCount(data.circles.reduce((sum,c)=>sum+c.unreadCount,0));
+    const response = await fetch("/api/conversations/unread", { cache: "no-store" });
+    if (!response.ok) {
+      setBadge({ personId, count: 0 });
+      if (response.status === 401 || response.status === 403) return true;
+      // Throw to use the hook's exponential backoff instead of retrying every 150 ms.
+      throw new Error("unread_unavailable");
+    }
+    const data = await response.json() as { unread: number };
+    setBadge({ personId, count: data.unread });
     return true;
   });
-  const total = unread ?? count;
+  const total = unread ?? (badge.personId === personId ? badge.count : 0);
 
   return (
     <>
     <header className="app-chrome">
-      <Link className="app-brand" href="/">
+      <Link className="app-brand" href="/" onNavigate={() => { if (active !== "home") startNavigation("home"); }}>
         <BrandMark />
         <span>
           <strong>Famailink</strong>
@@ -65,17 +74,17 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
       </Link>
 
       <nav className="app-tabs" aria-label="Famailink navigation">
-        <Link className={`app-tab${active === "home" ? " is-active" : ""}`} href="/" aria-current={active === "home" ? "page" : undefined}>
+        <Link className={`app-tab${active === "home" ? " is-active" : ""}`} href="/" onNavigate={() => { if (active !== "home") startNavigation("home"); }} aria-current={active === "home" ? "page" : undefined}>
           <NavigationLabel>Home</NavigationLabel>
         </Link>
-        <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations" aria-current={active === "conversations" ? "page" : undefined}>
+        <Link className={`app-tab${active === "conversations" ? " is-active" : ""}`} href="/conversations" onNavigate={() => { if (active !== "conversations") startNavigation("conversations"); }} aria-current={active === "conversations" ? "page" : undefined}>
           <NavigationLabel>Share</NavigationLabel>
           {total>0 && <span className="nav-unread" aria-label={total+" unread messages"}>{total>99?"99+":total}</span>}
         </Link>
-        <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree" aria-current={active === "tree" ? "page" : undefined}>
+        <Link className={`app-tab${active === "tree" ? " is-active" : ""}`} href="/tree" onNavigate={() => { if (active !== "tree") startNavigation("tree"); }} aria-current={active === "tree" ? "page" : undefined}>
           <NavigationLabel>Family Tree</NavigationLabel>
         </Link>
-        <Link className={`app-tab${active === "coming" ? " is-active" : ""}`} href="/coming" aria-current={active === "coming" ? "page" : undefined}>
+        <Link className={`app-tab${active === "coming" ? " is-active" : ""}`} href="/coming" onNavigate={() => { if (active !== "coming") startNavigation("coming"); }} aria-current={active === "coming" ? "page" : undefined}>
           <NavigationLabel>Coming</NavigationLabel>
         </Link>
       </nav>
@@ -110,7 +119,7 @@ export function FamailinkChrome({ active, username, personId, unread }: Famailin
               Build: <strong>{BUILD_LABEL}</strong>
             </p>
             <div className="account-actions">
-              <Link className="secondary-button" href="/administration" aria-current={active === "administration" ? "location" : undefined} onClick={() => setMenuOpen(false)}>
+              <Link className="secondary-button" href="/administration" onNavigate={() => { if (active !== "administration") startNavigation("administration"); }} aria-current={active === "administration" ? "location" : undefined} onClick={() => setMenuOpen(false)}>
                 <NavigationLabel>Settings</NavigationLabel>
               </Link>
               <button className="secondary-button" onClick={()=>window.location.assign("/?tour=all")}>Start tutorial</button>

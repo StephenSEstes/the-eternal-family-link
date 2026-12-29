@@ -1,8 +1,9 @@
+import { cache } from "react";
 import "server-only";
 import oracledb from "oracledb";
 import { withConnection } from "@/lib/oci/client";
 
-export async function listBlockedPersonIds(personId: string): Promise<string[]> {
+export const listBlockedPersonIds = cache(async function listBlockedPersonIds(personId: string): Promise<string[]> {
   return withConnection(async (connection) => {
     const result = await connection.execute(
       `SELECT blocked_person_id AS person_id FROM famailink_person_blocks WHERE blocker_person_id = :personId
@@ -11,7 +12,7 @@ export async function listBlockedPersonIds(personId: string): Promise<string[]> 
     );
     return (result.rows ?? []).map((row: { PERSON_ID: string }) => row.PERSON_ID.trim());
   });
-}
+});
 
 export async function listOwnBlocks(personId: string) {
   return withConnection(async (connection) => {

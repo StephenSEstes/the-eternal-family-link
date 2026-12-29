@@ -17,8 +17,6 @@ import { getOciDirectObjectUrlFactory } from "@/lib/oci/object-storage";
 const OUT_FORMAT = { outFormat: oracledb.OUT_FORMAT_OBJECT };
 const FAMAILINK_SHARE_KEY = "famailink-person";
 
-let tablesEnsured = false;
-
 type DbConnection = {
   execute: (
     sql: string,
@@ -209,169 +207,6 @@ function bindList(prefix: string, values: string[], binds: Record<string, unknow
     .join(", ");
 }
 
-function isCompatibleDdlError(message: string) {
-  return /ORA-00955|ORA-01408|ORA-01430|ORA-01442|name is already used|such column list already indexed/i.test(message);
-}
-
-async function tryExecuteDdl(connection: DbConnection, sql: string) {
-  try {
-    await connection.execute(sql);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!isCompatibleDdlError(message)) throw error;
-  }
-}
-
-async function ensureShareTables(connection: DbConnection) {
-  if (tablesEnsured) return;
-
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE share_threads (
-       thread_id VARCHAR2(128) PRIMARY KEY,
-       family_group_key VARCHAR2(128) NOT NULL,
-       group_id VARCHAR2(128),
-       audience_type VARCHAR2(64) NOT NULL,
-       audience_key VARCHAR2(256) NOT NULL,
-       audience_label VARCHAR2(512),
-       group_description CLOB,
-       owner_person_id VARCHAR2(128),
-       created_by_person_id VARCHAR2(128),
-       created_by_email VARCHAR2(320),
-       created_at VARCHAR2(64),
-       updated_at VARCHAR2(64),
-       last_post_at VARCHAR2(64),
-       thread_status VARCHAR2(32)
-     )`,
-  );
-  await tryExecuteDdl(
-    connection,
-    "ALTER TABLE share_threads ADD group_description CLOB",
-  );
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE share_thread_members (
-       thread_member_id VARCHAR2(128) PRIMARY KEY,
-       thread_id VARCHAR2(128) NOT NULL,
-       family_group_key VARCHAR2(128) NOT NULL,
-       person_id VARCHAR2(128) NOT NULL,
-       group_display_name VARCHAR2(512),
-       member_role VARCHAR2(64),
-       joined_at VARCHAR2(64),
-       last_read_at VARCHAR2(64),
-       muted_until VARCHAR2(64),
-       is_active VARCHAR2(8)
-     )`,
-  );
-  await tryExecuteDdl(
-    connection,
-    "ALTER TABLE share_thread_members ADD group_display_name VARCHAR2(512)",
-  );
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE share_conversations (
-       conversation_id VARCHAR2(128) PRIMARY KEY,
-       thread_id VARCHAR2(128) NOT NULL,
-       family_group_key VARCHAR2(128) NOT NULL,
-       title VARCHAR2(512) NOT NULL,
-       conversation_kind VARCHAR2(32),
-       owner_person_id VARCHAR2(128),
-       created_by_person_id VARCHAR2(128),
-       created_by_email VARCHAR2(320),
-       created_at VARCHAR2(64),
-       updated_at VARCHAR2(64),
-       last_activity_at VARCHAR2(64),
-       conversation_status VARCHAR2(32)
-     )`,
-  );
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE share_conversation_members (
-       conversation_member_id VARCHAR2(128) PRIMARY KEY,
-       conversation_id VARCHAR2(128) NOT NULL,
-       thread_id VARCHAR2(128) NOT NULL,
-       family_group_key VARCHAR2(128) NOT NULL,
-       person_id VARCHAR2(128) NOT NULL,
-       member_role VARCHAR2(64),
-       joined_at VARCHAR2(64),
-       last_read_at VARCHAR2(64),
-       is_active VARCHAR2(8)
-     )`,
-  );
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE share_posts (
-       post_id VARCHAR2(128) PRIMARY KEY,
-       thread_id VARCHAR2(128) NOT NULL,
-       conversation_id VARCHAR2(128),
-       family_group_key VARCHAR2(128) NOT NULL,
-       file_id VARCHAR2(512),
-       caption_text CLOB,
-       author_person_id VARCHAR2(128),
-       author_display_name VARCHAR2(512),
-       author_email VARCHAR2(320),
-       created_at VARCHAR2(64),
-       updated_at VARCHAR2(64),
-       post_status VARCHAR2(32)
-     )`,
-  );
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE share_post_comments (
-       comment_id VARCHAR2(128) PRIMARY KEY,
-       post_id VARCHAR2(128) NOT NULL,
-       thread_id VARCHAR2(128) NOT NULL,
-       family_group_key VARCHAR2(128) NOT NULL,
-       parent_comment_id VARCHAR2(128),
-       author_person_id VARCHAR2(128),
-       author_display_name VARCHAR2(512),
-       author_email VARCHAR2(320),
-       comment_text CLOB,
-       comment_status VARCHAR2(32),
-       created_at VARCHAR2(64),
-       updated_at VARCHAR2(64),
-       deleted_at VARCHAR2(64)
-     )`,
-  );
-  await tryExecuteDdl(
-    connection,
-    `CREATE TABLE media_links (
-       family_group_key VARCHAR2(128),
-       link_id VARCHAR2(128) PRIMARY KEY,
-       media_id VARCHAR2(128),
-       entity_type VARCHAR2(64),
-       entity_id VARCHAR2(128),
-       usage_type VARCHAR2(64),
-       label VARCHAR2(512),
-       description CLOB,
-       photo_date VARCHAR2(64),
-       is_primary VARCHAR2(8),
-       sort_order NUMBER,
-       media_metadata CLOB,
-       created_at VARCHAR2(64)
-     )`,
-  );
-
-  const indexStatements = [
-    "CREATE UNIQUE INDEX ux_share_threads_scope ON share_threads(family_group_key, audience_type, audience_key)",
-    "CREATE INDEX ix_share_threads_member ON share_thread_members(person_id, is_active, thread_id)",
-    "CREATE UNIQUE INDEX ux_share_thread_members_person ON share_thread_members(thread_id, person_id)",
-    "CREATE INDEX ix_share_conversations_thread ON share_conversations(thread_id, last_activity_at, created_at)",
-    "CREATE UNIQUE INDEX ux_share_conversation_members_person ON share_conversation_members(conversation_id, person_id)",
-    "CREATE INDEX ix_share_conversation_members_lookup ON share_conversation_members(thread_id, person_id, is_active)",
-    "CREATE INDEX ix_share_posts_conversation ON share_posts(conversation_id, thread_id, created_at)",
-    "CREATE INDEX ix_share_post_comments_post ON share_post_comments(post_id, created_at)",
-    "CREATE INDEX ix_media_links_entity ON media_links(family_group_key, entity_type, entity_id)",
-    "CREATE INDEX ix_media_links_media ON media_links(media_id, family_group_key)",
-  ];
-  for (const sql of indexStatements) {
-    await tryExecuteDdl(connection, sql);
-  }
-
-  await connection.commit();
-  tablesEnsured = true;
-}
-
 function mapCircle(row: Record<string, unknown>): ConversationCircle {
   const lastActivityAt = getCell(row, "LAST_POST_AT") || getCell(row, "UPDATED_AT") || getCell(row, "CREATED_AT");
   const viewerRole = normalizeLower(getCell(row, "VIEWER_ROLE")) || "member";
@@ -553,12 +388,72 @@ async function listMembersForCircles(connection: DbConnection, circleIds: string
   return byCircle;
 }
 
+// The badge and the inbox must use identical membership and read-position rules.
+const unreadForCircleSql = `(
+  SELECT COUNT(*)
+  FROM share_posts p
+  INNER JOIN share_conversation_members cm
+    ON TRIM(cm.conversation_id) = TRIM(NVL(p.conversation_id, ''))
+   AND TRIM(cm.person_id) = :personId
+  INNER JOIN share_conversations c ON c.conversation_id=cm.conversation_id AND c.thread_id=p.thread_id
+   WHERE TRIM(p.thread_id) = TRIM(t.thread_id)
+     AND LOWER(TRIM(NVL(cm.is_active,'TRUE'))) <> 'false'
+     AND LOWER(TRIM(NVL(c.conversation_status,'active'))) <> 'archived'
+     AND NVL(p.author_person_id,'-') <> :personId
+     AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
+    AND (
+      NULLIF(TRIM(cm.last_read_at), '') IS NULL
+      OR TRIM(p.created_at) > TRIM(cm.last_read_at)
+    )
+) +
+(
+  SELECT COUNT(*)
+  FROM share_post_comments sc
+  INNER JOIN share_posts p
+    ON TRIM(p.post_id) = TRIM(sc.post_id)
+  INNER JOIN share_conversation_members cm
+    ON TRIM(cm.conversation_id) = TRIM(NVL(p.conversation_id, ''))
+   AND TRIM(cm.person_id) = :personId
+  INNER JOIN share_conversations c ON c.conversation_id=cm.conversation_id AND c.thread_id=p.thread_id
+   WHERE TRIM(sc.thread_id) = TRIM(t.thread_id)
+     AND LOWER(TRIM(NVL(cm.is_active,'TRUE'))) <> 'false'
+     AND LOWER(TRIM(NVL(c.conversation_status,'active'))) <> 'archived'
+     AND NVL(sc.author_person_id,'-') <> :personId
+     AND LOWER(TRIM(NVL(p.post_status,'active'))) <> 'deleted'
+     AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
+    AND (
+      NULLIF(TRIM(cm.last_read_at), '') IS NULL
+      OR TRIM(sc.created_at) > TRIM(cm.last_read_at)
+    )
+)`;
+const activeViewerCirclesSql = `FROM share_thread_members m
+INNER JOIN share_threads t
+  ON TRIM(t.thread_id) = TRIM(m.thread_id)
+WHERE TRIM(m.person_id) = :personId
+  AND TRIM(t.family_group_key) = :familyGroupKey
+  AND LOWER(TRIM(NVL(t.audience_type, 'person_group'))) IN ('person_group', 'person_circle')
+  AND LOWER(TRIM(NVL(m.is_active, 'TRUE'))) <> 'false'
+  AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'`;
+
+export async function countUnreadForPerson(personId: string): Promise<number> {
+  const viewerPersonId = normalize(personId);
+  if (!viewerPersonId) return 0;
+  return withConnection(async (connection) => {
+    const result = await connection.execute(
+      `SELECT NVL(SUM(q.unread_count), 0) AS unread_count
+         FROM (SELECT ${unreadForCircleSql} AS unread_count ${activeViewerCirclesSql}) q`,
+      { personId: viewerPersonId, familyGroupKey: FAMAILINK_SHARE_KEY },
+      OUT_FORMAT,
+    );
+    return getNumber(result.rows?.[0] ?? {}, "UNREAD_COUNT");
+  });
+}
+
 export async function listConversationCirclesForPerson(personId: string): Promise<ConversationCircle[]> {
   const viewerPersonId = normalize(personId);
   if (!viewerPersonId) return [];
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const result = await connection.execute(
       `SELECT
          t.thread_id,
@@ -574,51 +469,8 @@ export async function listConversationCirclesForPerson(personId: string): Promis
          LOWER(TRIM(NVL(m.member_role, 'member'))) AS viewer_role,
          m.muted_until,
          m.last_read_at AS member_last_read_at,
-         (
-           SELECT COUNT(*)
-           FROM share_posts p
-           INNER JOIN share_conversation_members cm
-             ON TRIM(cm.conversation_id) = TRIM(NVL(p.conversation_id, ''))
-            AND TRIM(cm.person_id) = :personId
-           INNER JOIN share_conversations c ON c.conversation_id=cm.conversation_id AND c.thread_id=p.thread_id
-            WHERE TRIM(p.thread_id) = TRIM(t.thread_id)
-              AND LOWER(TRIM(NVL(cm.is_active,'TRUE'))) <> 'false'
-              AND LOWER(TRIM(NVL(c.conversation_status,'active'))) <> 'archived'
-              AND NVL(p.author_person_id,'-') <> :personId
-              AND LOWER(TRIM(NVL(p.post_status, 'active'))) <> 'deleted'
-             AND (
-               NULLIF(TRIM(cm.last_read_at), '') IS NULL
-               OR TRIM(p.created_at) > TRIM(cm.last_read_at)
-             )
-         ) +
-         (
-           SELECT COUNT(*)
-           FROM share_post_comments sc
-           INNER JOIN share_posts p
-             ON TRIM(p.post_id) = TRIM(sc.post_id)
-           INNER JOIN share_conversation_members cm
-             ON TRIM(cm.conversation_id) = TRIM(NVL(p.conversation_id, ''))
-            AND TRIM(cm.person_id) = :personId
-           INNER JOIN share_conversations c ON c.conversation_id=cm.conversation_id AND c.thread_id=p.thread_id
-            WHERE TRIM(sc.thread_id) = TRIM(t.thread_id)
-              AND LOWER(TRIM(NVL(cm.is_active,'TRUE'))) <> 'false'
-              AND LOWER(TRIM(NVL(c.conversation_status,'active'))) <> 'archived'
-              AND NVL(sc.author_person_id,'-') <> :personId
-              AND LOWER(TRIM(NVL(p.post_status,'active'))) <> 'deleted'
-              AND LOWER(TRIM(NVL(sc.comment_status, 'active'))) <> 'deleted'
-             AND (
-               NULLIF(TRIM(cm.last_read_at), '') IS NULL
-               OR TRIM(sc.created_at) > TRIM(cm.last_read_at)
-             )
-         ) AS unread_count
-       FROM share_thread_members m
-       INNER JOIN share_threads t
-         ON TRIM(t.thread_id) = TRIM(m.thread_id)
-       WHERE TRIM(m.person_id) = :personId
-         AND TRIM(t.family_group_key) = :familyGroupKey
-         AND LOWER(TRIM(NVL(t.audience_type, 'person_group'))) IN ('person_group', 'person_circle')
-         AND LOWER(TRIM(NVL(m.is_active, 'TRUE'))) <> 'false'
-         AND LOWER(TRIM(NVL(t.thread_status, 'active'))) <> 'archived'
+         ${unreadForCircleSql} AS unread_count
+       ${activeViewerCirclesSql}
        ORDER BY COALESCE(NULLIF(TRIM(t.last_post_at), ''), NULLIF(TRIM(t.updated_at), ''), t.created_at) DESC,
                 t.audience_label`,
       { personId: viewerPersonId, familyGroupKey: FAMAILINK_SHARE_KEY },
@@ -642,7 +494,6 @@ export async function getConversationCircleForPerson(circleId: string, personId:
   if (!normalizedCircleId || !viewerPersonId) return null;
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const result = await connection.execute(
       `SELECT
          t.thread_id,
@@ -743,7 +594,6 @@ export async function createConversationCircle(input: {
   const memberGroupNames = input.memberGroupNames ?? {};
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
 
     const blockBinds: Record<string, unknown> = {};
     const memberList = bindList("candidate", members, blockBinds);
@@ -869,7 +719,6 @@ export async function deleteConversationCircle(input: {
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     try {
       const check = await connection.execute(
         `SELECT
@@ -937,7 +786,6 @@ export async function updateConversationCircleName(input: {
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const circle = await getConversationCircleForPerson(circleId, actorPersonId);
     if (!circle) throw new Error("group_not_found_or_not_member");
 
@@ -991,7 +839,6 @@ export async function listCircleConversations(input: {
   if (!circle) return [];
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const directObjectUrlFactory = await getOciDirectObjectUrlFactory().catch(() => null);
     const result = await connection.execute(
       `WITH activity AS (
@@ -1135,7 +982,6 @@ export async function upsertConversationMediaAsset(input: {
   }
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     await connection.execute(
       `MERGE INTO media_assets target
        USING (
@@ -1262,7 +1108,6 @@ export async function createCircleConversation(input: {
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     try {
       await connection.execute(
         `INSERT INTO share_conversations (
@@ -1391,7 +1236,6 @@ export async function updateCircleConversation(input: {
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -1435,7 +1279,6 @@ export async function deleteCircleConversation(input: {
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -1567,7 +1410,6 @@ export async function listConversationPosts(input: {
   const viewerPersonId = normalize(input.personId);
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -1703,7 +1545,6 @@ export async function replaceConversationPostTags(input: {
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -1894,7 +1735,6 @@ export async function replaceConversationPostTags(input: {
 export async function findConversationUploadPost(input: { fileId: string; circleId: string; conversationId: string; personId: string }) {
   const postId = await withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     return findUploadPostId(connection, input, OUT_FORMAT);
   });
   if (!postId) return null;
@@ -1917,7 +1757,6 @@ export async function createConversationPost(input: {
   if (!caption && !fileId) throw new Error("post_text_or_media_required");
   const published = await withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -1997,7 +1836,6 @@ export async function deleteConversationPost(input: {
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -2050,7 +1888,6 @@ export async function createConversationComment(input: {
   if (!commentText) throw new Error("comment_text_required");
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -2167,7 +2004,6 @@ export async function deleteConversationComment(input: {
 
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -2219,7 +2055,6 @@ export async function markConversationRead(input: {
   const viewerPersonId = normalize(input.personId);
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const conversation = await getConversationForPerson(connection, {
       circleId: input.circleId,
       conversationId: input.conversationId,
@@ -2249,7 +2084,6 @@ export async function listPersonConversationSummaries(input: {
   if (!viewerPersonId || !targetIds.length) return {};
   return withConnection(async (rawConnection) => {
     const connection = rawConnection as DbConnection;
-    await ensureShareTables(connection);
     const binds: Record<string, unknown> = { viewerPersonId, familyGroupKey: FAMAILINK_SHARE_KEY };
     const targetList = bindList("target", targetIds, binds);
     const result = await connection.execute(

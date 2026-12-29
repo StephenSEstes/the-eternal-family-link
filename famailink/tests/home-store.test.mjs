@@ -109,14 +109,13 @@ it("updates just the requested person's subscription and restores defaults witho
 
 it("rolls back every changed subscription if the second update fails", async () => {
   const store = await vi.importActual("@/lib/access/store");
-  const schema = { execute: vi.fn(), commit: vi.fn() };
   const transaction = {
     execute: vi.fn(async (_sql, binds) => {
       if (binds.targetPersonId === "second") throw new Error("interrupted");
     }),
     commit: vi.fn(), rollback: vi.fn(),
   };
-  withConnection.mockImplementationOnce(fn => fn(schema)).mockImplementationOnce(fn => fn(transaction));
+  withConnection.mockImplementationOnce(fn => fn(transaction));
   const changes = [{ targetPersonId: "first", effect: "allow" }, { targetPersonId: "second", effect: null }];
   await expect(store.saveSubscriptionChanges("member", changes)).rejects.toThrow("interrupted");
   expect(transaction.execute).toHaveBeenCalledTimes(3);

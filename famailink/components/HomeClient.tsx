@@ -7,6 +7,7 @@ import { AnnouncementAudience, useAudience } from "./AnnouncementAudience";
 import { MemoryButton } from "./PhotoMemories";
 import { ActionFeedback } from "./ActionFeedback";
 import { FamailinkChrome } from "./FamailinkChrome";
+import { finishNavigation } from "@/lib/navigation-timing";
 import { InstallFamailink } from "./InstallFamailink";
 import { useLifeSuggestion } from "./LifeSuggestion";
 import { lifeTypes } from "@/lib/family/life";
@@ -251,6 +252,7 @@ function HomeDialog({ panel, data, close, saved, suggest }: {
 export function HomeClient({ username, personId,notices }: { username: string; personId: string; notices?:React.ReactNode }) {
   const life=useLifeSuggestion(personId);
   const [data, setData] = useState<HomeData | null>(null);
+  useEffect(() => { if (data) finishNavigation("home"); }, [data]);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");

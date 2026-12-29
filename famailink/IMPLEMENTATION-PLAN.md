@@ -1,0 +1,179 @@
+# Famailink implementation plan
+
+**December 27, 2026 · Product direction and proposed engineering sequence**
+
+**The first milestone is a reply from Home.** A member opens Home, sees who is waiting, opens the right conversation, replies, then sees the next family date. This must work with personalization off, without an AI service, and without copying a message into a second inbox.
+
+The longer-term product promise is that ordinary conversations and photos can build a private, ad-free family history. The test is whether a relative can find a memory, understand who contributed it and recover the original source years later.
+
+This plan records Steve’s priorities and the [product assessment](PRODUCT-STRATEGY.md). It distinguishes the product direction from proposed implementation details. The prototype uses fictional data. Nothing here authorizes deployment, data collection, a new provider, schema changes or invitations.
+
+| Phase | Deliverable | Decision before proceeding |
+| --- | --- | --- |
+| 0 | Verified baseline | Can the team reproduce current behavior and restore a family’s records and media? |
+| 0A | Responsive signed-in navigation | Can Home, Share and Tree load without database setup or redundant reads and keep permissions current? |
+| 1 | Home and Share | Can a person find and answer the right conversation without missing a family date? |
+| 2 | One sourced memory | Can a relative recover the story, correct it and control access? |
+| 3 | More and interviews | Do optional questions lead people to features they value without surprising them about sharing? |
+| 4 | Adaptive Home | Does local learning improve voluntary participation while preserving trust? |
+| 5 | Two independent decisions | Does generation justify its cost and risk? Are families ready to pay for preservation? |
+
+[Home order](#what-gets-the-first-card) · [App inventory](#what-exists-today) · [Delivery details](#phased-delivery) · [Privacy](#privacy-and-ai-operating-rules) · [Cost model](#monthly-cost-model) · [First work queue](#release-checks-and-first-work-queue)
+
+## What gets the first card
+
+**Eligibility comes first.** Use the signed-in member’s authorized results. Recheck access on open and before every send, publication or reuse. A hidden item must leave no hint in a count, photo, title, search result or generated question.
+
+| Order on For you | Eligible activity | Expected behavior |
+| --- | --- | --- |
+| 1 | Unread direct messages | Open the exact private conversation. Show the sender and an unread indicator. Keep text previews under the member’s control. |
+| 2 | Unread group conversations | Show the group name and destination. Honor active membership and mute choices. Never silently convert a private reply into a group post. |
+| 3 | Events, birthdays and anniversaries | Sort by occurrence in the existing 30-day window. Let people review details, contact an eligible recipient or dismiss one reminder. Keep the calendar entry. |
+| 4 | Other family communications | Surface eligible announcements, questions and follow-ups. A new human reply already counted as unread belongs in rows 1–2. Avoid duplicating it here. |
+| 5 | Memories and discoveries | Offer one authorized photo, family story, shared interest or useful feature. Explain why it appeared. |
+| 6 | Optional interviews | Offer one relevant question when welcome. Respect Later, Skip and Stop. |
+| 7 | Games | Offer a short activity. A guess never becomes a family fact. |
+
+Show one card at a time, with persistent shortcuts to Share and dates. Next and swipe leave messages unread. Explicit choices such as Play can jump to that activity. Returning to For you restores family priorities. Preserve a typed reply when new activity arrives. A failed inbox refresh should show a retry and a link to Share, never a false “all caught up.”
+
+**Boundary of the agreement.** Rows 1–3 are fixed in the latest preview. The preview still mixes later cards, including interview timing and photo quizzes. The table sets the recommended default order for implementing those later cards. Rank within a category only. A member can always select another path. No activity score can displace family communications.
+
+## What exists today
+
+Repository review of `famailink-mvp` at `bdaefb9`, plus the current working tree. This is a code inventory. The deployed revision and live data were not inspected for this plan.
+
+| Area | Evidence in the app | Remaining work |
+| --- | --- | --- |
+| Home | [HomeClient](components/HomeClient.tsx), [Home API](app/api/home/route.ts), [calendar rules](lib/home/calendar.ts) and [store](lib/home/store.ts) support milestones, events and announcements. | Introduce one-card navigation, exact unread destinations and reliable refresh. Preserve the detailed schedule and announcement tools. |
+| Messaging | [Share](components/ConversationsClient.tsx), [conversation store](lib/conversations/store.ts), [updates](components/useShareUpdates.ts) and [navigation](components/FamailinkChrome.tsx) already handle circles, conversations, replies, read state, refresh and an unread badge. | Reconcile message counts with conversation counts. Verify the private/group destination before presenting a shortcut. |
+| Work in progress | Local Home, access, store and test changes include birthday messaging and private or group actions from Home. | Review the diff separately. Verify recipients, duplicate sends, retry and cancellation before relying on it. Do not assume these changes shipped. |
+| Access and onboarding | [Preferences](components/AccessPreferencesClient.tsx), [tutorials](components/Tutorial.tsx) and the tree provide rules, exceptions and optional guidance. Current tabs are Home, Share, Family Tree and Coming. | Keep enrollment and sign-in intact. Review the proposed Memories and More tabs against [approved navigation](../designchoices.md) before changing them. |
+| History | [Photo Memories](components/PhotoMemories.tsx), [memory source lookup](lib/media/memories.server.ts) and [life-event suggestions](components/LifeSuggestion.tsx) provide photo review, evidence and private suggestions. | Build searchable cross-conversation retrieval, exact reply references, private drafts and reviewed Life Story publication. |
+| Optional features | [WhatsApp import](components/WhatsAppImport.tsx) is a restricted administrator pilot. Existing photo analysis includes separate optional OCI Vision and Google landmark processing. | The wider Family Hub, interviews, adaptive ranking, playable discoveries and ongoing chat-to-story flow are prototype work. Preserve the import limit and separate photo permissions. |
+
+## Phased delivery
+
+The first three phases form the minimum useful product test. Start privacy and recovery work immediately. Run each release through the checks below. The phases describe dependencies, not promised dates.
+
+### 0 · Establish a trustworthy baseline
+
+- **Engineering** — Identify the deployed build, inventory pending diffs and isolate one candidate. Compare Home and Share counts for a direct reply, a group reply, a muted group and a removed member. Record the reproduction steps, actual responses and cause before fixing discrepancies.
+- **QA and pilot coordinator** — Verify the [production validator](../scripts/validate-famailink-production.cjs) against current normal sign-in, signed-out redirects and access denials. Keep credentials and authentication behavior unchanged. Restore records and original media together in isolation. Check links, deletions and revoked permissions.
+- **Exit** — Record the verified build, outstanding risks, restore evidence and privacy results. Resolve critical and high issues before widening the existing three-person pilot. Respect all existing invitation and delivery holds.
+
+### 0A · Remove avoidable waits before adding new features
+
+**Reproduction and cause.** Sign in, open Home, Share and Tree, then repeat on the same device. Separate the first visit to a fresh server instance from repeat visits. In an isolated database double, concurrent access loaders attempted 88 setup statements for 22 unique definitions, or 176 with the unused Tree status path. Share attempted another 19 on first use. Completion flags allowed concurrent initialization. These are code-path counts, not measured production latency. Repeat visits also fetched complete groups for a badge and repeated graph reads.
+
+1. Move existing access, Share and notification setup SQL into a [manual deployment prerequisite](migrations/README.md). Validate existing objects before rollout. Never auto-create them during a request. Keep the same schema and credentials.
+2. Eliminate unused Tree status, reuse identical graph reads within a render and return just a count for badge refreshes. Preserve permissions, unread rules, time zones and messages arriving during navigation. Keep optional work off the initial display path where safe.
+3. Measure page data loading, connection wait and work separately. Keep browser timings on the device. Enable aggregate server diagnostics only for controlled testing. Never record family content, account keys, query strings or SQL.
+
+**Exit** — Prove zero request-time setup on these paths with concurrent and repeat fixtures, verify badge parity and revocation, then run the release checks below. Before and after an approved rollout compare the same accounts, devices, data and network over Home → Share → Tree → Home. Record first visits separately, plus median and p95 across at least 20 warm repetitions per route. Aim for visible feedback within 100 ms and usable warm content within one second at p95. Investigate misses before expanding. Roll back the app revision if access, updates or responsiveness regress. Retain existing tables.
+
+#### Phase 0A measurement procedure
+
+**Implementation checkpoint, December 28.** First-use and repeat fixtures now issue zero setup statements on the tested paths. The read-only Oracle check found the 17 baseline tables and required columns, 28 valid named indexes and a valid unread statement. No live changes were made. Deployed timing and user journeys are still required for sign-off.
+
+- Inspect the browser Performance panel for `famailink.home.ready`, `famailink.conversations.ready` and `famailink.tree.ready`. Each entry measures a tab navigation until the destination component mounts, or until Home data renders. Record each duration before repeating that destination. These measurements exclude direct page loads, photo decoding and later background updates. Record visible feedback separately using the browser timeline.
+- In a controlled deployment set `FAMAILINK_PERF=1` temporarily. Compare `famailink.performance` entries by operation. `elapsedMs` is server data preparation time. Home has separate session and data requests. `checkouts` counts connection attempts, `waitMs` includes pool initialization and checkout, `maxWaitMs` identifies the longest individual wait and `workMs` measures time inside connection callbacks. Concurrent calls overlap, so the sums can exceed elapsed time. These measurements do not isolate SQL execution time. Disable the flag after comparison.
+- Validate the map without opening a profile, then open a permitted relative, a blocked relative and self. Switching relatives or closing a dialog must discard late responses. Browse Share before opening Add Group, then check retries, family-side filters and recipient validation. Check unread totals against the inbox when a message arrives and when membership changes. Keep live refresh enabled throughout.
+
+### 1 · Put communication first on Home
+
+1. **Read before writing.** Build a small server-side summary from existing authorized Share queries and `GET /api/home`. Include a stable destination, audience type, permitted display label, unread count, last activity and dates. Keep message bodies and attachment URLs out of the ranking input. Batch reads and reuse refresh signals. Start with no schema change.
+2. **Resolve a count mismatch.** The app badge sums unread messages. The prototype counts unread conversations. For example, three messages in one conversation produce one card. Label each count explicitly and use the same eligibility rules. If the destination cannot be verified, open Share instead of guessing from group size.
+3. **Ship the read-only card first.** Keep the full schedule and existing navigation reachable. Use the existing circle and conversation links. Mark read through Share only after the authorized conversation opens. Handle new arrivals, offline retry, empty state, keyboard access, swipe and reduced motion.
+4. **Then add composing.** Reuse the reviewed local messaging changes. Show the exact recipient or group and confirm before a group send. Preserve drafts after failure. On an uncertain response reconcile the existing send before retrying. Do not create duplicate conversations, posts or alerts.
+5. **Preserve date rules.** Keep viewer-local calendar days and venue-local event times. A birthday needs a subscription and permission for personal details. An anniversary appears once when at least one spouse is followed and both allow those details. Recheck eligibility for any contact button.
+
+**Exit** — With learning disabled and with a strong game preference, prove the same order for an unread direct message, group message, dinner, birthday and anniversary. Swiping changes no unread state. Removing access clears the corresponding card, count and deep link. Verify cancellation, expired sessions, two-device read reconciliation and a message arriving mid-reply. Roll back to the existing Home board without undoing messages.
+
+### 2 · Turn one conversation into a recoverable memory
+
+- Start with one permitted group photo and one attributed reply. Preserve references to the original circle, conversation, post, comment, media and author. Keep event dates, precision and competing recollections distinct. Leave private texts and game guesses out of automatic history.
+- Add a searchable Memories view by person, place, date and event. Start with an authorized query over existing sources. Review any missing storage or index requirements before a migration. Use the original media wherever possible.
+- Create a private, editable draft with a source link. Require review before publishing. Evaluate both story and source access on every read. A profile tag cannot expand the source audience. On deletion or revocation, suppress derived snippets, search entries, prompts and exports. Define what happens to previously downloaded copies before a live trial.
+
+**Exit** — In the pilot, find the canoe photo after intervening replies, recover the exact answer, correct an uncertain date without changing the original, then withdraw access. Verify an unrelated account cannot discover the memory. Keep the manual path usable with all optional analysis off.
+
+### 3 · Introduce interests, More and private interviews
+
+- Offer skippable interests before invitations. Trial the proposed Home, Share, Memories, Family Tree and More navigation following design review. Keep the existing welcome, replay and account recovery paths.
+- Introduce one relevant destination at a time. Cooking opens Recipes, Planning opens the calendar, History and Photography introduce Family Detective, and writing opens My Life Story. Reuse calendar and profile photo capabilities before adding new storage. Keep WhatsApp access limited to authorized pilot users. Never imply ordinary members can import.
+- Begin with a reviewed question library and fixed trial visits on days 1, 7, 14, 21 and 30. The first visit sets interests. Later visits offer a private answer, an optional note and a separate draft action. Provide Edit, Delete, Later, Skip and Pause. Keep the prototype’s time selector out of production.
+- Keep interests private until the member adds one to their profile. Use existing personal-detail rules, individual exceptions, blocks and mutual eligibility before showing a cousin match. An interview answer does not grant sharing permission.
+
+**Exit** — Skipping still gives a functioning Home. Two eligible cousins see the same permitted interest. Neither sees the other’s private notes. Revocation removes the match. Changing a preference updates the suggested destination without moving communications or dates.
+
+### 4 · Pilot optional on-device learning and one game
+
+- Compare the fixed experience with a small, explainable model. Offer For you, Reflect, Connect and Play. A permitted photo can invite a private recollection, a reply in the original group or a short quiz. Start with one game based on confirmed facts. Where the answer is uncertain, ask an open question.
+- Only after opt-in, learn broad preferences on the member’s device. Start with temporary state. Before persisting anything, review shared-device isolation, reset, expiration and sign-out. Keep the non-personalized path available without a feature penalty.
+- Trial the prototype’s pacing rule. Two deliberate choices can make a question eligible on the next visit. Lighter activity leaves more space. Skip adds a break, Later requests another visit, and Pause wins. These are hypotheses. Compare against fixed timing before adopting them.
+
+**Exit** — Verify no preference data leaves the device, including via diagnostics. Change and reset the ranking. Run the month with no activity, repeated skips and frequent replies. Compare voluntary family contributions and returns against the fixed experience. Withdraw learning if it reduces trust or interferes with communication.
+
+### 5 · Evaluate generation and paid expansion separately
+
+- Start by generating generic questions from fictional examples in batches, reviewing them once and selecting from that library locally. Consider live generation only if it demonstrably improves on this approach. Require a separate provider, consent and cost review. On failure or budget exhaustion use the library.
+- Before a paid pilot, verify independent family creation, separation, recovery, export, departure and billing. A sponsor pays for service without receiving extra access. Keep privacy controls and an ad-free experience at every tier. Paid expansion does not depend on live AI.
+
+**Exit** — Review the [existing commercial pilot targets](PRODUCT-STRATEGY.md#proposed-targets-for-the-larger-pilot). For 20 families, test whether at least 12 return to contribute in days 22–30, 12 have three contributors and six actually purchase. Report counts, dropouts and trust concerns. These are proposed thresholds, not market evidence.
+
+## Privacy and AI operating rules
+
+**Keep family access, preference learning and content analysis separate.** Share already needs read state for delivery and unread counts. That operational state does not give a recommendation system permission to inspect correspondence. A member who declines learning can still send, receive, search, answer and save memories.
+
+| Optional signal | Proposed treatment after opt-in |
+| --- | --- |
+| Open a story or feature | Weak positive evidence for a broad category. Opening cannot establish that a person read or enjoyed it. |
+| Complete a suggested activity, voluntarily reply or save | Stronger evidence for that activity type. Count successful completion once. Exclude ordinary private correspondence and required family actions. |
+| Next, swipe, inactivity or time on screen | No inference. People get interrupted. |
+| Skip a question, choose Less like this, pause | Adjust invitation timing or category weight. Honor explicit exclusions immediately. Never suppress a relative’s message. |
+
+The prototype keeps temporary path signals and uses a simple statistical estimate. The proposed pilot should keep only rolling category totals per signed-in account on that device. Start with a 30-day expiry for learned totals. Clear them on opt-out, reset, sign-out or account switch. Explain that devices may differ. Keep explicit saved stories and sharing settings independent of a learning reset.
+
+Do not store message text, names, relationships, contact identifiers, photo contents, precise reading times or a browsing history in the preference model. Do not label members as private, antisocial or disengaged. Keep **Why this?**, manual paths and reset available. No ads, sale of family information, sponsored rankings or third-party behavioral tracking.
+
+**External processing needs its own decision.** Existing [photo analysis](components/PhotoMemories.tsx) and [landmark requests](lib/media/landmarks.server.ts) have a separate purpose and budget. Verify the actual provider settings and data flow before publishing a privacy claim. Home personalization should send no family content to a model provider. A future user-requested content analysis needs a separate review of contributor rights, disclosure, consent, retention, deletion and withdrawal. Do not assume a group member can authorize processing everyone’s words.
+
+For example, [OpenAI’s API data controls](https://developers.openai.com/api/docs/guides/your-data/) describe default exclusion from training unless the customer opts in. Abuse monitoring may still retain customer content for up to 30 days by default, with legal exceptions. Additional retention controls require approval. Check the actual endpoint, account terms and logging before enabling any provider.
+
+## Monthly cost model
+
+**Recommended starting spend for Home ranking is $0 in model API charges.** Use the device for ranking and pacing. Measure engineering, QA, support, delivery, media, storage and current vision costs separately. No billing data was reviewed, so these estimates cannot establish total cost per member or a subscription price.
+
+For an optional text-generation comparison, the [OpenAI standard short-context rates](https://developers.openai.com/api/docs/pricing/) checked for this plan list GPT-6 Luna at $0.10 per million input tokens and $0.50 per million output tokens. This is a benchmark, not a vendor decision. Reprice before procurement.
+
+Assume a 30-day month, 1,000 billed input tokens and 200 billed output tokens per request. One request costs (1,000 × $0.10 + 200 × $0.50) ÷ 1,000,000 = **$0.0002**.
+
+| Scenario | Requests per active member per month | Per member | 1,000 active members | 10,000 | 100,000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| On-device ranking | 0 | $0 | $0 | $0 | $0 |
+| One generation daily | 30 | $0.006 | $6 | $60 | $600 |
+| Five daily | 150 | $0.030 | $30 | $300 | $3,000 |
+| Ten daily | 300 | $0.060 | $60 | $600 | $6,000 |
+
+The table assumes every active member uses the stated volume. For partial adoption multiply the total by the participating fraction. Include actual billed tokens, retries and failed attempts when reconciling invoices. Images, speech, additional tools and infrastructure are outside the example.
+
+**Planning allowance if generation is approved** — Reserve $0.05–$0.10 per monthly active member for optional AI services during a pilot. At 10,000 active members that is $500–$1,000 per month. This is a planning range, not expected spend. Choose one approved monthly ceiling before enabling requests. Use a server-side budget reservation, per-member limits, an alert at 80% and a hard stop at 100%. If accounting is unavailable, use reviewed prompts. Never interrupt Share or the calendar. Record aggregate usage and cost without prompts or family content.
+
+## Release checks and first work queue
+
+| Work item | Responsible role | Evidence required |
+| --- | --- | --- |
+| 0. Compare deployed, committed and pending Home behavior | Engineering | Revision, isolated diff, existing test results and pilot risks |
+| 0A. Remove avoidable navigation waits | Engineering | Schema preflight, query counts, badge parity, cold and warm timing comparison |
+| 0B. Exercise real device and recovery paths using approved test accounts | QA and pilot coordinator | Permission matrix, restore record and private sign-in checks |
+| 1A. Specify the eligible conversation summary and ordering | Engineering | Fixtures for direct, group, muted, blocked, withdrawn, duplicate and stale activity |
+| 1B. Integrate one read-only card and shortcuts | Product and engineering | Desktop, keyboard, iPhone and Android walkthroughs, including a failed or late refresh |
+| 1C. Reuse the verified composer and pilot the complete return journey | Engineering and QA | Correct recipient, retry without duplication, read-state reconciliation and rollback demonstrated |
+
+For every code phase, run `npm run lint --prefix famailink`, `npm test --prefix famailink`, `npx --no-install tsc --noEmit` from inside `famailink` for the type check, and `npm run build --prefix famailink` from the repository root. Extend existing Home, Share, privacy, media and notification tests. Validate in an authorized deployed test environment with controlled accounts. Verify a release after deployment through the reviewed production validation procedure. Local viewport tests alone cannot approve a release.
+
+**Stop expansion on any unauthorized disclosure.** Disable the affected feature, preserve minimal diagnostic evidence, fix the cause and repeat the access tests. Gate the three-person round on consent, working recovery and restore evidence. Before widening it, require all eight essential tasks and privacy checks to pass, zero open critical or high issues, average ease, reliability and privacy confidence each at least 4/5 and Steve’s approval.
+
+Use aggregate pilot outcomes with participant consent. Measure successful replies, correct recipients, voluntary contributions, retrieval of an attributed memory, privacy mistakes and interview dismissals. Record denominators and failures. Avoid collecting raw family interactions for analytics.
+
+The local review materials are `docs/famailink-pilot.md` and `docs/prototypes/famailink/README.md`. They are in an ignored directory, so this plan includes the essential delivery and safety criteria. Record approved design changes and release notes in the same release cycle as any future code change.

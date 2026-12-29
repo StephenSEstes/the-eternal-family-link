@@ -44,6 +44,7 @@ export function useShareUpdates(personId:string, sync:(force:boolean)=>Promise<b
       fallback=undefined;
       if (disposed || document.hidden) return;
       if (typeof EventSource==="undefined") {
+        if (!fast) refresh();
         fallback=window.setInterval(()=>refresh(),fast?6000:20000);
         return;
       }
