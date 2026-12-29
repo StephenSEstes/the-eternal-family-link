@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- Private session URLs and device previews. */
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {PrivatePhotoReview} from "./PrivatePhotoReview";
 import "./private-photos.css";
 
 const api="/api/welcome/photos";
@@ -31,30 +32,40 @@ async function prepare(file:File){
   }finally{URL.revokeObjectURL(src);}
 }
 
-export function PrivatePhotos({viewer,compact=false}:{viewer:string;compact?:boolean}){
-  const [mode,setMode]=useState<"add"|"list"|null>(null);
+export function PrivatePhotos({viewer,person=""}:{viewer:string;person?:string}){
+  const picker=useRef<HTMLInputElement>(null);
+  const [eligible,setEligible]=useState("");
+  const [selection,select]=useState<File|"list">();
+  const base=api+"?viewer="+encodeURIComponent(viewer)+(person?"&person="+encodeURIComponent(person):"");
+  useEffect(()=>{
+    if(!person)return;
+    const controller=new AbortController();
+    fetch(base+"&check=1",{signal:controller.signal}).then(r=>r.json()).then(v=>{
+      if(v.eligible&&!controller.signal.aborted)setEligible(base);
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[base,person]);
+  if(person&&eligible!==base)return null;
   return <div className="pp-launch">
-    <button type="button" className="pp-add" onClick={()=>setMode("add")}>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M15 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8M3 18l5-5 3 3 4-5 5 6M20 1v7m-3.5-3.5h7"/><circle cx="8" cy="9" r="1.4"/></svg>
-      Add a photo
-    </button>
-    {!compact&&<button type="button" onClick={()=>setMode("list")}>My photos</button>}
-    {mode&&<PhotoDialog viewer={viewer} initial={mode} close={()=>setMode(null)}/>}
+    <input hidden type="file" ref={picker} accept="image/*" onChange={e=>{
+      const file=e.target.files?.[0];e.target.value="";if(file)select(file);
+    }}/>
+    <button type="button" className="pp-add" onClick={()=>picker.current?.click()}><span aria-hidden="true">＋</span>Add a photo</button>
+    <button type="button" onClick={()=>select("list")}>My photos</button>
+    <small style={{width:"100%"}}>Saves immediately · Only you can see your photos here</small>
+    {selection&&<PhotoDialog viewer={viewer} person={person} base={base} selection={selection} close={()=>select(undefined)}/>}
   </div>;
 }
 
-function PhotoDialog({viewer,initial,close}:{viewer:string;initial:"add"|"list";close:()=>void}){
-  const dialog=useRef<HTMLDialogElement>(null),picker=useRef<HTMLInputElement>(null);
-  const [mode,setMode]=useState(initial);
+function PhotoDialog({viewer,person,base,selection,close}:{viewer:string;person:string;base:string;selection:File|"list";close:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const started=useRef(false);
   const [draft,setDraft]=useState<Draft>();
-  const [caption,setCaption]=useState("");
   const [photos,setPhotos]=useState<Entry[]>([]);
   const [current,view]=useState<Entry>();
   const [more,hasMore]=useState(false);
   const [busy,wait]=useState("");
   const [error,report]=useState("");
-  const [saved,setSaved]=useState(false);
-  const base=api+"?viewer="+encodeURIComponent(viewer);
   const source=(photo:Entry)=>base+"&id="+encodeURIComponent(photo.id);
   useEffect(()=>{const el=dialog.current!;el.showModal();return ()=>el.close();},[]);
   useEffect(()=>()=>{if(draft)URL.revokeObjectURL(draft.url);},[draft]);
@@ -68,52 +79,42 @@ function PhotoDialog({viewer,initial,close}:{viewer:string;initial:"add"|"list";
     }catch{report("Your photos couldn’t load. Please try again.");}
     finally{wait("");}
   }
-  useEffect(()=>{if(mode==="list")void load(0);
-    // The list reloads on entry. Paging is explicit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[mode,viewer]);
-  async function choose(file:File){
-    wait("Preparing photo…");report("");
-    try{
-      const blob=await prepare(file);
-      setDraft({blob,url:URL.createObjectURL(blob),id:crypto.randomUUID()});
-    }catch{report("This photo couldn’t open. Choose a JPEG or PNG under 40 MB.");}
-    finally{wait("");}
-  }
-  async function save(){
-    if(!draft||busy)return;
+  async function save(item:Draft){
     wait("Saving privately…");report("");
     const data=new FormData();
-    data.append("photo",draft.blob,"photo.jpg");data.append("caption",caption.trim());data.append("id",draft.id);
+    data.append("photo",item.blob,"photo.jpg");data.append("id",item.id);data.append("person",person);
     try{
       const result=await fetch(api,{method:"POST",headers:{"x-photo-viewer":encodeURIComponent(viewer)},body:data});
       if(!result.ok)throw Error();
-      setSaved(true);setDraft(undefined);setCaption("");setMode("list");
-    }catch{report("Couldn’t save your photo. Your preview is still here. Try again.");}
+      view({id:item.id,caption:""});
+    }catch{report("Couldn’t confirm your save. Please try again.");}
     finally{wait("");}
   }
+  async function choose(file:File){
+    wait("Preparing photo…");
+    try{
+      const blob=await prepare(file);
+      const item={blob,url:URL.createObjectURL(blob),id:crypto.randomUUID()};
+      setDraft(item);
+      await save(item);
+    }catch{report("Couldn’t open this photo. Choose a JPEG or PNG under 40 MB.");wait("");}
+  }
+  useEffect(()=>{
+    if(started.current)return;
+    started.current=true;
+    if(selection==="list")void load(0);else void choose(selection);
+    // One picker selection per dialog, including under Strict Mode.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
   return <dialog className="pp-dialog" ref={dialog} aria-label="Private photos" onCancel={e=>{e.preventDefault();if(!busy)close();}}>
     <fieldset disabled={!!busy}>
-      <div className="pp-heading"><h2>{mode==="add"?"Add a photo":"My photos"}</h2><button type="button" onClick={close} aria-label="Close photos">×</button></div>
-      <small>Only you can see these photos. Nothing goes to Share or AI.</small>
-      {mode==="add"?<>
-        <input hidden type="file" ref={picker} accept="image/*" onChange={e=>{
-          const file=e.target.files?.[0];e.target.value="";if(file)void choose(file);
-        }}/>
-        {draft&&<><img className="pp-large" src={draft.url} alt="Selected photo"/>
-          <label>Caption (optional)<textarea maxLength={400} rows={2} value={caption} onChange={e=>setCaption(e.target.value)}/></label>
-          <button type="button" className="pp-save" onClick={save}>Save privately</button></>}
-        <button type="button" className={draft?"":"pp-choose"} onClick={()=>picker.current?.click()}>{draft?"Choose a different photo":"Choose a photo from your device"}</button>
-        {!draft&&<button type="button" onClick={()=>{report("");setMode("list");}}>View my photos</button>}
-      </>:current?<>
-        <img className="pp-large" src={source(current)} alt={current.caption||"Private photo"} onError={()=>report("Photo unavailable.")}/>
-        {current.caption&&<p>{current.caption}</p>}
-        <button type="button" onClick={()=>{view(undefined);report("");}}>Back to my photos</button>
-      </>:<>
-        {saved&&<strong role="status">Photo saved privately</strong>}
-        <button type="button" className="pp-save" onClick={()=>{report("");setSaved(false);setMode("add");}}>Add a photo</button>
+      <div className="pp-heading"><h2>{current?"Saved privately":selection==="list"?"My photos":"Add a photo"}</h2><button type="button" onClick={close} aria-label="Close photos">×</button></div>
+      {current?<PrivatePhotoReview viewer={viewer} id={current.id} src={source(current)} preview={draft?.url} close={close} wait={wait}
+        back={selection==="list"?()=>{view(undefined);void load(0);}:undefined}/>:
+      selection!=="list"?draft&&<><img className="pp-large" src={draft.url} alt="Selected photo"/>
+        {error&&<button type="button" onClick={()=>save(draft)}>Retry save</button>}</>:<>
         {!photos.length&&!busy&&!error&&<p>Your private photos will appear here.</p>}
-        <div className="pp-grid">{photos.map((p,i)=><button type="button" key={p.id} onClick={()=>view(p)}>
+        <div className="pp-grid">{photos.map((p,i)=><button type="button" key={p.id} onClick={()=>{report("");view(p);}}>
           <img loading="lazy" alt={p.caption?"":"Private photo "+(i+1)} src={source(p)+"&small=1"}/>
           {p.caption&&<span>{p.caption}</span>}
         </button>)}</div>

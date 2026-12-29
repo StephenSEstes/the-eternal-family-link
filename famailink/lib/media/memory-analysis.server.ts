@@ -38,7 +38,7 @@ function noFaces(scene: Insight) {
   );
 }
 class VisionLimit extends Error {}
-async function vision(viewer: string, bytes: Buffer, match = false): Promise<Insight> {
+async function vision(viewer: string, bytes: Buffer, match = false, facesOnly = false): Promise<Insight> {
   const region = process.env.OCI_REGION?.trim();
   const compartmentId =
     process.env.OCI_VISION_COMPARTMENT_OCID?.trim() || process.env.OCI_TENANCY_OCID?.trim();
@@ -51,6 +51,7 @@ async function vision(viewer: string, bytes: Buffer, match = false): Promise<Ins
   service.regionId = region;
   const features = match
     ? [{ featureType: "FACE_EMBEDDING", maxResults: 20, shouldReturnLandmarks: true }]
+    : facesOnly ? [{ featureType: "FACE_DETECTION", maxResults: 20 }]
     : [
         { featureType: "FACE_DETECTION", maxResults: 20 },
         { featureType: "IMAGE_CLASSIFICATION", maxResults: 8 },
@@ -151,6 +152,11 @@ async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Sugges
   }
   if (!candidates.size) return;
   const found = (await vision(viewer, bytes, true)).detectedFaces ?? [];
+  suggest(faces, found, candidates);
+}
+
+function suggest(faces: Suggestions["faces"], found: Detection[], candidates: Map<string, number[]>) {
+  if (!candidates.size) return;
   for (const face of faces) {
     const vector = at(face, found);
     if (!vector) continue;
@@ -163,6 +169,42 @@ async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Sugges
       !faces.some((f) => f.suggestion === scores[0].id)
     )
       face.suggestion = scores[0].id;
+  }
+}
+
+type PrivateReference = { bytes: Buffer; faces: import("./memories").Face[] };
+
+export async function analyzePrivatePhoto(viewer: string, bytes: Buffer, refs: PrivateReference[]) {
+  const faces: Suggestions["faces"] = [];
+  try {
+    const prepared = await prepare(bytes);
+    const scene = await vision(viewer, prepared, false, true);
+    if (scene.errors?.length || !("detectedFaces" in scene)) throw Error();
+    for (const detection of scene.detectedFaces ?? []) {
+      const box = region(detection);
+      if (box) faces.push(box);
+    }
+    if (!faces.length) return { faces, notice: "No faces found. Tap a face to add someone." };
+    if (!refs.some(ref => ref.faces.length)) return { faces, notice: "Choose a name for each face you know. Only confirmed names help with future photos." };
+    const found = (await vision(viewer, prepared, true)).detectedFaces ?? [];
+    if (!found.some(f => f.embeddings?.length)) throw Error();
+    const candidates = new Map<string, number[]>();
+    for (const ref of refs) {
+      if (!ref.faces.length) continue;
+      const sample = await vision(viewer, await prepare(ref.bytes), true);
+      for (const tag of ref.faces) {
+        const vector = at(tag, sample.detectedFaces ?? []);
+        if (vector && !candidates.has(tag.personId)) candidates.set(tag.personId, vector);
+      }
+    }
+    suggest(faces, found, candidates);
+    return { faces, notice: faces.some(f => f.suggestion)
+      ? "Check each suggestion before saving."
+      : "No confident matches yet. Choose names to help with future photos." };
+  } catch (error) {
+    return { faces, notice: error instanceof VisionLimit ? error.message :
+      faces.length ? "Automatic matching is unavailable. Choose a name for each face you know." :
+      "Suggestions are unavailable. Tap a face to choose someone." };
   }
 }
 

@@ -1,5 +1,11 @@
 # Change Summary
 
+## 2026-12-29 • Quick photos and optional face suggestions
+- Reproduce by adding a private photo. Home and welcome offered capture, Tree lacked it, and the private store had no confirmed face regions. Reviewed direct messages required text.
+- Save on selection in Memories and personal Media. Use owner-scoped revisions, optional details, confirmed tags and on-demand Vision. Prepare a reviewed direct conversation for a photo without posting placeholder text. Apply famailink/migrations/2026-12-29-private-review.sql before rollout.
+- Verify immediate save, owner isolation, optional face matching across both entry points, later edits, separate recipient review and deployed navigation with disposable accounts.
+- Oracle returned HTTP 400 for the existing FACE_EMBEDDING request on a group and a single crop. Independent detection returned three regions. Keep those markers available for manual confirmation. Matching logic is covered with simulated vectors. Recheck live comparison before calling automatic names verified.
+
 ## 2026-12-29 • Photo entry and Share viewer
 
 Camera attachments used filenames as display labels in previews, replies and the viewer. Hide photo filenames and retain human captions and titles. Home previously required text and could only reference existing media. Add a private device picker and library on Home and Memories, plus photo-only private memories. Apply famailink/migrations/2026-12-29-private-photos.sql first. Verify upload without text, optional caption, reload, owner isolation, Share attachments and deployed navigation.

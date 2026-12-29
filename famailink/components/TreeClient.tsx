@@ -1,4 +1,5 @@
 "use client";
+import {PrivatePhotos} from "./PrivatePhotos";
 import { originalScopes, profileFields, profileOverride, profilePayload } from "@/lib/access/family-rules";
 import { useTreeActions } from "./TreeActions";
 import { useTreeMap, type MapControls } from "./useTreeMap";
@@ -998,6 +999,7 @@ function DeferredContentTab({ label }: { label: "Stories" }) {
 }
 
 function RelativeModal({
+  viewer,
   selected,
   personContent,
   settings,
@@ -1008,6 +1010,7 @@ function RelativeModal({
   modalError,
   setSettings,
 }: {
+  viewer: string;
   selected: SelectedRelative;
   personContent: PersonContent;
   settings: ModalSettings | null;
@@ -1108,7 +1111,7 @@ function RelativeModal({
               ) : null}
 
               {activeTab === "vitals" ? <VitalsTab content={personContent} /> : null}
-              {activeTab === "media" ? <MediaTab content={personContent} /> : null}
+              {activeTab === "media" ? <><PrivatePhotos key={selected.person.personId} viewer={viewer} person={selected.person.personId}/><MediaTab content={personContent} /></> : null}
               {activeTab === "stories" ? <DeferredContentTab label="Stories" /> : null}
               {activeTab === "conversations" ? <ConversationsTab content={personContent} /> : null}
 
@@ -2213,7 +2216,7 @@ export function TreeClient({
       {actions.modal}
 
       {selected ? (
-        <RelativeModal
+        <RelativeModal viewer={session.personId}
           selected={selected}
           personContent={
             personContent ?? { vitals: null, media: [], conversations: [] }

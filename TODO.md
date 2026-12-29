@@ -1,5 +1,10 @@
 # Project TODO
 
+## 2026-12-29 • Fast capture and private face review
+- Home and welcome currently contain upload controls, Tree lacks private capture, and private photos lack the confirmed face regions used by Share. Move capture to Memories and personal Media, keep direct attachments in Share, save privately on selection, and allow details later.
+- Extend existing owner-keyed private photos with collection, revision and reviewed details. Recheck current profile permissions for tree placement and face tags. Share OCI Vision detection, budget, geometry and conservative matching with conversation analysis, using only this viewer's other privately confirmed regions. Run only after opt-in. Offer manual correction and no-match states. Never persist vectors.
+- Review recipients and optional message before sending a separate JPEG through Share. Verify isolation, matching, immediate save, desktop/mobile behavior, retry, lint, types, tests and builds. Run deployed navigation checks for candidate and production. Verify on disposable accounts, keep pilot and baseline unchanged.
+
 ## 2026-12-29 • Photo-only memories and cleaner Share photos
 - Reproduce by attaching a phone photo to a direct message, opening the photo and replying. The tray and title use raw filenames. Remove machine labels from image previews, replies and the viewer. Retain meaningful captions and existing file handling.
 - Home currently searches existing family photos and rejects empty story text. Give pilot members a clear Add a photo entry, private saving with optional text and a clean viewer. Preserve enrollment, family media access, AI consent and Share audiences. Approved private device uploads. Add a per-member OCI table for resized images, thumbnails and optional captions. Server-check enrollment and ownership on list, image and upload routes. Provide Home, welcome and Memories entry points and a local-only prototype.

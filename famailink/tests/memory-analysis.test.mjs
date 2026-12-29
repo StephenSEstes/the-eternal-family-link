@@ -1,6 +1,6 @@
 import { it, expect, vi, afterEach } from "vitest";
 import sharp from "sharp";
-import { analyzeMemory } from "@/lib/media/memory-analysis.server";
+import { analyzeMemory, analyzePrivatePhoto } from "@/lib/media/memory-analysis.server";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
 import { landmarkReplies, photoPeople, referencePhotos, memorySource } from "@/lib/media/memories.server";
 import { withConnection } from "@/lib/oci/client";
@@ -24,6 +24,24 @@ const row={ FILE_NAME:"scan-2024-07-06.jpg", FILE_SIZE_BYTES:"800", ORIGINAL_OBJ
 const fixture=()=>sharp({create:{width:30,height:30,channels:3,background:"green"}})
   .withExif({IFD2:{DateTimeOriginal:"1987:07:04 10:05:03"}}).jpeg().toBuffer();
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();vi.resetAllMocks();});
+
+it("retains private detections when matching fails and only suggests reviewed references",async()=>{
+  vi.stubEnv("OCI_REGION","region");vi.stubEnv("OCI_VISION_COMPARTMENT_OCID","compartment");
+  const bytes=await fixture();
+  const detected={boundingPolygon:{normalizedVertices:[{x:.1,y:.1},{x:.3,y:.3}]}};
+  const response=embeddings=>({ok:true,json:async()=>({detectedFaces:[{...detected,embeddings}]})});
+  const refs=[{bytes,faces:[{personId:"known",x:.2,y:.2,width:.2,height:.2}]}];
+  send.mockResolvedValueOnce(response()).mockResolvedValueOnce({ok:false});
+  const failed=await analyzePrivatePhoto("owner",bytes,refs);
+  expect(failed.faces).toHaveLength(1);
+  expect(failed.notice).toContain("unavailable");
+  send.mockResolvedValueOnce(response()).mockResolvedValueOnce(response([1,0])).mockResolvedValueOnce(response([1,0]));
+  const result=await analyzePrivatePhoto("owner",bytes,refs);
+  expect(result.faces[0].suggestion).toBe("known");
+  expect(JSON.stringify(result)).not.toContain("embeddings");
+  expect(referencePhotos).not.toHaveBeenCalled();
+  expect(reserveVision).toHaveBeenCalledWith("owner",1,true);
+});
 
 const oxford={...row, FILE_ID:"sample",POST_ID:"post",HAS_FACES:0,CAPTION_TEXT:"private caption",AUTHOR_DISPLAY_NAME:"Amy Estes"};
 async function preparePlace(){

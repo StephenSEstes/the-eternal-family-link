@@ -1,6 +1,6 @@
 export type MessageTarget = { kind: "private"; id: string; name: string } | { kind: "group"; id: string; name: string; size: number };
 
-export async function sendCalendarMessage(target: MessageTarget, viewer: string, viewerName: string, title: string, text: string, requestId:string, recipients:string[]) {
+export async function sendCalendarMessage(target: MessageTarget, viewer: string, viewerName: string, title: string, text: string, requestId:string, recipients:string[], preparePhoto?:true) {
   async function post(url: string, body: object) {
     const response = await fetch(url, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({...body,viewer}),
@@ -27,6 +27,7 @@ export async function sendCalendarMessage(target: MessageTarget, viewer: string,
   }
   const { conversation } = await post(`${circles}/${encodeURIComponent(groupId)}/conversations`, {
     title, initialMessage: text, requestId, recipients,
+    preparePhoto,
     directRecipient:target.kind==="private"?target.id:undefined,
   });
   if (!conversation?.conversationId) throw new TypeError();

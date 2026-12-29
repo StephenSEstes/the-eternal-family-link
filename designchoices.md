@@ -1,5 +1,8 @@
 # Design Choices
 
+## 2026-12-29 • Private photo capture and matching
+Steve approved on-demand Oracle Vision for pilot members because private photos have no Share conversation. Save on selection in Memories and Family Tree Media. The collection is private to its owner. Placement does not identify anyone. Recheck visibility for tags. Use only the owner's other confirmed private regions as references, up to three recent photos, under existing limits. Keep embeddings in memory for one request. Save only reviewed names. Keep conversation matching separate. Send a separate copy and optional message only after recipient review.
+
 ## 2026-12-29 • Private device photos
 
 Approved a private photo library for welcome pilot members. Keep resized JPEGs and thumbnails in OCI with a member-scoped key and optional caption, apart from shared family media. Encode images without filenames or embedded metadata, and check the owner on every read. Only the member sees their private collection. Adding a private photo does not start a conversation, change the tree or send anything to AI. Existing authorized family photos can also be remembered without writing a story.

@@ -1195,7 +1195,7 @@ export async function createCircleConversation(input: {
           if(id){
             const current=await getConversationForPerson(connection,{conversationId:id,circleId:circle.circleId,personId:actorPersonId});
             if(current?.kind!=="direct")throw Error("conversation_unavailable");
-            if(retry){await connection.rollback();return {...current,replayed:true};}
+            if(retry||!initialMessage){await connection.rollback();return {...current,replayed:true};}
             const stamp=nowIso();
             await insertPost(connection,{requestPostId:postId,circleId:circle.circleId,conversationId:id,
               familyGroupKey:circle.familyGroupKey,actor:input.actor,caption:initialMessage,createdAt:stamp});

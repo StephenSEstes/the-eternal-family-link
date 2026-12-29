@@ -18,4 +18,12 @@
 .pp-grid img{display:block;aspect-ratio:1;width:100%;object-fit:cover;border-radius:10px}
 .pp-grid span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px 5px}
 .pp-dialog [role=alert]{color:#8c223b}
+.pp-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pp-actions button{flex:1 auto;overflow-wrap:anywhere}
+.pp-actions button[aria-pressed=true]{background:#d8efe5;border-color:#16594e}
+.pp-scroll{max-height:24dvh;overflow:auto}
+.pp-mark{position:relative;justify-self:center;max-width:100%;overflow:hidden;border-radius:12px}
+.pp-mark img{cursor:crosshair;display:block;max-width:100%;width:auto;height:auto;max-height:42dvh}
+.pp-launch .pp-mark button{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#16594e;color:white;border:2px solid white;width:30px;height:30px;min-height:0;padding:0}
+.pp-launch .pp-mark button[aria-pressed=true]{background:#953b16}
 .pp-dialog button:disabled{opacity:.65;cursor:wait}

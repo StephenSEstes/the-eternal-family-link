@@ -1,5 +1,5 @@
 "use client";
-import {PrivatePhotos} from "./PrivatePhotos";
+
 
 import {useEffect,useRef,useState} from "react";
 import {aiNoticeVersion,actions,direction,goals,interests,type Action,type Answers,type Visit,type Photo} from "@/lib/home/welcome";
@@ -128,13 +128,13 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
     <button className="pw-strip" onClick={()=>{setError("");show(visit.interview?"ideas":"hello");}}>
       <strong>{visit.interview?labels[first]:"Get to know Famailink"}</strong> <span>For you ›</span>
     </button>
-    <PrivatePhotos viewer={viewer}/>
+
     {step&&<dialog ref={dialog} aria-labelledby="pw-title" onCancel={e=>{e.preventDefault();if(!busy)show(undefined);}}>
       <fieldset disabled={busy}>
         <header>{back[step]?<button onClick={()=>{setError("");show(back[step]);}}>‹ Back</button>:<small>FAMAILINK</small>}
           <button onClick={()=>show(undefined)}>Go to Home</button></header>
         <h2 id="pw-title" tabIndex={-1}>{title[step]}</h2>
-        {["hello","ideas","photos","write","saved"].includes(step)&&<PrivatePhotos compact viewer={viewer}/>}
+
         {step==="hello"&&<>
           <p>Your family is already here. Let’s find a photo, a story or someone you’d love to catch up with.</p>
           <p>A few questions will help us get started. You can skip any of them. Your answers are private.</p>

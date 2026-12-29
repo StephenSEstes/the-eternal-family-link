@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 • Famailink quick photos
+Private capture in Memories and Family Tree, optional face review and separate Share copies. [Release and verification](docs/change-summary.md).
+
 ## 2026-12-29 • Famailink photos
 Added private device photos with optional captions and cleaned up photo labels in Share. [Release details](docs/change-summary.md).
 
