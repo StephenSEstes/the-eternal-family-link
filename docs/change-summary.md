@@ -1,5 +1,10 @@
 # Change Summary
 
+## 2026-12-29 · Existing conversation speed
+- Opening an existing DM from New conversation waited for a full directory lookup (observed over 25 seconds), then reloaded all groups and repeated topic reads. Show existing matches while relatives load and reuse known selections. Read posts and topics concurrently with independent access checks. Existing group selection reuses the topic response.
+- Verify with the blocked-directory regression, standard suite and deployed navigation checks. Time visible messages from both inbox and Continue, plus picker readiness, in a separate two-person fixture. No design decision change.
+- A staged message read also stalled beyond 25 seconds. Retry unanswered topic and message GET requests once after 1.8 seconds and show a refresh error if the second attempt exceeds 6.5 seconds. No write retries.
+
 ## 2026-12-29 · Share inbox and New conversation
 The old split picker required a group decision before choosing recipients. The separate lists also hid unread activity. Share now combines personal and group conversations, offers message search, an unread reader, row actions, and a single recipient picker backed by the family directory. Add relationships with independent side filters, remove individuals and reuse an exact membership match. Branching stays in group topics.
 Verify with one-to-one and group threads, unread order, interruption and retry, mixed relationships and exact matches. Check sender-only edits and deletion, membership checks, and deployed Home, Share and Family Tree navigation. Archive and manual unread reminders are device-local. No schema migration.

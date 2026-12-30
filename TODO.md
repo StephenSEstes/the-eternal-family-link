@@ -1,5 +1,11 @@
 # Project TODO
 
+## 2026-12-29 · Existing conversation performance
+- Reproduce via Share → New conversation → existing DM → Continue and by tapping an inbox row. A directory request exceeded 25 seconds while posts took 167–231 ms. The picker waits for unrelated directory data, then refreshes all groups and requests topics twice.
+- Use verified inbox matches during directory loading, avoid redundant selection refreshes and request authorized posts alongside topics. Preserve recipient checks, permission checks, group-only branches and sends. No schema change.
+- Extend deployed navigation checks with an isolated populated DM, first visit and 20 repeats through both paths, feedback and actual message readiness. Preserve the three-screen fixture. Verify lint, tests, typecheck, build, candidate and live timings, report failures and compare reviewed baselines before closing.
+- A staged posts GET remained unanswered for 25 seconds. Bound topic and post GET waits with one retry for a timeout only. Test recovery and leave HTTP failures and writes alone.
+
 ## 2026-12-29 • Share release
 - Reproduce by opening Share. Separate direct and group forms force a choice before selecting recipients and share one side filter across relationships. Replace both with New conversation, a lazy directory, existing groups, searchable contact rows, removable recipients and a searchable multi-select relationship picker with per-category side choice.
 - Combine by person ID, exclude the viewer, preserve expansion locks, compare complete membership including the viewer, reuse matching groups and preserve historical group identity. Use the existing authenticated circle, direct and post APIs, retry IDs and reviewed audiences. No simulated replies, fabricated delivery states or new schema.

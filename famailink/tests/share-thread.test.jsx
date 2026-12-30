@@ -271,3 +271,46 @@ it("receives posts without stealing scroll or drafts and acknowledges only after
     expect(host.querySelectorAll("textarea")).toHaveLength(1);
   } finally {vi.useRealTimers();}
 });
+
+it("opens the matched DM while relatives are pending and reads posts alongside topics exactly once",async()=>{
+  const base=fetch.getMockImplementation();
+  let release;
+  const topics=new Promise(resolve=>{release=resolve;});
+  fetch.mockImplementation((url,opts)=>{
+    if(url.endsWith("/directory"))return new Promise(()=>{});
+    if(url.endsWith("/conversations"))return topics;
+    return base(url,opts);
+  });
+  const dm={...circle,directTopic:"t",members:[{personId:"me",displayName:"Me"},{personId:"a",displayName:"Alex"}]};
+  await act(async()=>root.render(<ConversationsClient session={{personId:"me"}} initialCircles={[dm]} initialCircleId="" initialConversationId=""/>));
+  const click=selector=>act(async()=>host.querySelector(selector).click());
+  await click(".inbox-actions .primary-button");
+  await click(".recipient-row");
+  await click(".new-chat .primary-button");
+  expect(postLoads).toBe(1);
+  expect(host.textContent).not.toContain("First message");
+  await act(async()=>release({ok:true,json:async()=>({conversations:[{...thread,kind:"direct"}]})}));
+  expect(host.textContent).toContain("First message");
+  expect(fetch.mock.calls.filter(([u])=>u.endsWith("/conversations"))).toHaveLength(1);
+  expect(fetch.mock.calls.some(([u])=>u.endsWith("/circles"))).toBe(false);
+  expect(postLoads).toBe(1);
+});
+
+it("retries an unanswered message read once without replaying writes",async()=>{
+  vi.useFakeTimers();
+  try {
+    const base=fetch.getMockImplementation();
+    let attempts=0;
+    fetch.mockImplementation((url,opts)=>{
+      if(url.endsWith("/posts") && ++attempts===1)return new Promise((_,reject)=>{
+        opts.signal.addEventListener("abort",()=>reject(new Error("aborted")));
+      });
+      return base(url,opts);
+    });
+    await openThread();
+    await act(async()=>vi.advanceTimersByTimeAsync(1801));
+    expect(attempts).toBe(2);
+    expect(host.textContent).toContain("First message");
+    expect(fetch.mock.calls.filter(([url])=>url.endsWith("/posts")).every(([,opts])=>opts.method==="GET")).toBe(true);
+  } finally { vi.useRealTimers(); }
+});

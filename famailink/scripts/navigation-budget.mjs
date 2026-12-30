@@ -16,6 +16,14 @@ function summarize(values) {
 }
 
 export function evaluateNavigation(samples, errors = 0) {
+  return evaluate(samples, errors, destinations);
+}
+
+export function evaluateConversations(samples, errors = 0) {
+  return evaluate(samples, errors, ["Inbox DM", "Existing recipient", "Continue DM"]);
+}
+
+function evaluate(samples, errors, destinations) {
   if (samples.length !== rounds * destinations.length || samples.some((s, i) =>
     s.screen !== destinations[i % destinations.length] || !Number.isFinite(s.ms) || s.ms <= 0 ||
     (s.feedback !== null && (!Number.isFinite(s.feedback) || s.feedback < 0 || s.feedback > s.ms)))) {
@@ -30,11 +38,11 @@ export function evaluateNavigation(samples, errors = 0) {
     const slowFeedback = [first, ...repeat].filter(s => (s.feedback ?? s.ms) > 100).length;
     if (slowFeedback) flags.push(screen + " exceeded 100 ms for initial feedback");
     if (median >= budget || p95 >= budget) flags.push(screen + " missed the repeat budget");
-    if (median > baseline[screen].median || p95 > baseline[screen].p95) {
+    if (baseline[screen] && (median > baseline[screen]?.median || p95 > baseline[screen]?.p95)) {
       flags.push(screen + " slowed down against the reviewed baseline");
     }
-    return { screen, first: first.ms, repeats: repeat.length, priorMedian: baseline[screen].median,
-      median, priorP95: baseline[screen].p95, p95, slowFeedback };
+    return { screen, first: first.ms, repeats: repeat.length, priorMedian: baseline[screen]?.median,
+      median, priorP95: baseline[screen]?.p95, p95, slowFeedback };
   });
   return { rows, flags, errors };
 }

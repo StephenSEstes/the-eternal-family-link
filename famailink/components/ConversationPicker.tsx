@@ -49,9 +49,9 @@ export function RelationshipPicker({options,eligible,selected,close,add}:{
 }
 
 export type NewChat = {ids:string[];text:string;name:string;files:Attachment[];existing?:string};
-export function ConversationPicker({people,options,groups,viewer,locked,busy,feedback,submit,close}:{
+export function ConversationPicker({people,options,groups,viewer,locked,busy,directoryNotice,feedback,submit,close}:{
   people:Person[];options:Option[];groups:Group[];viewer:string;locked:string[];busy:boolean;
-  feedback:ReactNode;submit:(chat:NewChat)=>void;close:()=>void;
+  directoryNotice?:ReactNode;feedback:ReactNode;submit:(chat:NewChat)=>void;close:()=>void;
 }){
   const [ids,setIds]=useState(locked);
   const [query,setQuery]=useState("");
@@ -87,7 +87,7 @@ export function ConversationPicker({people,options,groups,viewer,locked,busy,fee
       <span className="recipient-check" aria-hidden="true">{checked?"✓":""}</span>
     </button>;
   }
-  const canSubmit=ids.length>locked.length&&(!explicit||!!match)&&(!ids.some(id=>!directory.has(id)));
+  const canSubmit=(!directoryNotice|| (!!match&&!text.trim()&&!files.length))&&ids.length>locked.length&&(!explicit||!!match)&&(!ids.some(id=>!directory.has(id)));
   return <>
     {feedback}
     <fieldset disabled={busy} className="new-chat">
@@ -96,7 +96,8 @@ export function ConversationPicker({people,options,groups,viewer,locked,busy,fee
           onClick={()=>update(ids.filter(n=>n!==id))}>{directory.get(id)||"Unavailable member"}{!locked.includes(id)&&" ×"}</button>)}
       </div>
       <input type="search" placeholder="Search people, groups or relationships" className="input" aria-label="Search people, groups or relationships" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <div className="new-chat-bar"><button onClick={()=>setRelationships(true)}><Icon name="plus" size={16}/>Add by relationship</button><small>{ids.length} selected</small></div>
+      <div className="new-chat-bar"><button disabled={!!directoryNotice} onClick={()=>setRelationships(true)}><Icon name="plus" size={16}/>Add by relationship</button><small>{ids.length} selected</small></div>
+      {directoryNotice}
       {locked.length>0&&<small>Earlier messages stay with the original group.</small>}
       {match?<small role="status">{match.directTopic?"Continue your private conversation.":'Continue in “'+match.title+'” with these same members.'}</small>:
         ids.length>1?<input className="input" aria-label="Group name" placeholder="Group name (optional)" value={name} maxLength={100} onChange={e=>setName(e.target.value)}/>:null}
@@ -108,7 +109,7 @@ export function ConversationPicker({people,options,groups,viewer,locked,busy,fee
           else {update(members);setExplicit(g.circleId);}
         }}><span className="recipient-face group"><Icon name="members"/></span><span>{g.title}<small>{g.members.length} members</small></span><Icon name="next"/></button>)}</>}
         {visible.some(p=>!recent.includes(p.personId))&&<><h3>Family</h3>{visible.filter(p=>!recent.includes(p.personId)).map(person)}</>}
-        {!visible.length&&!existing.length&&<p>No matches. Try a name or relationship.</p>}
+        {!directoryNotice&&!visible.length&&!existing.length&&<p>No matches. Try a name or relationship.</p>}
       </div>
       {error&&<small role="alert">{error}</small>}
       {!!files.length&&<AttachmentTray items={files} busy={busy} onRemove={id=>setFiles(files.filter(f=>f.id!==id))} onRetry={()=>{}}/>}

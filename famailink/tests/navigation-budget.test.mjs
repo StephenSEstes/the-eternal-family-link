@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { destinations, evaluateNavigation, rounds } from "../scripts/navigation-budget.mjs";
+import { destinations, evaluateConversations, evaluateNavigation, rounds } from "../scripts/navigation-budget.mjs";
 import { verifyOrigin } from "../scripts/navigation-performance.mjs";
 
 const visits = () => Array.from({ length: rounds }, (_, i) => destinations.map(screen => ({
@@ -61,4 +61,12 @@ it("only permits the project’s own HTTPS origins", () => {
   for (const other of [origin + ".example.org", origin + "@example.org", origin + "/login", "http://famailink-mvp.vercel.app"]) {
     expect(() => verifyOrigin(other)).toThrow();
   }
+});
+
+it("reports existing DM readiness separately and rejects missing samples",()=>{
+  const samples=Array.from({length:rounds},()=>["Inbox DM","Existing recipient","Continue DM"].map(screen=>({
+    screen, ms:screen==="Continue DM"?500:200, feedback:screen==="Inbox DM"?110:40
+  }))).flat();
+  expect(evaluateConversations(samples).flags).toEqual(["Inbox DM exceeded 100 ms for initial feedback","Continue DM missed the repeat budget"]);
+  expect(()=>evaluateConversations(samples.slice(1))).toThrow();
 });

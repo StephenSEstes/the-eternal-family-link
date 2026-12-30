@@ -182,9 +182,26 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
     credentials: "same-origin",
     cache: "no-store",
   });
-  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  const payload = (await response.json().catch(error => { if(init?.signal?.aborted) throw error; return {}; })) as Record<string, unknown>;
   if (!response.ok) throw new Error(String(payload.error ?? `Request failed (${response.status}).`));
   return payload as T;
+}
+
+// A stalled GET must not leave Share waiting indefinitely. Retry only an
+// unanswered read, never a write, a denial or an HTTP failure.
+async function readConversation<T>(url: string) {
+  for (const limit of [1800, 6500]) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), limit);
+    try {
+      return await fetchJson<T>(url, {method:"GET", signal:controller.signal});
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error("Conversation took too long to load. Choose Refresh to try again.");
 }
 
 function unreadBadge(count: number) {
@@ -230,6 +247,7 @@ export function ConversationsClient({
   const [pendingAction, setPendingAction] = useState("");
   const [loadingConversations, setLoadingConversations] = useState(Boolean(startCircleId));
   const [loadingPosts, setLoadingPosts] = useState(Boolean(startConversationId));
+  const preparedCircle = useRef("");
   const [loadedCircleId, setLoadedCircleId] = useState("");
   const [loadedThreadId, setLoadedThreadId] = useState("");
   const [older,setOlder] = useState("");
@@ -373,7 +391,7 @@ export function ConversationsClient({
   }
 
   async function loadCircleConversations(circleId: string) {
-    const body = await fetchJson<{ conversations?: CircleConversation[] }>(`/api/conversations/circles/${encodeURIComponent(circleId)}/conversations`);
+    const body = await readConversation<{ conversations?: CircleConversation[] }>(`/api/conversations/circles/${encodeURIComponent(circleId)}/conversations`);
     return Array.isArray(body.conversations) ? body.conversations : [];
   }
 
@@ -510,6 +528,9 @@ export function ConversationsClient({
       setPosts([]);
       return;
     }
+    const prepared=preparedCircle.current;
+    preparedCircle.current="";
+    if(prepared===selectedCircleId)return;
     setLoadingConversations(true);
     void (async () => {
       try {
@@ -534,7 +555,8 @@ export function ConversationsClient({
     historyGeneration.current++;
     setOlder("");
     setPaging(false);
-    if (!activeThreadId) {
+    // Posts authorize the viewer independently. Render only after topic membership also resolves.
+    if (!selectedConversationId) {
       setPosts([]);
       setLoadingPosts(false);
       return;
@@ -542,12 +564,12 @@ export function ConversationsClient({
     setLoadingPosts(true);
     void (async () => {
       try {
-        const threadUrl = `/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(activeThreadId)}`;
-        const body = await fetchJson<{ posts?: ConversationPost[]; older?:string }>(`${threadUrl}/posts`);
+        const threadUrl = `/api/conversations/circles/${encodeURIComponent(selectedCircleId)}/conversations/${encodeURIComponent(selectedConversationId)}`;
+        const body = await readConversation<{ posts?: ConversationPost[]; older?:string }>(`${threadUrl}/posts`);
         if (cancelled) return;
         setOlder(body.older || "");
         setPosts(Array.isArray(body.posts) ? body.posts : []);
-        setLoadedThreadId(activeThreadId);
+        setLoadedThreadId(selectedConversationId);
         setLoadingPosts(false);
       } catch (error) {
         if (!cancelled) setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to load messages." });
@@ -556,7 +578,7 @@ export function ConversationsClient({
       }
     })();
     return () => { cancelled = true; };
-  }, [activeThreadId, selectedCircleId, threadRefresh]);
+  }, [selectedConversationId, selectedCircleId, threadRefresh]);
 
   async function earlierMessages() {
     if (!older || paging) return;
@@ -735,6 +757,13 @@ export function ConversationsClient({
     try{
       let circle=circles.find(c=>c.circleId===existing);
       if(existing&&(!circle||personSignature(circle.members.map(m=>m.personId))!==signature))throw Error("Membership changed. Review recipients.");
+      // Reopening is a read. No write or directory refresh is necessary.
+      if(circle?.directTopic && ids.length===1 && !text && !files.length){
+        closeComposer();
+        applySelection(circle.circleId,circle.directTopic);
+        writeShareUrl(circle.circleId,circle.directTopic,"push");
+        return;
+      }
       let groupId="",topic="";
       if(ids.length===1&&(!existing||circle?.directTopic)){
         const person=peopleById.get(ids[0]);
@@ -760,6 +789,16 @@ export function ConversationsClient({
           const topics=await loadCircleConversations(groupId);
           retry.topic=topics.filter(t=>t.kind!=="direct").sort((a,b)=>getTimeValue(b.lastActivityAt)-getTimeValue(a.lastActivityAt))[0]?.conversationId||"";
           retry.circle=groupId;
+          if(existing&&!message&&!files.length){
+            closeComposer();
+            applySelection(groupId, retry.topic, {preserveConversations:true});
+            setConversations(topics);
+            setLoadedCircleId(groupId);
+            setLoadingConversations(false);
+            if(groupId!==selectedCircleId) preparedCircle.current=groupId;
+            writeShareUrl(groupId,retry.topic,"push");
+            return;
+          }
         }
         topic=retry.topic;
         if(topic&&message){
@@ -1359,10 +1398,11 @@ export function ConversationsClient({
       </ShareDialog>}
 
       {composerOpen&&<ShareDialog title={expanding.length?"Add members":"New conversation"} busy={busy} close={closeComposer}>
-        {!directory?(directoryFailed?<div role="alert">Couldn’t load relatives. <button onClick={()=>setRetryDirectory(n=>n+1)}>Try again</button></div>:
-          <p role="status">Loading relatives…</p>):
-          <ConversationPicker people={people} options={relationshipOptions} groups={sortedCircles} viewer={session.personId}
-            locked={expanding} busy={busy} feedback={actionFeedback} submit={startChat} close={closeComposer}/>}
+        <ConversationPicker people={directory ? people : sortedCircles.filter(c=>c.directTopic).flatMap(c=>c.members)}
+          directoryNotice={!directory?(directoryFailed?<div role="alert">Couldn’t load relatives. <button onClick={()=>setRetryDirectory(n=>n+1)}>Try again</button></div>:
+          <p role="status">Loading relatives…</p>):null}
+          options={relationshipOptions} groups={sortedCircles} viewer={session.personId}
+            locked={expanding} busy={busy} feedback={actionFeedback} submit={startChat} close={closeComposer}/>
       </ShareDialog>}
 
       {tagDialog && <PhotoMemories {...tagDialog} close={()=>setTagDialog(null)} saved={result=>{
