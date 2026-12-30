@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import {createPortal} from "react-dom";
+import {libraryRequest,readLibrary,SendPhoto,type DevicePhoto,type PhotoData} from "./LibraryPhotoSource";
 import {PhotoNotes} from "./PhotoNotes";
 import { ShareDialog } from "./ShareUI";
 import { ActionFeedback } from "./ActionFeedback";
@@ -16,7 +18,6 @@ import {
   pointAt,
   precisionLabels,
   validDate,
-  type MemoryData,
   type MemoryPerson,
   type Precision,
   type Region,
@@ -24,11 +25,12 @@ import {
 } from "@/lib/media/memories";
 import "./memories.css";
 
-type Saved = {
+export type Saved = {
   taggedPeople: MemoryPerson[];
   media: { label: string; description: string; photoDate: string };
 };
-type Props = { fileId?: string; postId?: string; close: () => void; saved?: (value: Saved) => void };
+type Props = { library?:DevicePhoto; fresh?:boolean; navigation?:React.ReactNode; actions?:React.ReactNode;
+  inherited?:{title:string;story:string;place:string;occasion:string;date:string}; fileId?: string; postId?: string; close: () => void; saved?: (value: Saved) => void };
 type Spot = Region & { personId?: string; suggestion?: string; receipt?: string };
 const url = (fileId = "", postId = "") => "/api/memories?" + new URLSearchParams({ fileId, postId });
 const encode = encodeURIComponent;
@@ -40,67 +42,69 @@ export function MemoryButton({ fileId }: { fileId?: string }) {
       <button type="button" className="secondary-button memory-launch" onClick={() => setOpen(true)}>
         {fileId ? "Photo Memories" : "Help identify a photo"}
       </button>
-      {open && <PhotoMemories fileId={fileId} close={() => setOpen(false)} />}
+      {open && <PhotoViewer fileId={fileId} close={() => setOpen(false)} />}
     </>
   );
 }
 
-export function PhotoMemories({ fileId, postId, close, saved }: Props) {
-  const [data, setData] = useState<MemoryData>();
-  const [version, setVersion] = useState(0);
-  const [load, setLoad] = useState("loading");
-  const [busy, setBusy] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch(url(fileId, postId), { signal: controller.signal, cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) {
-          if (!controller.signal.aborted) setLoad(res.status === 404 ? "empty" : "error");
-          return;
-        }
-        const result = await res.json();
-        if (!controller.signal.aborted) setData(result);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setLoad("error");
-      });
-    return () => controller.abort();
-  }, [fileId, postId, version]);
-  return (
-    <ShareDialog title="Photo Memories" close={close} busy={!!busy}>
-      {data ? (
-        <Editor data={data} saved={saved} close={close} busy={busy} setBusy={setBusy} />
-      ) : load === "loading" ? (
-        <ActionFeedback pending="Opening photo…" />
-      ) : (
-        <div role="status">
-          {load === "empty"
-            ? fileId || postId
-              ? "This photo is no longer available."
-              : "No shared photos waiting for review."
-            : "The photo couldn’t load."}
-          <button
-            onClick={() => {
-              setLoad("loading");
-              setVersion((v) => v + 1);
-            }}
-          >
-            Try again
-          </button>
-        </div>
-      )}
-    </ShareDialog>
-  );
+export function PhotoViewer(props:Props){
+  const key=JSON.stringify([props.library?.viewer,props.library?.photo.owner,props.library?.photo.id,props.fileId,props.postId]);
+  return createPortal(<PhotoSession key={key} {...props}/>,document.body);
 }
 
-function Editor({
-  data,
-  close,
-  saved,
-  busy,
-  setBusy,
-}: { data: MemoryData; busy: string; setBusy: (s: string) => void } & Pick<Props, "close" | "saved">) {
-  const [editing,startEdit]=useState(false);
+function PhotoSession(props:Props){
+  const {library,fileId,postId,close}=props;
+  const [data,setData]=useState<PhotoData>();
+  const [busy,setBusy]=useState("");
+  const [version,retry]=useState(0);
+  const [state,status]=useState("loading");
+  const [fresh,start]=useState(!!props.fresh);
+  const [notice,say]=useState("");
+  const [editKey,reset]=useState(0);
+  const input=useRef(library);
+  useEffect(()=>{
+    const control=new AbortController();
+    async function open(){
+      if(input.current)return readLibrary(input.current);
+      const response=await fetch(url(fileId,postId),{signal:control.signal,cache:"no-store"});
+      if(!response.ok)throw Error(response.status===404?"empty":"error");
+      return response.json();
+    }
+    open().then(result=>{if(!control.signal.aborted)setData(result);}).catch(e=>{
+      if(!control.signal.aborted)status(e.message==="empty"?"empty":"error");
+    });
+    return ()=>control.abort();
+  },[fileId,postId,version]);
+  return <ShareDialog title="Photo" close={close} busy={!!busy}>
+    {data?<Editor {...props} key={editKey} data={data} fresh={fresh} busy={busy} setBusy={setBusy} notice={notice}
+      finish={(record,message)=>{
+        setData(record);say(message);start(false);reset(v=>v+1);
+      }}/>:
+      state==="loading"?<ActionFeedback pending="Opening photo…"/>:
+      <div role="status">{state==="empty"?fileId||postId?"This photo is no longer available.":"No shared photos waiting for review.":"The photo couldn’t load."}
+        <button onClick={()=>{status("loading");retry(v=>v+1);}}>Try again</button>{props.navigation}
+      </div>}
+  </ShareDialog>;
+}
+
+const sections=["People","Context","Stories","Comments"] as const;
+function Editor({data,close,saved,busy,setBusy,fresh,finish,notice,navigation,actions,inherited}:Props & {
+  data:PhotoData;busy:string;setBusy:(status:string)=>void;notice:string;
+  finish:(record:PhotoData,notice:string)=>void;
+}){
+  const library=data.library;
+  const viewer=data.viewer||"";
+  const [editing,startEdit]=useState(!!fresh&&!data.readOnly);
+  const [tab,select]=useState<typeof sections[number]>("People");
+  const [undo,remember]=useState<{spots:Spot[];ids:string[]}>();
+  const [occasion,occasionText]=useState(data.occasion||data.review.details?.occasion||"");
+  const [personal,note]=useState(data.personal||"");
+  const [freeDate,free]=useState(data.freeDate||"");
+  const [savedNotice,announce]=useState(notice||(fresh?"Photo saved. Add details below.":""));
+  const audience=library?data.readOnly?"Shared by "+data.contributor:data.shared?"Your Photos and videos sharing preferences":"Only you":[data.group,data.topic].filter(Boolean).join(" · ");
+  const scroll=useRef<HTMLDivElement>(null);
+  const top=()=>scroll.current?.closest("dialog")?.scrollTo?.(0,0);
+  useEffect(()=>{top();},[]);
   const [spots, setSpots] = useState<Spot[]>(data.review.faces);
   const [active, setActive] = useState<number | null>(null);
   const [query, setQuery] = useState("");
@@ -110,7 +114,7 @@ function Editor({
   const [date, setDate] = useState(data.photoDate);
   const [precision, setPrecision] = useState(data.review.precision);
   const [source, setSource] = useState(data.review.source);
-  const [match, setMatch] = useState(true);
+  const [match, setMatch] = useState(!library||!!data.canRemember);
   const [landmarks, setLandmarks] = useState(false);
   const [details, setDetails] = useState(data.review.details ?? emptyDetails);
   const [reviewing, setReviewing] = useState(false);
@@ -118,7 +122,6 @@ function Editor({
   useEffect(() => {
     if (reviewing) reviewButton.current?.focus();
   }, [reviewing]);
-  const showPlaces = true;
   function changeDetail(key: DetailKey, value: string, evidence: Evidence) {
     setDetails((prev) => ({
       ...prev,
@@ -143,7 +146,6 @@ function Editor({
   const [ratio, setRatio] = useState(1);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
   const lock = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
   const questionField = useRef<HTMLTextAreaElement>(null);
@@ -164,15 +166,6 @@ function Editor({
   const pending = spots.filter((s) => s.suggestion && !s.personId && !ids.includes(s.suggestion));
   const selected = active === null ? null : spots[active];
   const cropSize = selected ? Math.max(selected.width * ratio, selected.height, 0.05) * 1.6 : 1;
-  const names = spots
-    .filter((s) => s.personId)
-    .sort((a, b) => a.x - b.x)
-    .map((s) => people.get(s.personId!)!);
-  const caption = suggestions?.description.replace(/^(One person|\d+ people)\b/, (subject) =>
-    names.length === spots.length && names.length > 0 && names.length === suggestions.faces.length
-      ? new Intl.ListFormat("en").format(names)
-      : subject,
-  );
   const options = data.people
     .filter(
       (p) =>
@@ -185,6 +178,7 @@ function Editor({
     setQuery("");
   };
   function place(i: number, id: string) {
+    remember({ids,spots});
     const previous = spots[i]?.personId;
     setIds([...new Set([...ids.filter((x) => x !== previous), id])]);
     setSpots(
@@ -199,6 +193,7 @@ function Editor({
     openSpot(null);
   }
   function remove(id: string) {
+    remember({ids,spots});
     setIds(ids.filter((x) => x !== id));
     setSpots(spots.filter((s) => s.personId !== id));
     openSpot(null);
@@ -223,13 +218,15 @@ function Editor({
   async function analyze() {
     const search = landmarks && data.landmarkEnabled && spots.length === 0;
     setLandmarks(false);
-    const res = await fetch(url(data.fileId, data.postId), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ match, remember:match, ...(search ? { landmarks: true } : {}) }),
-    });
-    if (!res.ok) throw Error("Analysis unavailable. You can still tap the photo and enter details.");
-    const result: Suggestions = await res.json();
+    const result:Suggestions=library?
+      await libraryRequest(viewer,data.fileId,"analyze",{consent:true,match,remember:match,revision:data.review.revision}):
+      await fetch(url(data.fileId,data.postId),{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({match,remember:match,...(search?{landmarks:true}:{})})
+      }).then(res=>{
+        if(!res.ok)throw Error("Analysis unavailable. You can still tap the photo and enter details.");
+        return res.json();
+      });
     const keep = spots.filter((s) => s.personId);
     const fresh = result.faces.filter(
       (f) => !keep.some((s) => Math.abs(s.x - f.x) < s.width / 2 && Math.abs(s.y - f.y) < s.height / 2),
@@ -240,8 +237,10 @@ function Editor({
       if(matches.length!==1||!match.receipt||keep.some(other=>other!==s&&Math.abs(other.x-match.x)<other.width/2&&Math.abs(other.y-match.y)<other.height/2))return s;
       return {...match,personId:s.personId,suggestion:undefined};
     });
+    remember({spots,ids});
     setSpots([...identified, ...fresh]);
     setSuggestions(result);
+    if(!library&&!result.faces.length)select("Context");
     openSpot(null);
     setMessage(
       result.notice ||
@@ -257,43 +256,44 @@ function Editor({
       if (!draft[key]) delete draft.evidence[key];
     }
     if (!description.trim()) delete draft.evidence.story;
+    if(occasion.trim())draft.occasion=occasion.trim();else delete draft.occasion;
     return draft;
   }
   function review() {
     if (!validDate(date, precision)) return setError("Check the photo date or choose Unknown.");
-    if (!validDetails(reviewedDetails())) return setError("Check the place and photographer fields.");
+    if (!library&&!validDetails(reviewedDetails())) return setError("Check the place and photographer fields.");
     setError("");
     setMessage("");
     setReviewing(true);
   }
-  async function save() {
+  async function save(namesOnly=false) {
     if (!validDate(date, precision)) throw Error("Check the photo date or choose Unknown.");
     const faces = spots.flatMap(({ personId, x, y, width, height, receipt }) =>
-      personId ? [{ personId, x, y, width, height, ...(match&&receipt?{receipt}:{}) }] : [],
+      personId ? [{ personId, x, y, width, height, ...(!namesOnly&&match&&receipt?{receipt}:{}) }] : [],
     );
-    const res = await fetch(base + "/tags", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        personIds: ids,
-        label,
-        description,
-        photoDate: date,
-        review: {
-          revision: data.review.revision,
-          faces,
-          precision,
-          source: date ? source : "unknown",
-          ...(showPlaces ? { details: reviewedDetails() } : {}),
-        },
-      }),
-    });
-    if (res.status === 409)
-      throw Error("Another edit was saved. Copy your draft and reopen the photo before trying again.");
-    if (!res.ok) throw Error("Couldn’t save. Check your access and retry.");
-    const result: Saved = await res.json();
-    saved?.(result);
-    setDone(true);
+    const review={revision:data.review.revision,faces,precision,source:date?source:"unknown" as const,details:reviewedDetails()};
+    let taggedPeople=ids.map(personId=>({personId,displayName:people.get(personId)||"Linked relative"}));
+    let revision=review.revision+1;
+    if(library){
+      const result=await libraryRequest(viewer,data.fileId,"save",{
+        revision:review.revision,faces,remember:faces.some(f=>f.receipt),caption:label,story:personal,activity:occasion.trim(),
+        date:freeDate||date,...(date?{datePrecision:precision}:{}),place:details.location.trim(),photographer:details.photographer.trim()
+      });
+      revision=result.revision;
+    }else{
+      const response=await fetch(base+"/tags",{
+        method:"PATCH",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({personIds:ids,label,description,photoDate:date,review})
+      });
+      if(response.status===409)throw Error("This review changed or expired. Reopen the photo to review the latest details.");
+      if(!response.ok)throw Error("Couldn’t save. Check your access and retry.");
+      const result:Saved=await response.json();
+      taggedPeople=result.taggedPeople;
+      saved?.(result);
+    }
+    finish({...data,replies,taggedPeople,label,description,photoDate:date,personal,freeDate,occasion:occasion.trim(),
+      review:{...review,revision,faces:faces.map(({personId,x,y,width,height})=>({personId,x,y,width,height}))}},
+      "Photo saved · "+ids.length+" confirmed "+(ids.length===1?"name":"names"));
   }
   async function ask() {
     const res = await fetch(base + "/comments", {
@@ -308,7 +308,7 @@ function Editor({
     setReplies([{ author: "You", text: question }, ...replies]);
   }
   function changePrecision(p: Precision) {
-    setPrecision(p);
+    free("");setPrecision(p);
     setSource(p === "unknown" ? "unknown" : "manual");
     setDate(
       p === "unknown" ? "" : date.slice(0, p === "year" || p === "approx" ? 4 : p === "exact" ? 10 : 7),
@@ -317,96 +317,61 @@ function Editor({
   const year = precision === "year" || precision === "approx";
   const thread =
     "/conversations?" + new URLSearchParams({ circleId: data.circleId, conversationId: data.conversationId });
-  const summary = (
-    <MemorySummary
-      details={reviewedDetails()}
-      label={label}
-      story={description}
-      date={date}
-      precision={precision}
-      names={ids.map((id) => people.get(id) || "Linked relative")}
-    />
-  );
-  if(!editing&&data.viewer)return <div className="pm-panel">
-    <small>{data.group} · {data.topic}</small>
-    <img src={data.url} alt={data.label||"Shared photo"} style={{width:"100%",maxHeight:"40dvh",objectFit:"contain"}}/>
-    {summary}
-    {data.caption&&<p>{data.caption}</p>}
-    <button className="primary-button" onClick={()=>startEdit(true)}>Edit details</button>
-    {data.replies.map((r,i)=><p key={i}><b>{r.author}</b> {r.text}</p>)}
-    <PhotoNotes viewer={data.viewer} post={data.postId}/>
-    <button onClick={close}>Done</button>
+
+  const summary=<>
+    <MemorySummary details={reviewedDetails()} label={label} story={description} date={freeDate||date}
+      precision={precision} names={ids.map(id=>people.get(id)||"Linked relative")}/>
+    {occasion&&<p><b>Occasion</b> · {occasion}</p>}
+    {personal&&<p><b>Personal note · Only you</b><br/>{personal}</p>}
+    {inherited&&<section className="pm-inherited">
+      <strong>From collection · {inherited.title}</strong>
+      <span>{[!date&&!freeDate&&inherited.date,!details.location&&inherited.place,!occasion&&inherited.occasion].filter(Boolean).join(" · ")}</span>
+      {inherited.story&&<p>{inherited.story}</p>}
+    </section>}
+  </>;
+  const notes=(section:"story"|"comment"|"overview")=>viewer&&(!library||data.shared)?
+    <PhotoNotes key={section} viewer={viewer} post={data.postId||undefined} photo={library?.photo} section={section} onBusy={setBusy}/>:null;
+  const openEdit=(section:typeof sections[number])=>{
+    select(section);startEdit(true);announce("");openSpot(null);top();
+  };
+  const picture=<a className="pm-original" href={data.url} target="_blank" rel="noreferrer" aria-label="Open original photo">
+    <img src={data.url} alt={label||data.caption||"Photo"} onError={()=>setImageError(true)}/>
+  </a>;
+  if(imageError)return <div className="pm-panel" role="alert">This photo is unavailable. Reopen it to check access.<button onClick={close}>Close</button></div>;
+  if(reviewing)return <div className="pm-panel" ref={scroll}>
+    <h3>Review photo</h3><small>{audience}</small>
+    <ActionFeedback pending={busy} message={error} error={!!error}/>
+    <div className="pm-body">{picture}<section>{summary}
+      {!details.photographer.trim()&&<small>No photographer credit. The original contributor stays on the photo.</small>}
+      {library&&<small>Names and personal notes stay with you.</small>}
+    </section></div>
+    <div className="pm-bar pm-actions">
+      <button ref={reviewButton} disabled={!!busy} onClick={()=>{setReviewing(false);setError("");}}>Back to edit</button>
+      {library&&error.includes("matching expired")&&spots.some(s=>s.receipt)&&<button disabled={!!busy} onClick={()=>void run("Saving…",()=>save(true))}>Save names only</button>}
+      <button disabled={!!busy} className="primary-button" onClick={()=>void run("Saving photo…",()=>save())}>Confirm &amp; save</button>
+    </div>
   </div>;
-  if (done)
-    return (
-      <div className="pm-panel">
-        <h3 role="status">Photo memory saved</h3>
-        {showPlaces && summary}
-        <p>{ids.length} linked. Only members with access to this conversation can view the photo.</p>
-        {ids.map((id) => (
-          <Link key={id} href={"/tree?personId=" + encode(id)}>
-            {people.get(id)}
-          </Link>
-        ))}
-        <button className="primary-button" onClick={close}>
-          Done
-        </button>
-      </div>
-    );
-  if (reviewing)
-    return (
-      <div className="pm-panel">
-        <h3>Review memory</h3>
-        <p className="pm-caption">
-          Visible in {data.group} · {data.topic}
-        </p>
-        <ActionFeedback pending={busy} message={error} error={!!error} />
-        {summary}
-        {!details.photographer.trim() && (
-          <small>No photographer credit. The original contributor stays on the post.</small>
-        )}
-        <div className="pm-actions pm-bar">
-          <button
-            ref={reviewButton}
-            disabled={!!busy}
-            onClick={() => {
-              setReviewing(false);
-              setError("");
-            }}
-          >
-            Back to edit
-          </button>
-          <button
-            disabled={!!busy}
-            className="primary-button"
-            onClick={() => void run("Saving photo memory…", save)}
-          >
-            Confirm &amp; save
-          </button>
-        </div>
-      </div>
-    );
-  return (
-    <div className="pm-panel">
-      <p className="pm-caption">
-        {data.group} · {data.topic}
-        {data.contributor && " · Shared by " + data.contributor}
-      </p>
-      <ActionFeedback pending={busy} message={error || message} error={!!error} />
-      <fieldset disabled={!!busy} className="pm-body">
-        <section>
-          {imageError ? (
-            <p role="alert">The photo couldn’t display. You can still link people by name.</p>
-          ) : (
+  return <div ref={scroll} className="pm-panel">
+    <div className="pm-bar"><small>{audience}{data.contributor&&!library&&" · Shared by "+data.contributor}</small>
+      {!editing&&!data.readOnly&&<button className="primary-button" onClick={()=>openEdit("People")} disabled={!!busy}>Edit</button>}
+    </div>
+    <ActionFeedback pending={busy} message={error||message||savedNotice} error={!!error}/>
+    {editing&&<nav className="pm-tabs" aria-label="Edit photo">
+      {sections.filter(k=>!data.readOnly||k==="Stories"||k==="Comments").map(k=><button key={k} type="button" disabled={!!busy} aria-pressed={tab===k} onClick={()=>{select(k);openSpot(null);setAsking(false);}}>{k}</button>)}
+    </nav>}
+    <fieldset className="pm-body" disabled={!!busy}>
+      <section>
+        {editing&&tab==="People"?(
             <div className="pm-image">
               <button
                 className="pm-tap"
                 aria-label="Tap a face to identify someone"
                 onClick={(e) => {
-                  if (!e.detail) {
+                  if (!e.detail && !library) {
                     openSpot(-1);
                     return;
                   }
+                  if(!e.detail||spots.length>=100)return;
                   const box = e.currentTarget.getBoundingClientRect();
                   const keep = spots.filter((s) => s.personId || s.suggestion || s !== selected);
                   setSpots([...keep, pointAt(e.clientX, e.clientY, box)]);
@@ -451,10 +416,62 @@ function Editor({
                 );
               })}
             </div>
-          )}
+        ):picture}
+        {!editing&&navigation}
+      </section>
+      <section>
+        {!editing?<>{summary}
+          {data.caption&&data.caption!==label&&<p><b>From Share</b><br/>{data.caption}</p>}
+          {!label&&!ids.length&&!description&&!data.caption&&!date&&!details.location&&!occasion&&!personal&&!inherited&&
+            <small>{data.readOnly?"No photo details yet.":"No details yet. Choose Edit to add names or context."}</small>}
+          {notes("overview")}
+          {data.readOnly&&<div className="pm-bar">
+            <button onClick={()=>openEdit("Stories")}>Add a story</button>
+            <button onClick={()=>openEdit("Comments")}>Add a comment</button>
+          </div>}
+          {!library&&!!replies.length&&<details><summary>From the topic · {replies.length} recent replies</summary>
+            {replies.map((r,i)=><p key={i}><b>{r.author}</b> {r.text}</p>)}<Link href={thread}>Open conversation</Link></details>}
+          {library&&!data.readOnly&&<details><summary>Sharing</summary>
+            <p>Names and personal notes stay with you.</p>
+            <button onClick={()=>void run("Updating sharing…",async()=>{
+              const result=await libraryRequest(viewer,data.fileId,data.shared?"hide":"publish",{revision:data.review.revision});
+              finish({...data,shared:result.shared,review:{...data.review,revision:result.revision}},"Sharing updated");
+            })}>{data.shared?"Stop sharing this photo":"Share photo and context using my preferences"}</button>
+            <SendPhoto viewer={viewer} src={library.src} ids={ids} run={run} wait={setBusy} close={close}/>
+          </details>}
+          {actions}
+        </>:tab==="People"?<>
+          <small>{library?"Only you can see these names.":"Names are visible in this conversation."} Confirm suggestions before saving.</small>
+          <div className="pm-picker">
+            <button className="primary-button" onClick={()=>void run("Checking photo…",analyze)}>Analyze photo</button>
+            <small>Oracle Vision finds faces{!library?" and checks camera and place clues":""}. You can also tap a face to name it yourself.</small>
+            {(!library||data.canRemember)&&<label className="pm-check">
+              <input type="checkbox" checked={match} onChange={e=>setMatch(e.target.checked)}/>
+              Save and reuse encrypted face measurements for suggestions {library?"in your photos":"in this topic"}.
+            </label>}
+            {data.landmarkEnabled && !spots.length && (
+              <label className="pm-check">
+                <input type="checkbox" checked={landmarks} onChange={(e) => setLandmarks(e.target.checked)} />
+                <span>
+                  Look for a landmark with Google Cloud Vision
+                  <small>
+                    {" "}
+                    If Oracle detects no faces, send a resized copy without metadata to Google for this
+                    analysis. Detection can miss people.
+                  </small>
+                </span>
+              </label>
+            )}
+          </div>
+          {spots.map((s,i)=><div key={i} className="pm-bar">
+            <strong>{s.personId?people.get(s.personId)+" ✓":s.suggestion&&!ids.includes(s.suggestion)?people.get(s.suggestion)+"?":"Face "+(i+1)}</strong>
+            {!s.personId&&s.suggestion&&!ids.includes(s.suggestion)&&<button onClick={()=>place(i,s.suggestion!)}>Yes</button>}
+            <button onClick={()=>openSpot(i)}>{s.personId||s.suggestion?"Change":"Choose"}</button>
+          </div>)}
+          {undo&&<button onClick={()=>{setSpots(undo.spots);setIds(undo.ids);remember(undefined);openSpot(null);}}>Undo people change</button>}
           <div className="pm-bar">
-            <small>{showPlaces ? "People connected to this memory" : "Tap a face to identify it"}</small>
-            <button onClick={() => openSpot(-1)}>Link by name</button>
+            <small>Tap a face to name it</small>
+            {!library&&<button onClick={() => openSpot(-1)}>Link by name</button>}
           </div>
           {active !== null && (
             <div className="pm-picker">
@@ -530,9 +547,10 @@ function Editor({
               )}
             </div>
           )}
-          {!!pending.length && (
+          {pending.length>1 && (
             <button
               onClick={() => {
+                remember({ids,spots});
                 setSpots(
                   spots.map((s) =>
                     pending.includes(s) ? { ...s, personId: s.suggestion, suggestion: undefined } : s,
@@ -552,90 +570,14 @@ function Editor({
               </button>
             ))}
           </div>
-          <details className="pm-tools" open={!suggestions || undefined}>
-            <summary>Find people, places and camera details</summary>
-            <small>Use OCI Vision on this photo. Suggestions stay private until you save.</small>
-            {!spots.length && (
-              <small>Look for nearby landmarks using photo GPS and this topic, caption and replies inside Famailink.</small>
-            )}
-            <label className="pm-check">
-              <input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} />
-              Suggest names in this topic using encrypted face measurements saved from confirmed names.
-            </label>
-            {data.landmarkEnabled && !spots.length && (
-              <label className="pm-check">
-                <input type="checkbox" checked={landmarks} onChange={(e) => setLandmarks(e.target.checked)} />
-                <span>
-                  Look for a landmark with Google Cloud Vision
-                  <small>
-                    {" "}
-                    If Oracle detects no faces, send a resized copy without metadata to Google for this
-                    analysis. Detection can miss people.
-                  </small>
-                </span>
-              </label>
-            )}
-            <button onClick={() => void run("Checking faces and camera details…", analyze)}>
-              Analyze photo
-            </button>
-          </details>
-        </section>
-        <section>
-          {showPlaces && (
-            <PlaceFields
-              details={details}
-              change={changeDetail}
-              hints={spots.length ? { ...suggestions?.place, landmark: undefined, options: undefined } : suggestions?.place}
-              photo={data.url}
-              caption={data.caption}
-              contributor={data.contributor}
-            />
-          )}
-          {suggestions && (
-            <div className="pm-picker">
-              <strong>{showPlaces ? "Capture date" : "Suggestions"}</strong>
-              {caption && !showPlaces && (
-                <>
-                  <p>{caption}</p>
-                  <div className="pm-bar">
-                    <button onClick={() => setLabel(suggestions.label)}>
-                      Use title · {suggestions.label}
-                    </button>
-                    <button onClick={() => setDescription(caption)}>Use description</button>
-                  </div>
-                </>
-              )}
-              {suggestions.date ? (
-                <button onClick={() => applyDate(suggestions.date, suggestions.source)}>
-                  Use {suggestions.date} · {suggestions.source === "camera" ? "Camera date" : "Filename clue"}
-                </button>
-              ) : (
-                <small>No capture date found.</small>
-              )}
-            </div>
-          )}
-          <label>
-            Title
-            <input maxLength={512} value={label} onChange={(e) => setLabel(e.target.value)} />
-          </label>
-          {showPlaces ? (
-            <FamilyStory
-              data={data}
-              value={description}
-              change={changeStory}
-              source={details.evidence.story}
-            />
-          ) : (
-            <label>
-              Description
-              <textarea
-                rows={3}
-                maxLength={12000}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-          )}
+
+        </>:tab==="Context"?<>
+          {inherited&&<div className="pm-inherited"><strong>From collection · {inherited.title}</strong>
+            <span>{[inherited.date,inherited.place,inherited.occasion].filter(Boolean).join(" · ")}</span>
+            <small>Clear a photo detail to use the collection value again.</small></div>}
+          <label>Caption<input maxLength={library?400:512} value={label} onChange={e=>setLabel(e.target.value)}/></label>
+          <label>Occasion<input maxLength={400} value={occasion} onChange={e=>occasionText(e.target.value)}/></label>
+          {freeDate&&<label>Earlier date description<input value={freeDate} maxLength={400} onChange={e=>free(e.target.value)}/></label>}
           <label>
             Date precision
             <select value={precision} onChange={(e) => changePrecision(e.target.value as Precision)}>
@@ -669,7 +611,37 @@ function Editor({
               </small>
             </label>
           )}
-          <small>Linking people doesn’t change who can see this photo. Only confirmed names are saved.</small>
+
+          {suggestions?.date&&<button onClick={()=>applyDate(suggestions.date,suggestions.source)}>Use {suggestions.date} · {suggestions.source==="camera"?"Camera date":"Filename clue"}</button>}
+          {library?<>{(["location","photographer"] as const).map(k=><label key={k}>{k==="location"?"Place":"Photographer"}
+            <input maxLength={400} value={details[k]} onChange={e=>changeDetail(k,e.target.value,"manual")}/></label>)}
+            <label>Personal note · Only you<textarea value={personal} rows={3} maxLength={400} onChange={e=>note(e.target.value)}/></label>
+          </>:(
+            <PlaceFields
+              details={details}
+              change={changeDetail}
+              hints={spots.length ? { ...suggestions?.place, landmark: undefined, options: undefined } : suggestions?.place}
+              photo={data.url}
+              caption={data.caption}
+              contributor={data.contributor}
+            />
+          )}
+        </>:<>
+          {tab==="Stories"&&!library&&<FamilyStory data={data} value={description} change={changeStory} source={details.evidence.story}/>}
+          {library&&!data.shared?<small>Share this photo from the saved view before inviting stories and comments. You can keep a personal note in Context.</small>:notes(tab==="Comments"?"comment":"story")}
+          {!library&&tab==="Comments"&&<>
+        <button
+          disabled={!!busy}
+          onClick={() => {
+            if (!asking && !question)
+              setQuestion(
+                "Who’s in this photo, and when was it taken?",
+              );
+            setAsking(!asking);
+          }}
+        >
+          {asking ? "Cancel question" : "Ask family"}
+        </button>
           {asking && (
             <div className="pm-picker">
               <label>
@@ -697,7 +669,7 @@ function Editor({
                     <p>
                       <strong>{r.author}</strong> {r.text}
                     </p>
-                    {showPlaces && (
+                    {editing && (
                       <div className="pm-bar">
                         {day && <button onClick={() => applyDate(day, "reply")}>Use {day}</button>}
                         {r.author && r.author !== "You" && r.author.length <= 160 && (
@@ -722,41 +694,14 @@ function Editor({
               <Link href={thread}>Open conversation</Link>
             </details>
           )}
-        </section>
-      </fieldset>
-      <div className="pm-bar pm-actions">
-        <button
-          disabled={!!busy}
-          onClick={() => {
-            if (!asking && !question)
-              setQuestion(
-                showPlaces
-                  ? "Who took this photo, where were we and what do you remember about that day?"
-                  : "Who’s in this photo, and when was it taken?",
-              );
-            setAsking(!asking);
-          }}
-        >
-          {asking ? "Cancel question" : "Ask family"}
-        </button>
-        {active !== null ? (
-          <button disabled={!!busy} onClick={() => openSpot(null)}>
-            Back to details
-          </button>
-        ) : showPlaces ? (
-          <button disabled={!!busy || asking} className="primary-button" onClick={review}>
-            Review &amp; save
-          </button>
-        ) : (
-          <button
-            disabled={!!busy || asking}
-            className="primary-button"
-            onClick={() => void run("Saving photo memory…", save)}
-          >
-            Save memory
-          </button>
-        )}
-      </div>
+          </>}
+        </>}
+      </section>
+    </fieldset>
+    <div className="pm-bar pm-actions">
+      {editing?<><button disabled={!!busy} onClick={()=>finish({...data,replies},"")}>{data.readOnly?"Done":"Cancel"}</button>
+        {!data.readOnly&&<button disabled={!!busy||asking} className="primary-button" onClick={review}>Review &amp; save</button>}</>:
+        <button disabled={!!busy} className="primary-button" onClick={close}>Done</button>}
     </div>
-  );
+  </div>;
 }

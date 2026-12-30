@@ -1,5 +1,11 @@
 # Change Summary
 
+## 2026-12-30 · Universal photo viewer and editor
+- Opening the same kind of photo from Share, Memories, Profile or collections previously took people through different previews and forms. Separate attachment, review and history components caused the inconsistency.
+- Route those entries through one photo viewer. Show known details and Edit for existing photos, open the editor after upload, and return to the saved summary after confirmation. Keep topic messages, collection context, audience checks and encrypted recognition in their existing scopes.
+- Verify mobile and desktop uploads, edits, story and comment drafts, read-only recipients, recognition reuse and topic collections. Check deployed navigation against the reviewed baseline.
+- No design decision change.
+
 ## 2026-12-30 · Share matching under connection pressure
 - Repeated analysis of the same Share image occasionally detected the face with no confirmation receipt. Oracle also refused connections during deployed checks. The matcher coupled the new measurement to five concurrent database reads. Process the current face first, then look up history and eligibility sequentially, keeping the original access checks. Skip eligibility lookups when there are no references. Retain the new receipt on manual placement review.
 - Make stories and comments available while editing a new library photo and position the name near the bottom of the face. Verify a failed reference lookup yields no name and still permits confirmation. Repeat matching, sharing, revocation and navigation checks on deployed builds. No design decision change.

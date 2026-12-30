@@ -1,11 +1,32 @@
 @import "./share.css";
 
-.share-dialog[aria-label="Photo Memories"] {
+.share-dialog[aria-label="Photo"] {
   width: min(900px, calc(100% - 20px));
   max-width: none;
   padding: 16px;
   overflow-wrap: anywhere;
 }
+.pm-history{display:block;width:100%;background:none;padding:0;border:none;cursor:pointer}
+.pm-tabs{display:flex;gap:4px;background:var(--surface-soft);padding:4px;border-radius:14px;flex-wrap:wrap}
+.pm-tabs button{flex:1 1 auto;font-weight:600;font-size:14px;background:transparent;border:0;padding:6px}
+.pm-tabs button[aria-pressed=true]{background:var(--accent-strong);color:white}
+.pm-original{display:grid;background:var(--surface-soft);border-radius:16px;overflow:hidden;place-items:center}
+.pm-original img{display:block;width:100%;object-fit:contain;max-height:54dvh}
+.pm-panel .pm-image{max-width:100%;justify-self:center}
+.pm-panel .pm-image .pm-tap img{max-width:100%;max-height:52dvh;width:auto;min-width:0}
+.pm-panel .pm-image .pm-spot{min-width:0;min-height:0}
+.pm-panel .pm-records p,.pm-panel .pm-inherited p{white-space:pre-wrap;margin:0}
+.pm-panel .pm-inherited{padding:14px;border-radius:14px;background:var(--surface-soft)}
+.pm-panel .pm-actions button{flex:1}
+.pm-panel .pm-body>section,.pm-panel input,.pm-panel textarea,.pm-panel select{min-width:0;max-width:100%}
+.pm-panel .pm-body>section{grid-template-columns:minmax(0,1fr)}
+.pm-panel .pm-body .pp-notes{min-width:0;white-space:pre-wrap}
+.pm-panel .pm-body .pp-notes textarea{width:100%}
+.pm-panel button{cursor:pointer;overflow-wrap:anywhere}
+.pm-panel button:disabled{opacity:.6}
+.pm-panel .danger-button{color:var(--warn)}
+@media(min-width:760px){.pm-body>section:first-child{position:sticky;top:0;align-self:start}}
+@media(max-width:520px){.pm-tabs button{font-size:13px;padding:4px}.pm-original img,.pm-panel .pm-image .pm-tap img{max-height:36dvh}}
 .pm-panel {
   display: grid;
   min-width: 0;
@@ -252,7 +273,7 @@
   }
 }
 @media (max-width: 420px) {
-  .share-dialog[aria-label="Photo Memories"] {
+  .share-dialog[aria-label="Photo"] {
     padding: 12px;
   }
   .pm-panel .pm-actions {

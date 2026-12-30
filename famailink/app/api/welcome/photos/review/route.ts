@@ -3,7 +3,7 @@ import oracledb from "oracledb";
 import {requireRouteSession} from "@/lib/auth/guards";
 import {homeProfiles} from "@/lib/access/preview";
 import {withConnection} from "@/lib/oci/client";
-import {validReview,type Face} from "@/lib/media/memories";
+import {validReview,validDate,precisionLabels,type Face} from "@/lib/media/memories";
 import {analyzePrivatePhoto,measureConfirmed} from "@/lib/media/memory-analysis.server";
 import {
   addExample,faceKey,plainFace,privateLibrary,readDetails,unchanged,type PrivateHistory,
@@ -80,6 +80,8 @@ export async function POST(request:NextRequest){
       return result.rowsAffected===1?reply({revision:revision+1,shared:op==="publish"}):reply({},409);
     }
     if(op==="save"){
+      const datePrecision=data.datePrecision;
+      if(datePrecision!==undefined&&(!Object.hasOwn(precisionLabels,datePrecision)||typeof date!=="string"||!validDate(date,datePrecision)))return reply({},400);
       if(!validReview({revision,faces,precision:"unknown",source:"unknown"},allowed,"")||
         ![place,activity,story,caption,date,photographer].every(v=>typeof v==="string"&&v.length<=400))return reply({},400);
       const previous=faces.length?await withConnection(async db=>(await db.execute(
@@ -97,7 +99,7 @@ export async function POST(request:NextRequest){
           confirmed.push(enrolled);
         }else confirmed.push(unchanged(tag,old));
       }
-      const details=JSON.stringify({place,activity,story,...(date?{date}:{}),...(photographer?{photographer}:{}),faces:confirmed});
+      const details=JSON.stringify({place,activity,story,...(date?{date,datePrecision}:{}),...(photographer?{photographer}:{}),faces:confirmed});
       const affected=await withConnection(async db=>(await db.execute(
         `UPDATE famailink_private_photos SET caption=:caption,details_json=:details,review_revision=review_revision+1
          WHERE person_id=:viewer AND photo_id=:id AND review_revision=:revision`,
@@ -105,14 +107,15 @@ export async function POST(request:NextRequest){
       return affected===1?reply({revision:revision+1}):reply({},409);
     }
     function visible(raw:string|null){
-      const {place="",activity="",story="",date="",photographer="",faces}=readDetails(raw);
-      return {place,activity,story,date,photographer,faces:faces.filter(f=>allowed.includes(f.personId)).map(plainFace)};
+      const {place="",activity="",story="",date="",datePrecision,photographer="",faces}=readDetails(raw);
+      return {place,activity,story,date,datePrecision,photographer,faces:faces.filter(f=>allowed.includes(f.personId)).map(plainFace)};
     }
     const row=await withConnection(async db=>(await db.execute(
       `SELECT review_revision,caption,details_json${analyze?",picture":",media_scope"} FROM famailink_private_photos
        WHERE person_id=:viewer AND photo_id=:id`,{viewer,id},analyze?binary:{})).rows[0]);
     if(!row)return reply({},404);
     if(!analyze)return reply({people,revision:row[0],caption:row[1]||"",shared:row[3]==='preferences',canRemember:!!key,...visible(row[2])});
+    if(data.match===false)return reply(await analyzePrivatePhoto(viewer,row[3],[]));
     if(remember&&key){
       if(revision!==row[0])return reply({},409);
       const library=privateLibrary(key,viewer,id,revision);

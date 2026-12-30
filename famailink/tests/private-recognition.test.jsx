@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { PrivatePhotoReview } from "@/components/PrivatePhotoReview";
+import { PhotoViewer } from "@/components/PhotoMemories";
 
 let root, host, requests;
 const press = async text => {
@@ -12,7 +12,6 @@ const press = async text => {
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
-  document.body.append(host);
   root = createRoot(host);
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url, opts) => {
@@ -31,9 +30,11 @@ beforeEach(async () => {
     return { ok: true, json: async () => result };
   }));
   await act(async () => root.render(
-    <PrivatePhotoReview viewer="test" id="photo" src="/photo" close={vi.fn()} wait={vi.fn()} />
+    <PhotoViewer library={{viewer:"test",photo:{owner:"test",id:"photo"},src:"/photo"}} close={vi.fn()} />
   ));
-  await press("Suggest names");
+  host=document.querySelector('dialog[aria-label="Photo"]');
+  expect(host.querySelector(".pm-tap")).toBeNull();
+  await press("Edit");
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -43,26 +44,26 @@ afterEach(async () => {
 it("requires an explicit choice and submits evidence only for confirmed names", async () => {
   expect(requests.map(r => r.op)).toEqual(["read"]);
   expect(host.textContent).toContain("encrypted");
-  await press("Find faces and remember confirmed names");
+  await press("Analyze photo");
   expect(requests[1]).toMatchObject({ op: "analyze", remember: true, consent: true, revision: 4 });
   await press("Yes");
-  await press("Save details");
+  await press("Review & save");await press("Confirm & save");
   expect(requests[2]).toMatchObject({ op: "save", remember: true, faces: [{ personId: "relative", receipt: "sealed" }] });
   expect(requests[2].faces).toHaveLength(1);
-  await press("Review people");
-  await press("Save details");
+  await press("Edit");
+  await press("Review & save");await press("Confirm & save");
   expect(requests[3].faces[0]).not.toHaveProperty("receipt");
 });
 it("never enrolls an unconfirmed suggestion", async () => {
-  await press("Find faces and remember confirmed names");
-  await press("Save details");
+  await press("Analyze photo");
+  await press("Review & save");await press("Confirm & save");
   expect(requests[2]).toMatchObject({ remember: false, faces: [] });
 });
 it("lets a user keep names without reusing expired evidence", async () => {
-  await press("Find faces and remember confirmed names");
+  await press("Analyze photo");
   await press("Yes");
   fetch.mockResolvedValueOnce({ status: 422, ok: false });
-  await press("Save details");
+  await press("Review & save");await press("Confirm & save");
   await press("Save names only");
   expect(requests.at(-1)).toMatchObject({ remember: false, faces: [{ personId: "relative" }] });
   expect(requests.at(-1).faces[0]).not.toHaveProperty("receipt");

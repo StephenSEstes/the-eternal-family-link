@@ -1,8 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- Private session URLs and device previews. */
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {PrivatePhotoReview} from "./PrivatePhotoReview";
-import {PhotoNotes} from "./PhotoNotes";
+import {PhotoViewer} from "./PhotoMemories";
 import {PhotoCollections} from "./PhotoCollections";
 import type {LibraryPhoto} from "@/lib/media/photo-access.server";
 import "./private-photos.css";
@@ -33,13 +32,6 @@ async function prepare(file:File){
     if(blob.size>4000000)throw Error();
     return blob;
   }finally{URL.revokeObjectURL(src);}
-}
-
-export function FamilyPhoto({viewer,photo,src,back}:{viewer:string;photo:LibraryPhoto;src:string;back:()=>void}){
-  return <><img className="pp-large" alt={photo.caption||"Family photo"} src={src}/>
-    <strong>{photo.caption}</strong><small>Shared by {photo.author}</small>
-    <p>{[photo.date,photo.place,photo.activity,photo.photographer&&"Photo by "+photo.photographer].filter(Boolean).join(" · ")}</p>
-    <PhotoNotes viewer={viewer} photo={photo}/><button type="button" onClick={back}>Back to photos</button></>;
 }
 
 export function PrivatePhotos({viewer,person="",mayUpload=true}:{viewer:string;person?:string;mayUpload?:boolean}){
@@ -121,9 +113,8 @@ function PhotoDialog({viewer,person,base,selection,close}:{viewer:string;person:
   return <dialog className="pp-dialog" ref={dialog} aria-label="Photos" onCancel={e=>{e.preventDefault();if(!busy)close();}}>
     <fieldset disabled={!!busy}>
       <div className="pp-heading"><h2>{current?draft?"Photo saved":"Photo":selection==="list"?"Photos":"Add a photo"}</h2><button type="button" onClick={close} aria-label="Close photos">×</button></div>
-      {current?current.owner!==viewer?<FamilyPhoto viewer={viewer} photo={current} src={source(current)} back={()=>view(undefined)}/>:<PrivatePhotoReview viewer={viewer} id={current.id} src={source(current)} preview={draft?.url} close={close} wait={wait}
-        back={selection==="list"?()=>{view(undefined);void load(0);}:undefined}/>:
-      selection!=="list"?draft&&<><img className="pp-large" src={draft.url} alt="Selected photo"/>
+      {current?<PhotoViewer library={{viewer,photo:current,src:source(current)}} fresh={!!draft}
+        close={selection==="list"?()=>{view(undefined);void load(0);}:close}/>:selection!=="list"?draft&&<><img className="pp-large" src={draft.url} alt="Selected photo"/>
         {error&&<button type="button" onClick={()=>save(draft)}>Retry save</button>}</>:<>
         {!photos.length&&!busy&&!error&&<p>Photos you add or receive will appear here.</p>}
         <div className="pp-grid">{photos.map((p,i)=><button type="button" key={p.owner+p.id} onClick={()=>{report("");view(p);}}>

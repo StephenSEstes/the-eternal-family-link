@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { PhotoMemories } from "@/components/PhotoMemories";
+import { PhotoViewer } from "@/components/PhotoMemories";
 
 const person = { personId: "sam", displayName: "Sam Morgan" };
 const data = {
@@ -33,7 +33,6 @@ const click = async (b) =>
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
-  document.body.append(host);
   root = createRoot(host);
   requests = [];
   saved = vi.fn();
@@ -57,8 +56,12 @@ beforeEach(async () => {
     }),
   );
   await act(async () =>
-    root.render(<PhotoMemories fileId="f" postId="post" close={vi.fn()} saved={saved} />),
+    root.render(<PhotoViewer fileId="f" postId="post" close={vi.fn()} saved={saved} />),
   );
+  host=document.querySelector('dialog[aria-label="Photo"]');
+  expect(host.textContent).toContain("Family caption");
+  expect(host.querySelector(".pm-tap")).toBeNull();
+  await click(button("Edit"));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -86,6 +89,7 @@ it("saves a tap on the actual image, preserves prior names and permits a failed 
 it("keeps an unaccepted suggestion out of saved links and never silently replaces the caption", async () => {
   await click(button("Analyze photo"));
   expect(requests[0][1]).toEqual({ match: true, remember: true });
+  await click(button("Context"));
   await click(button("Use 2024-07-06 · Camera date"));
   await click(button("Review & save"));
   await click(button("Confirm & save"));
@@ -97,6 +101,7 @@ it("keeps an unaccepted suggestion out of saved links and never silently replace
   });
 });
 it("asks only after explicit send and uses the original post's reply route", async () => {
+  await click(button("Comments"));
   await click(button("Ask family"));
   expect(requests).toHaveLength(0);
   await click(button("Send question"));
@@ -118,6 +123,7 @@ it("requires explicit place and photographer approval and a final save before wr
   await click(button("Use Oxford, England · Near photo GPS · GeoNames"));
   await click(button("Use iPhone · Camera metadata"));
   await click(button("Use 2025-12-22 · Camera date"));
+  await click(button("Stories"));
   await click(button("Add to story"));
   await click(button("Review & save"));
   expect(host.textContent).toContain("No photographer credit");
@@ -125,6 +131,7 @@ it("requires explicit place and photographer approval and a final save before wr
   expect(host.textContent).toContain("Evening walk");
   expect(requests).toEqual([]);
   await click(button("Back to edit"));
+  await click(button("Context"));
   await click(button("Confirm Amy Estes took it"));
   await click(button("Review & save"));
   fetch.mockRejectedValueOnce(new TypeError("offline"));
@@ -183,6 +190,7 @@ it("leaves a guessed landmark blank when skipped even if the provider gave a fir
   expect(requests[0][1].review.details).toMatchObject({landmark:"",evidence:{}});
 });
 it("can take just a date from a reply without copying the comment or crediting the sender",async()=>{
+  await click(button("Comments"));
   await click(button("Use 2025-12-22"));
   await click(button("Review & save"));
   await click(button("Confirm & save"));

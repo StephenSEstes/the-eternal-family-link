@@ -2,6 +2,7 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {PhotoViewer,type Saved} from "./PhotoMemories";
 import Link from "next/link";
 import { Icon, initials, ShareDialog } from "./ShareUI";
 import type { ConversationPost, ConversationComment } from "./ConversationsClient";
@@ -51,11 +52,11 @@ type Props = {
   loading: boolean; busy: boolean; older: string; paging: boolean; earlier: () => void;
   onRead: (through: string) => void; reply: (post: ConversationPost,question?:string) => void;
   remove: (id: string) => void; removeComment: (post: string, comment: string) => void;
-  tag: (post: ConversationPost) => void; editing: boolean;
+  savedPhoto: (postId:string,result:Saved) => void; editing: boolean;
 };
 
 export function ShareThread({ savedPhotos,savingPhoto,bookmark,topicActions,focus,posts, viewer, members, memberStyle, lastRead, unread, loading, busy, older, paging,
-  earlier, onRead, reply, remove, removeComment, tag, editing, source }: Props) {
+  earlier, onRead, reply, remove, removeComment, savedPhoto, editing, source }: Props) {
   const messages = useMemo(() => timeline(posts), [posts]);
   const target=focus?messages.find(m=>m.post.postId===focus.post&&(m.comment?.commentId||"")===focus.comment)?.key:
     source&&messages.find(m=>m.post.postId===source.post&&m.comment?.commentId===source.reply)?.key;
@@ -151,6 +152,23 @@ export function ShareThread({ savedPhotos,savingPhoto,bookmark,topicActions,focu
     selection.current=selectText(message);
     setActions(message.key);
   }
+  const pagingControls=album.length>1 && <div className="share-page">
+          <button aria-label="Previous attachment" disabled={index<=0} onClick={() => setViewId(album[index-1].postId)}><Icon name="back" /></button>
+          <span>{index+1} of {album.length}</span>
+          <button aria-label="Next attachment" disabled={index>=album.length-1} onClick={() => setViewId(album[index+1].postId)}><Icon name="next" /></button>
+        </div>;
+  const photoActions=viewed&&<>
+          {media?.mediaKind==="image"&&members.length>=3&&!viewed.postId.startsWith("wa-")&&<button disabled={busy} onClick={()=>{
+            setViewId("");reply(viewed,"What’s the story behind this photo?");
+          }}>Ask about this photo</button>}
+        <div className="viewer-actions">
+          <button disabled={busy} onClick={() => { setViewId(""); reply(viewed); }}><Icon name="reply" size={18} />Reply</button>
+          {viewed.authorPersonId===viewer && <button className="danger-button" disabled={busy} onClick={() => {
+            setViewId(""); remove(viewed.postId);
+          }}>Delete attachment</button>}
+        </div>
+
+  </>;
   return <div className="chat-body">
     <div ref={log} className="chat-log conversation-posts" role="log" aria-label="Messages" onScroll={track}>
       {source&&!target&&<p role="status">The linked reply is unavailable.</p>}
@@ -263,34 +281,17 @@ export function ShareThread({ savedPhotos,savingPhoto,bookmark,topicActions,focu
         }}>{active.comment ? "Delete reply" : active.album.length>1 ? "Delete first attachment" : "Delete message"}</button>}
       </div>
     </ShareDialog>}
-    {viewed && media && !editing && <ShareDialog title={attachmentTitle(media)} close={() => setViewId("")}>
-      <div className="share-viewer">
-        {album.length>1 && <div className="share-page">
-          <button aria-label="Previous attachment" disabled={index<=0} onClick={() => setViewId(album[index-1].postId)}><Icon name="back" /></button>
-          <span>{index+1} of {album.length}</span>
-          <button aria-label="Next attachment" disabled={index>=album.length-1} onClick={() => setViewId(album[index+1].postId)}><Icon name="next" /></button>
-        </div>}
-        {media.mediaKind==="image" ? <a href={media.originalUrl || media.previewUrl} target="_blank" rel="noreferrer">
-          <img src={media.originalUrl || media.previewUrl} alt={media.description || attachmentTitle(media)} />
-        </a> : media.mediaKind==="video" ? <video key={viewId} controls playsInline preload="metadata"><source src={media.originalUrl} type={media.mimeType || undefined} /></video>
-          : <a href={media.originalUrl} target="_blank" rel="noreferrer">{media.fileName || "Open attachment"}</a>}
-        {media.mediaKind==="image"&&viewed.caption&&viewed.caption!==media.description&&<p>{viewed.caption}</p>}
-        {media.photoDate && <time>{media.photoDate}</time>}
-        {media.description && <p>{media.description}</p>}
-        {media.mediaKind==="image" && <div className="photo-links">
-          {media.taggedPeople?.map(person => <Link key={person.personId} href={`/tree?personId=${encodeURIComponent(person.personId)}`}>{person.displayName}</Link>)}
-          <button disabled={busy} onClick={() => tag(viewed)}>Photo Memories</button>
-          {members.length>=3&&!viewed.postId.startsWith("wa-")&&<button disabled={busy} onClick={()=>{
-            setViewId("");reply(viewed,"What’s the story behind this photo?");
-          }}>Ask about this photo</button>}
-        </div>}
-        <div className="viewer-actions">
-          <button disabled={busy} onClick={() => { setViewId(""); reply(viewed); }}><Icon name="reply" size={18} />Reply</button>
-          {viewed.authorPersonId===viewer && <button className="danger-button" disabled={busy} onClick={() => {
-            setViewId(""); remove(viewed.postId);
-          }}>Delete attachment</button>}
+    {viewed&&media&&!editing&&(media.mediaKind==="image"?
+      <PhotoViewer key={viewId} postId={viewed.postId} fileId={media.fileId} close={()=>setViewId("")}
+        navigation={pagingControls} actions={photoActions} saved={result=>savedPhoto(viewed.postId,result)}/>:
+      <ShareDialog title={attachmentTitle(media)} close={()=>setViewId("")}>
+        <div className="share-viewer">
+          {pagingControls}
+          {media.mediaKind==="video"?<video key={viewId} controls playsInline preload="metadata"><source src={media.originalUrl} type={media.mimeType||undefined}/></video>:
+            <a href={media.originalUrl} target="_blank" rel="noreferrer">{media.fileName||"Open attachment"}</a>}
+          {media.photoDate&&<time>{media.photoDate}</time>}{media.description&&<p>{media.description}</p>}
+          {photoActions}
         </div>
-      </div>
-    </ShareDialog>}
+      </ShareDialog>)}
   </div>;
 }

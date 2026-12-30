@@ -33,14 +33,14 @@ const source = (references = false) => `FROM share_posts p JOIN media_assets a O
 export async function topicPhotos(viewer:string,thread="",topic="",post=""){
   const data=await withConnection(async db=>db.execute(`SELECT p.thread_id,p.conversation_id,p.post_id,p.caption_text,c.title,
     a.file_id,a.original_object_key,a.label,a.file_name,a.description,a.photo_date,
-    json_value(v.details_json,'$.location') AS place,
+    json_value(v.details_json,'$.location') AS place, json_value(v.details_json,'$.occasion') AS activity,
     CASE WHEN EXISTS(SELECT 1 FROM famailink_saved_photos s WHERE s.person_id=:viewer AND s.post_id=p.post_id) THEN 1 ELSE 0 END AS bookmarked
     ${source()} ${thread?"AND p.thread_id=:thread AND p.conversation_id=:topic":""} ${post?"AND p.post_id=:post":""}
     ORDER BY p.created_at DESC,p.post_id`,{viewer,...(thread?{thread,topic}:{}),...(post?{post}:{})},format));
   return (data.rows as Row[]).map(r=>({
     ref:"s:"+r.POST_ID,post:r.POST_ID,file:r.FILE_ID,thread:r.THREAD_ID,topic:r.CONVERSATION_ID,
     source:r.TITLE,src:mediaObjectUrl(r.ORIGINAL_OBJECT_KEY),caption:photoTitle(r.LABEL,r.FILE_NAME)||r.CAPTION_TEXT||"",
-    story:r.DESCRIPTION||"",date:r.PHOTO_DATE||"",place:r.PLACE||"",bookmarked:!!Number(r.BOOKMARKED)
+    story:r.DESCRIPTION||"",date:r.PHOTO_DATE||"",place:r.PLACE||"",activity:r.ACTIVITY||"",bookmarked:!!Number(r.BOOKMARKED)
   }));
 }
 

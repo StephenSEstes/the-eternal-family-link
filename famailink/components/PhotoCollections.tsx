@@ -3,8 +3,7 @@
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {PhotoNotes,collectionRequest} from "./PhotoNotes";
-import {PrivatePhotoReview} from "./PrivatePhotoReview";
-import {PhotoMemories} from "./PhotoMemories";
+import {PhotoViewer} from "./PhotoMemories";
 import {emptyCollection,types,timing,type Album,type Gallery,type Item} from "@/lib/media/collections";
 import "./private-photos.css";
 
@@ -106,11 +105,9 @@ function CollectionDialog({viewer,thread="",topic="",close}:Scope&{close:()=>voi
         <button type="button" onClick={close} aria-label="Close collections">×</button></div>
       {busy&&<p role="status">{busy}</p>}{notice&&<p role="status">{notice}</p>}
       {error&&<p role="alert">{error}</p>}
-      {item?<>{a&&<small>From {a.title} · {[item.date||dates(a),item.place||a.place,item.activity||a.occasion].filter(Boolean).join(" · ")}</small>}
-        {item.post?<PhotoMemories fileId={item.file} postId={item.post} close={back}/>:
-          item.photo?.owner===viewer?<PrivatePhotoReview viewer={viewer} src={item.src} id={item.photo.id} close={back} wait={wait}/>:
-            <><img className="pp-large" src={item.src} alt={item.caption}/><p>{item.caption}</p><PhotoNotes viewer={viewer} photo={item.photo}/><button onClick={back}>Back</button></>}
-      </>:!a?<>{!topic&&savedItems.length>0&&<><button onClick={()=>bookmarks(!saved)} aria-expanded={saved}>Saved from Share · {savedItems.length}</button>{saved&&grid(savedItems)}</>}
+      {item?<PhotoViewer fileId={item.file} postId={item.post} close={back}
+          library={item.photo?{viewer,photo:item.photo,src:item.src}:undefined}
+          inherited={a?{title:a.title,place:a.place,date:dates(a),occasion:a.occasion,story:a.story}:undefined}/>:!a?<>{!topic&&savedItems.length>0&&<><button onClick={()=>bookmarks(!saved)} aria-expanded={saved}>Saved from Share · {savedItems.length}</button>{saved&&grid(savedItems)}</>}
         {gallery.albums.map(album=><button key={album.id} onClick={()=>open(album)}>{album.title} · {album.refs.length} photos</button>)}
         {!busy&&!gallery.items.length&&<p>Add a photo or open a Share topic with pictures to get started.</p>}
         {!!gallery.items.length&&<button className="pp-save" onClick={()=>open(start(gallery.items),true)}>New collection</button>}

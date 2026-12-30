@@ -196,7 +196,7 @@ export function MemorySummary({
   names: string[];
 }) {
   const fields = [
-    ["Title", label],
+    ["Caption", label],
     ...detailKeys.map((k) => [detailLabels[k], details[k]]),
     ["Photo date", photoDateLabel(date, precision)],
     ["Family story", story],

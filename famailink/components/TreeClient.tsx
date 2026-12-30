@@ -5,7 +5,7 @@ import { useTreeActions } from "./TreeActions";
 import { useTreeMap, type MapControls } from "./useTreeMap";
 import type { Network } from "@/lib/family/network";
 
-import { MemoryButton } from "./PhotoMemories";
+import { PhotoViewer } from "./PhotoMemories";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -912,6 +912,7 @@ function isImageMedia(media: PersonMediaItem) {
 }
 
 function MediaTab({ content }: { content: PersonContent }) {
+  const [photo,view]=useState("");
   if (!content.media.length) {
     return (
       <section className="modal-section compact">
@@ -922,13 +923,18 @@ function MediaTab({ content }: { content: PersonContent }) {
 
   return (
     <div className="person-media-grid">
+      {photo&&<PhotoViewer fileId={photo} close={()=>view("")}/>}
       {content.media.map((media) => {
         const title = mediaTitle(media);
         const date = mediaDate(media);
         const imagePreview = isImageMedia(media) && media.previewUrl;
         return (
           <article key={media.linkId || media.mediaId || media.fileId} className="person-media-card">
-            {imagePreview ? (
+            {imagePreview&&media.familyGroupKey==="famailink-person"&&media.fileId?(
+              <button className="pm-history" aria-label="Open photo" onClick={()=>view(media.fileId)}>
+                <Image className="person-media-thumb" src={media.previewUrl} alt={title} width={420} height={315} unoptimized />
+              </button>
+            ):imagePreview ? (
               <Image className="person-media-thumb" src={media.previewUrl} alt={title} width={420} height={315} unoptimized />
             ) : (
               <div className="person-media-placeholder">{formatVitalValue(media.mediaKind, "Media")}</div>
@@ -937,7 +943,6 @@ function MediaTab({ content }: { content: PersonContent }) {
               <h3>{title}</h3>
               {date ? <p className="person-media-date">{date}</p> : null}
               {media.description ? <p className="person-media-description">{media.description}</p> : null}
-              {imagePreview && media.familyGroupKey==="famailink-person" && <MemoryButton fileId={media.fileId}/>}
             </div>
           </article>
         );

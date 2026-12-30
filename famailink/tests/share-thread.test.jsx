@@ -23,7 +23,10 @@ beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("fetch", vi.fn(async (url, opts) => {
     let data;
-    if (url.endsWith("/circles")) data = { circles: [circle] };
+    if(url.startsWith("/api/memories?"))data={fileId:"f",postId:"p",circleId:"g",conversationId:"t",group:"Group",topic:"Topic",
+      label:"",description:"Saved details",url:"/sample.jpg",review:{faces:[],revision:1,precision:"unknown",source:"unknown"},
+      photoDate:"",people:[],taggedPeople:[],replies:[]};
+    else if (url.endsWith("/circles")) data = { circles: [circle] };
     else if (url.endsWith("/conversations")) data = { conversations: [thread] };
     else if (url.endsWith("/posts")) {
       // Bound the old feedback loop so the regression fails with a request count.
@@ -112,16 +115,19 @@ it("refreshes once after an explicit thread mutation", async () => {
   expect({ postLoads, receipts }).toEqual({ postLoads: 2, receipts: 2 });
 });
 it("keeps an original-only photo visible and available for tagging", async () => {
-  media = { mediaKind: "image",label:"IMG_938199.HEIC",fileName:"IMG_938199.HEIC", originalUrl: "/sample.jpg", previewUrl: "", taggedPeople: [] };
+  media = {fileId:"f", mediaKind: "image",label:"IMG_938199.HEIC",fileName:"IMG_938199.HEIC", originalUrl: "/sample.jpg", previewUrl: "", taggedPeople: [] };
   await openThread();
   expect(host.querySelector(".conversation-image-frame img")?.getAttribute("src")).toBe("/sample.jpg");
   expect(host.querySelectorAll("textarea")).toHaveLength(1);
   await act(()=>host.querySelector(".album-tile").click());
-  expect(host.textContent).toContain("Photo Memories");
+  const viewer=document.querySelector('dialog[aria-label="Photo"]');
+  expect(viewer.textContent).toContain("Saved details");
+  expect(viewer.querySelector("img").getAttribute("src")).toBe("/sample.jpg");
   expect(host.textContent).not.toContain("IMG_938199");
   expect(host.querySelector(".album-tile").getAttribute("aria-label")).toContain("Open Photo");
-  await act(()=>host.querySelector(".photo-links button").click());
-  expect(host.querySelector('[aria-label="Photo Memories"]')).toBeTruthy();
+  await act(()=>[...viewer.querySelectorAll("button")].find(b=>b.textContent==="Edit").click());
+  expect([...viewer.querySelectorAll(".pm-tabs button")].map(b=>b.textContent)).toEqual(["People","Context","Stories","Comments"]);
+  expect(document.querySelectorAll("dialog")).toHaveLength(1);
 });
 it.each([true, false])("only clears thread and group badges for an acknowledged read (%s)", async (ok) => {
   receiptOk = ok;

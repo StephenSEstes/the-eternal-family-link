@@ -1,4 +1,5 @@
 "use client";
+import {PhotoViewer} from "./PhotoMemories";
 import {PrivatePhotos} from "./PrivatePhotos";
 
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { FamailinkChrome } from "./FamailinkChrome";
 import { shareSource,type MemoryRef,type HistoryPage,type Recollection } from "@/lib/media/history";
 
 function Evidence({item,viewer}:{item:Recollection;viewer:string}){
+  const [open,show]=useState(false);
   const details=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if(!details.current||typeof IntersectionObserver==="undefined")return;
@@ -23,7 +25,10 @@ function Evidence({item,viewer}:{item:Recollection;viewer:string}){
   const estimated=["estimate","approx"].includes(item.precision);
   return <article className="history-entry">
     <div>
-      <Image unoptimized width={640} height={448} src={item.photo} alt={item.title||"Family photograph"}/>
+      <button type="button" className="pm-history" aria-label="Open photo" onClick={()=>show(true)}>
+        <Image unoptimized width={640} height={448} src={item.photo} alt={item.title||"Family photograph"}/>
+      </button>
+      {open&&<PhotoViewer fileId={item.file} postId={item.post} close={()=>show(false)}/>}
       <p>Shared by {item.photographer} · {item.group}</p>
       {item.caption&&<p>{item.caption}</p>}
     </div>

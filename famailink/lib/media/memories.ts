@@ -29,6 +29,7 @@ export const evidenceLabels = {
 };
 export type Evidence = keyof typeof evidenceLabels;
 export type PhotoDetails = Record<DetailKey, string> & {
+  occasion?:string;
   evidence: Partial<Record<DetailKey | "story", Evidence>>;
 };
 export function emptyDetails(): PhotoDetails {
@@ -47,7 +48,8 @@ export function validDetails(value: unknown): value is PhotoDetails {
     !d ||
     typeof d !== "object" ||
     Array.isArray(d) ||
-    Object.keys(d).some((k) => k !== "evidence" && !Object.hasOwn(detailLabels, k)) ||
+    (d.occasion!==undefined&&(typeof d.occasion!=="string"||d.occasion.length>400)) ||
+    Object.keys(d).some((k) => k !== "evidence" && k!=="occasion" && !Object.hasOwn(detailLabels, k)) ||
     !d.evidence ||
     typeof d.evidence !== "object" ||
     Array.isArray(d.evidence)

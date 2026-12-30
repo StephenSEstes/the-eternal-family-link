@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-30 · Universal photo viewer and editor
+- Unified photo details and editing across Share, Memories, Profile and collections. See `docs/change-summary.md` for scope and checks.
+
 ## 2026-12-30 · Share matching and photo review
 - Separate new measurements from reference lookups, reduce concurrent reads and expose stories while editing. [Checks](docs/change-summary.md).
 

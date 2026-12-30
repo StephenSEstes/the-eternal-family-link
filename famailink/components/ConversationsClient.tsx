@@ -15,7 +15,7 @@ import { type CSSProperties, type ChangeEvent, useEffect, useLayoutEffect, useMe
 import { FamailinkChrome } from "@/components/FamailinkChrome";
 import {PhotoCollections} from "./PhotoCollections";
 import {collectionRequest} from "./PhotoNotes";
-import { PhotoMemories } from "./PhotoMemories";
+import {PhotoViewer,type Saved} from "./PhotoMemories";
 import { useLifeSuggestion } from "./LifeSuggestion";
 import { ShareSettings } from "./ShareSettings";
 import { ShareThread, quoteText } from "./ShareThread";
@@ -114,7 +114,7 @@ type ManagementDialog =
   | { kind: "group-name"; circle: ConversationCircle; value: string }
   | { kind: "conversation-name"; conversation: CircleConversation; value: string }
   | { kind: "delete-conversation"; conversation: CircleConversation };
-type TagDialog = { postId:string; fileId:string };
+type TagDialog = {postId:string;fileId:string};
 type MemberColor = {
   chipBg: string;
   chipBorder: string;
@@ -296,7 +296,9 @@ export function ConversationsClient({
   const [expanding,setExpanding]=useState<string[]>([]);
   const directRetry=useRef({key:"",id:"",topic:"",circle:""});
   const [managementDialog, setManagementDialog] = useState<ManagementDialog | null>(null);
-  const [tagDialog, setTagDialog] = useState<TagDialog | null>(null);
+  const [newPhotos,reviewPhotos]=useState<TagDialog[]>([]);
+  const [photoIndex,setPhotoIndex]=useState(0);
+  const tagDialog=newPhotos[photoIndex];
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [localTimeReady, setLocalTimeReady] = useState(false);
   const [mediaSourceMenuOpen, setMediaSourceMenuOpen] = useState(false);
@@ -662,7 +664,7 @@ export function ConversationsClient({
     pendingRead.current = "";
     setMenu(null);
     setMemberGroup("");
-    setTagDialog(null);
+    reviewPhotos([]);setPhotoIndex(0);
     setManagementDialog(null);
   }, [selectedCircleId, selectedConversationId, threadRefresh]);
   async function acknowledge(through:string) {
@@ -913,6 +915,7 @@ export function ConversationsClient({
       }));
       const targets = queue.filter(item => !retryId || item.id === retryId);
       const sent = new Set<string>();
+      const added:TagDialog[]=[];
       let warnings = 0;
       setAttachments(queue.map(item => targets.includes(item) ? { ...item, error: "", progress: "Waiting" } : item));
       for (const [index, item] of targets.entries()) {
@@ -936,6 +939,8 @@ export function ConversationsClient({
           if (generation !== uploadGeneration.current) return;
           if (!result?.post?.postId) throw new Error("Send not confirmed. Retry to check this file.");
           showSavedPost(result.post);
+          if(result.post.media?.mediaKind==="image"&&result.post.media.fileId)
+            added.push({postId:result.post.postId,fileId:result.post.media.fileId});
           if (result.warning === "thumbnail_unavailable") warnings++;
           sent.add(item.id);
           update({ progress: "Sent" });
@@ -952,6 +957,7 @@ export function ConversationsClient({
         master(session.personId,"Send a message");
         setPostDraft("");
       }
+      if(added.length&&!remaining){setPhotoIndex(0);reviewPhotos(added);}
       const outcome = remaining ? `${sent.size} sent · ${remaining} unsent. Retry or remove the remaining files.`
         : sent.size === 1 ? "Attachment sent." : `${sent.size} attachments sent.`;
       setStatus({ tone: remaining ? "error" : "info", message: outcome + (warnings ? ` ${warnings} saved without a thumbnail.` : "") });
@@ -1033,8 +1039,9 @@ export function ConversationsClient({
     }
   }
 
-  function openTagDialog(post:ConversationPost) {
-    if(post.media?.mediaKind==="image")setTagDialog({postId:post.postId,fileId:post.media.fileId});
+  function savedPhoto(postId:string,result:Saved){
+    setPosts(current=>current.map(post=>post.postId===postId&&post.media
+      ? {...post,media:{...post.media,...result.media,taggedPeople:result.taggedPeople}} : post));
   }
 
   async function saveGroupName() {
@@ -1269,7 +1276,7 @@ export function ConversationsClient({
               source={activeThreadId===startConversationId&&sourcePost&&sourceReply?{post:sourcePost,reply:sourceReply}:undefined}
               unread={selectedConversation.unreadCount} lastRead={selectedConversation.memberLastReadAt}
               busy={busy} loading={loadingPosts} paging={paging} older={older} earlier={earlierMessages} onRead={acknowledge}
-              reply={replyTo} tag={openTagDialog} editing={Boolean(tagDialog || menu || memberGroup || managementDialog || confirmReply)}
+              reply={replyTo} savedPhoto={savedPhoto} editing={Boolean(tagDialog || menu || memberGroup || managementDialog || confirmReply)}
               remove={deletePost} removeComment={deleteComment} />}
           <footer>
           {life.panel}
@@ -1450,10 +1457,9 @@ export function ConversationsClient({
             locked={expanding} busy={busy} feedback={actionFeedback} submit={startChat} close={closeComposer}/>
       </ShareDialog>}
 
-      {tagDialog && <PhotoMemories {...tagDialog} close={()=>setTagDialog(null)} saved={result=>{
-        setPosts(current=>current.map(post=>post.postId===tagDialog.postId&&post.media
-          ? {...post,media:{...post.media,...result.media,taggedPeople:result.taggedPeople}} : post));
-      }}/>}
+      {tagDialog&&<PhotoViewer {...tagDialog} fresh close={()=>reviewPhotos([])}
+        navigation={photoIndex+1<newPhotos.length&&<button onClick={()=>setPhotoIndex(i=>i+1)}>Next new photo · {photoIndex+2} of {newPhotos.length}</button>}
+        saved={result=>savedPhoto(tagDialog.postId,result)}/>}
 
       {managementDialog ? (
         <div className="conversation-modal-backdrop" role="presentation">

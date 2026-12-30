@@ -9,6 +9,7 @@ type StoredFace = Face & { measurement?: string; checked?: string };
 export type PrivateDetails = {
   faces: StoredFace[];
   date?: string;
+  datePrecision?:string;
   photographer?: string;
   place?: string;
   activity?: string;
