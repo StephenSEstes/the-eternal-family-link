@@ -1,7 +1,8 @@
 export const aiNoticeVersion="openai-retention-v1";
 export const interests = ["Projects","Learning","Family time","Outdoors","Travel","Cooking","Books & music","Games & puzzles","Family stories","Gaming","Playing sports","Fishing","Crafting","Skiing"];
 export const goals = ["Remember birthdays","Explore the family tree","Talk privately","Save photos","Catch up","Reconnect","Save a story","Plan time together","Find common interests","Just exploring"];
-export type Answers = { interests:string[]; work:string; goals:string[]; now:string };
+export const homeNotice="home-categories-v1";
+export type Answers = { homeAI?:string; interests:string[]; work:string; goals:string[]; now:string };
 export type Photo = { id:string; url:string; name:string; undated:boolean };
 export type Memory = { text:string; ids:string[] };
 export type Visit = { revision:number; interview:Answers|null; memories:Memory[] };

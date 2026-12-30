@@ -1,5 +1,10 @@
 /* eslint-disable @next/next/no-img-element -- Private photo URLs require the viewer's session. */
 "use client";
+import {PersonalWelcome,type WelcomeActions} from "./PersonalWelcome";
+import {ShareDialog} from "./ShareUI";
+import {PhotoViewer} from "./PhotoMemories";
+import {useHomeIdeas} from "./HomeDiscoveries";
+import {recentActions,type Activity,type Discovery} from "@/lib/home/discover";
 import {master} from "./FeatureProgress";
 import {agenda,noticeKey} from "@/lib/home/deck";
 import {HomeIcon} from "./HomeArt";
@@ -10,7 +15,7 @@ import type { HomeChat, HomeData, GroupItem, Milestone } from "@/lib/home/calend
 import { Hills } from "./HomeArt";
 
 type DateOrNote = Milestone | GroupItem;
-type Card = { key:string; label:string; heading:string; detail:string; href?:string; action:string; item?:DateOrNote; dismiss?:boolean };
+type Card = { key:string; label:string; heading:string; detail:string; href?:string; action:string; item?:DateOrNote; dismiss?:boolean;kind?:Activity;photo?:Discovery["photos"][number];answer?:string };
 const sections=["For you","Reflect","Connect","Plan","Play"] as const;
 const icons=["M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z","M3 5q4-2 9 1 5-3 9-1v14q-4-2-9 1-5-3-9-1zM12 6v14","M3 4h18v13H9l-6 4zM7 9h10M7 13h6","M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2","M7 6h10q4 0 5 12-1 4-6-2H8q-5 6-6 2Q3 6 7 6M6 11h4M8 9v4m7-1h1m1-2h1"];
 // The return bookmark contains no chat text or images. A read thread must be authorized again.
@@ -24,8 +29,11 @@ function chatCard(chat:HomeChat):Card {
 }
 export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,reviewed}:{
   viewer:string;reviewed:Set<string>;
-  data:HomeData; show:(item:DateOrNote)=>void; calendar:(open:boolean)=>void; inboxError:boolean; retry:()=>void;compose:()=>void;
+  data:HomeData; show:(item:DateOrNote)=>void; calendar:(open:boolean)=>void; inboxError:boolean; retry:()=>void;compose:(text:string)=>void;
 }){
+  const welcome=useRef<WelcomeActions>(null);
+  const [selectedPhoto,pickPhoto]=useState<Discovery["photos"][number]>();
+  const [answer,reveal]=useState("");
   const [saved]=useState(()=>bookmark?.viewer===viewer?bookmark:undefined);
   const [restored,setRestored]=useState<{index:number;card:Card}[]>([]);
   const [section,setSection]=useState(saved?.section??0);
@@ -71,7 +79,7 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
     }
     return ()=>abort.abort();
   },[saved,viewer,data,inboxError]);
-  const memories:Card={key:"memories",label:"Memories",heading:"What’s the story behind a family photo?",
+  const memories:Card={key:"memories",label:"Memories",heading:"Explore your family memories",
     detail:"",href:"/memories",action:"Explore memories"};
   const message:Card={key:"compose",label:"Share",heading:"Who’s on your mind?",detail:"",action:"New message"};
   const plan:Card={key:"calendar",label:"Family calendar",heading:dates.length?"Your next 30 days":"Your calendar is clear",
@@ -84,13 +92,21 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
     heading:item.title,detail:"time" in item?[item.time,item.location].filter(Boolean).join(" · "):item.info,
     action:item.kind==="event"?"View event":"View details",dismiss:true}));
   const eligibleDates=new Set(banner.map(noticeKey));
-  forYou.push(...dateCards.filter(c=>c.item!==highlight&&eligibleDates.has(c.key)&&!seen.includes(c.key)&&!reviewed.has(c.key)),memories);
-  const decks:Card[][]=[forYou,[memories],[message,{key:"share",label:"Share",heading:"Family conversations",detail:"",href:"/conversations",action:"Open Share"}],
-    [plan],[{key:"play",label:"Coming soon",heading:"Family games",detail:"",action:""}]];
+  forYou.push(...dateCards.filter(c=>c.item!==highlight&&eligibleDates.has(c.key)&&!seen.includes(c.key)&&!reviewed.has(c.key)));
+  const excluded=new Set(data.milestones.filter(d=>eligibleDates.has(noticeKey(d))||reviewed.has(noticeKey(d))).map(d=>d.people[0].id));
+  const ideas=useHomeIdeas(viewer,data,excluded);
+  const reflect:Card[]=ideas.all.filter(c=>c.kind==="reflect"||c.kind==="saved-story");
+  const play:Card[]=ideas.all.filter(c=>c.answer);
+  // Keep conversations and timely highlights ahead of optional discoveries.
+  const discoveries=ideas.cards.filter(c=>!c.href||c.kind!=="explore"||ideas.enabled);
+  if(discoveries.length)forYou.push(...discoveries.slice(0,5));
+  else forYou.push(memories);
+  const decks:Card[][]=[forYou,[...reflect,memories],[message,{key:"share",label:"Share",heading:"Family conversations",detail:"",href:"/conversations",action:"Open Share"}],
+    [plan],play.length?play:[{key:"play",label:"Family games",heading:"Explore your family tree",detail:"Find a new connection.",href:"/tree",action:"Explore tree"}]];
   const cards=decks[section],index=Math.max(0,cards.findIndex(c=>c.key===cursor)),base=cards[index];
   const chat=chats.find(c=>"chat:"+c.topic===base.key);
-  const canPreview=(base.key==="memories"||!!chat&&!chat.direct)&&!inboxError&&data.groups.some(g=>g.size>=3);
-  const eligible=canPreview&&previews;
+  const canPreview=!!base.photo||(base.key==="memories"||!!chat&&!chat.direct)&&!inboxError&&data.groups.some(g=>g.size>=3);
+  const eligible=!base.photo&&canPreview&&previews;
   const previewKey=base.key+":"+chat?.time;
   useEffect(()=>{
     setTeaser(undefined);
@@ -110,11 +126,12 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
   const card:Card=photo?{...base,label:(chat?chat.label+" · "+chat.count+" unread":"Memories"),
     heading:photo.excerpt?"“"+photo.excerpt+"”":"Shared a photo",
     detail:[photo.by,chat?.title].filter(Boolean).join(" · "),action:chat?"Read & reply":"View memory",href:chat?base.href:sourcePath(photo.post,photo.reply)}:base;
-  const picture=photo?.photo||(card.item?.kind==="birthday"?card.item.photo?.url:undefined);
+  const hiddenPreview=card.photo&&!previews;
+  const picture=(previews&&card.photo?.url)||photo?.photo||(card.item?.kind==="birthday"?card.item.photo?.url:undefined);
   function select(next:number,i=0){
     if(next===3){master(viewer,"Plan");calendar(true);}
     else if(section===3)calendar(false);
-    setSection(next);setCursor(decks[next][i].key);
+    reveal("");setSection(next);setCursor(decks[next][i].key);
   }
   function refresh(){bookmark=undefined;setRestored([]);setCursor("");setSection(0);calendar(false);retry();}
   function move(n:number){
@@ -123,7 +140,9 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
     else if(n<0&&section>0)select(section-1,decks[section-1].length-1);
     else refresh();
   }
+  function track(){if(ideas.enabled&&card.kind)recentActions(viewer,card.kind);}
   function remember(){
+    track();
     const opened=saved?.opened.filter(o=>o.topic!==chat?.topic)??[];
     if(chat)opened.push({topic:chat.topic,group:chat.group,index});
     bookmark={viewer,section,key:base.key,opened};
@@ -131,9 +150,17 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
   }
   function open(){
     if(card.href){action.current?.click();return;}
+    track();
+    if(card.answer){reveal(answer===card.key?"":card.key);return;}
+    if(card.photo){
+      pickPhoto(card.photo);
+      return;
+    }
+    if(card.kind==="reflect"||card.kind==="saved-story"){welcome.current?.open(card.kind==="reflect"?"write":"saved");return;}
+    if(card.kind==="shared-birthday"){select(3);return;}
     if(section===3)master(viewer,"Plan");
     if(card.item)show(card.item);
-    else if(card.key==="compose")compose();
+    else if(card.key==="compose")compose("");
     else if(card.key==="calendar")calendar(true);
   }
   return <section className="today" aria-label="Home highlights">
@@ -145,7 +172,7 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
           <strong>Family calendar</strong>}</span><HomeIcon kind="next"/>
       </button>
       {banner.length>1&&<button aria-label="Next highlight" onClick={()=>setNotice(n=>n+1)}>{notice%banner.length+1} / {banner.length}</button>}
-      <button aria-label="New message" onClick={compose}><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg></button>
+      <button aria-label="New message" onClick={()=>compose("")}><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg></button>
     </div>
     <div className="path-title"><div><h1>{sections[section]}</h1><small className="h-date">{data.viewerName&&<span className="sr-only">Hello, {data.viewerName.split(/\s+/)[0]}! </span>}{format(data.today)}</small></div>
     <nav aria-label="Home sections" className="home-paths">{sections.map((name,i)=>
@@ -176,14 +203,24 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
       <div className="deck-track" aria-hidden="true"><span style={{width:(index+1)*100/cards.length+"%"}}/></div>
       {canPreview&&<button className="preview-toggle" onClick={togglePreview}>{previews?"Hide preview":"Show preview"}</button>}
       <div className="today-body" aria-live="polite" aria-atomic="true">
-        <p>{card.label}</p><h2 className={photo?"deck-excerpt":""}>{card.heading}</h2>{card.detail&&<p>{card.detail}</p>}
+        <p>{hiddenPreview?"Memories":card.label}</p><h2 className={photo?"deck-excerpt":""}>{hiddenPreview?"Family photo":card.heading}</h2>{!hiddenPreview&&card.detail&&<p>{card.detail}</p>}
+        {card.answer&&answer===card.key&&<p className="home-answer">{card.answer}</p>}
         <div className="today-links">{card.href?<Link ref={action} href={card.href} prefetch={false} onClick={remember}>{card.action}</Link>:
-          card.action&&<button onClick={open}>{card.action}</button>}
+          card.action&&<button onClick={open}>{card.answer&&answer===card.key?"Hide answer":card.action}</button>}
+          {section===1&&ideas.visit?.interview&&<button onClick={()=>welcome.current?.open("ideas")}>More ideas</button>}
+          {section===0&&ideas.enabled&&card.kind&&<button className="home-fewer" onClick={()=>{ideas.less(card.kind!);setCursor("");}}>Show fewer like this</button>}
           {card.dismiss&&section===0&&<button onClick={()=>{setSeen(s=>[...s,card.key]);setCursor("");}}>Got it</button>}
         </div>
       </div>
     </article>
     <div className="today-controls"><button onClick={()=>move(-1)}>{section||index?"Previous":"Refresh"}</button>
       <small>{index+1} / {cards.length}</small><button className="primary-button" onClick={()=>move(1)}>Next</button></div></>}
+    {data.welcome&&<PersonalWelcome ref={welcome} viewer={viewer} name={data.viewerName} compose={compose} ready={ideas.ready}
+      status={ideas.status} question={ideas.question} reset={ideas.reset}/>}
+    {selectedPhoto&&!selectedPhoto.library&&<ShareDialog title={selectedPhoto.title} close={()=>pickPhoto(undefined)}>
+      <img className="home-original" alt={selectedPhoto.title} src={selectedPhoto.full}/>
+      <p>{selectedPhoto.name} · {selectedPhoto.date||"Family photo"}</p>
+    </ShareDialog>}
+    {selectedPhoto?.library&&<PhotoViewer library={{viewer,photo:selectedPhoto.library,src:selectedPhoto.full}} close={()=>pickPhoto(undefined)}/>}
   </section>;
 }

@@ -1,5 +1,10 @@
 # Change Summary
 
+## 2026-12-30 · Personalized Home
+- A completed welcome left a permanent writing suggestion above Home. For You appended a generic memory prompt because only the interview and individual reflections called OpenAI.
+- Move writing to Reflect. Keep messages and timely dates first. Use authorized calendar entries, connections, photos, memory availability and broad interests to offer varied activities. Add a separate versioned Home opt-in and withdrawal. OpenAI selects from broad categories and suggests a reflection question. Family facts stay local.
+- Verify permission, fallback and consent tests, deployed mobile and desktop, real account recommendations, and navigation against the reviewed baseline.
+
 ## 2026-12-30 · Universal photo viewer and editor
 - Opening the same kind of photo from Share, Memories, Profile or collections previously took people through different previews and forms. Separate attachment, review and history components caused the inconsistency.
 - Route those entries through one photo viewer. Show known details and Edit for existing photos, open the editor after upload, and return to the saved summary after confirmation. Keep topic messages, collection context, audience checks and encrypted recognition in their existing scopes.

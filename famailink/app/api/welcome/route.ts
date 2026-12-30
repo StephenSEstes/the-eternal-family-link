@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { reflection } from "@/lib/home/reflection.server";
-import { aiNoticeVersion, parseAnswers } from "@/lib/home/welcome";
+import { aiNoticeVersion, homeNotice, parseAnswers } from "@/lib/home/welcome";
 import { pictures, recommend, saveVisit, visit } from "@/lib/home/welcome.server";
 
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -32,9 +32,15 @@ export async function POST(request:NextRequest){
       const question=await reflection(viewer,body.text,ids[0],ids.length?body.name:undefined).catch(()=>null);
       return reply({question});
     }
-    if(body.op==="finish"){
+    if(body.op==="homeAI"){
+      if(!state.interview||typeof body.enabled!=="boolean"||body.notice!==homeNotice)return invalid();
+      if(body.enabled)state.interview.homeAI=homeNotice;
+      else delete state.interview.homeAI;
+    }else if(body.op==="finish"){
       const answers=parseAnswers(body.answers);
       if(!answers)return invalid();
+      // An interview cannot grant consent for ongoing Home recommendations.
+      if(state.interview?.homeAI===homeNotice)answers.homeAI=homeNotice;
       state.interview=answers;
     }else if(body.op==="remember"){
       if(typeof body.text!=="string"||(!body.text.trim()&&!ids.length)||body.text.length>2000)return invalid();

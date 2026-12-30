@@ -1,3 +1,12 @@
+.today .pw{margin:8px 0}
+.home-personalize{font-size:14px}
+.home-personalize summary{cursor:pointer;color:var(--accent-strong);padding:8px 0;font-weight:600}
+.home-personalize .pw-options{margin-top:10px}
+.today .today-links .home-fewer{background:transparent;border:1px solid #ffffff85;color:white;font-size:14px}
+.today .today-links .home-fewer:hover{background:#092f35}
+.today .home-answer{border-top:1px solid #ffffff55;padding-top:12px}
+.today .share-dialog:has(.home-original){width:min(900px,92vw);max-width:none}
+.home-original{display:block;width:100%;max-height:68dvh;object-fit:contain}
 .pw{margin:10px auto;color:#253e3b;font-size:16px;line-height:1.5}
 .pw button,.pw input,.pw textarea{font:inherit;color:inherit}
 .pw button{background:#fff;border:1px solid #cfdfd9;border-radius:14px;min-height:44px;padding:9px 15px;cursor:pointer;font-weight:600}

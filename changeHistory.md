@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-30 · Personalized Home
+- Added opt-in, category-only OpenAI recommendations and moved the standing writing prompt into Reflect. See `docs/change-summary.md` and `designchoices.md`.
+
 ## 2026-12-30 · Universal photo viewer and editor
 - Unified photo details and editing across Share, Memories, Profile and collections. See `docs/change-summary.md` for scope and checks.
 

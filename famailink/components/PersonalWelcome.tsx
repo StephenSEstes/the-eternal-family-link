@@ -1,8 +1,8 @@
 "use client";
 
 
-import {useEffect,useRef,useState} from "react";
-import {aiNoticeVersion,actions,direction,goals,interests,type Action,type Answers,type Visit,type Photo} from "@/lib/home/welcome";
+import {useEffect,useRef,useState,useImperativeHandle,type Ref} from "react";
+import {aiNoticeVersion,homeNotice,actions,direction,goals,interests,type Action,type Answers,type Visit,type Photo} from "@/lib/home/welcome";
 import "./personal-welcome.css";
 
 type Step="hello"|"interests"|"work"|"goals"|"now"|"ideas"|"photos"|"write"|"review"|"saved";
@@ -23,7 +23,11 @@ function Picture({photo}:{photo:Photo}){
     {photo.name}</span>;
 }
 
-export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string;compose:(text:string)=>void}){
+export type WelcomeActions={open:(to:"ideas"|"write"|"saved"|"photos")=>void};
+export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQuestion,status,reset}:{
+  viewer:string;name:string;compose:(text:string)=>void;ref:Ref<WelcomeActions>;
+  ready:(value:Visit)=>void;question?:string;status:string;reset:()=>void;
+}){
   const [visit,setVisit]=useState<Visit>();
   const [answers,setAnswers]=useState(empty);
   const [step,show]=useState<Step>();
@@ -58,6 +62,15 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
     el.querySelector("h2")?.focus();
   },[step]);
 
+  useEffect(()=>{if(visit)ready(visit);},[visit,ready]);
+  useImperativeHandle(ref,()=>({open(to){
+    if(!visit)return;
+    setError("");ask("");
+    if(!visit.interview){show("hello");return;}
+    if(to==="write"){pick([]);show("write");}
+    else if(to==="photos")void find("");
+    else show(to);
+  }}));
   if(!visit)return error?<button onClick={()=>{setError("");retry(attempt+1);}}>{error} Try again</button>:null;
   const {action,category,prompt}=direction(answers);
   const first=choice?.action??action;
@@ -65,7 +78,7 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
     hello:"Welcome"+(name?", "+name.split(/\s+/)[0]:"")+"!",
     interests:"What do you enjoy?",work:"What do you do for work?",goals:"What would you like to do here?",
     now:"What’s on your mind today?",ideas:"Where would you like to start?",photos:"Which photos take you back?",
-    write:selected.length?(selected.some(p=>p.undated)?"One photo has no date. When was it taken?":"What’s happening here that the photo doesn’t show?"):prompt,
+    write:selected.length?(selected.some(p=>p.undated)?"One photo has no date. When was it taken?":"What’s happening here that the photo doesn’t show?"):homeQuestion||prompt,
     review:"How does this look?",saved:"Your private memories"
   };
   const call=async(op:string,body:object,done:(result:Visit&{suggestion:typeof choice})=>void)=>{
@@ -125,9 +138,20 @@ export function PersonalWelcome({viewer,name,compose}:{viewer:string;name:string
   const back:Partial<Record<Step,Step>>={interests:"hello",work:"interests",goals:"work",now:"goals",photos:"ideas",write:selected.length?"photos":"ideas",review:"write",saved:"ideas"};
   const gallery=<div className="pw-photos">{selected.map(photo=><Picture key={photo.id} photo={photo}/>)}</div>;
   return <section className="pw">
-    <button className="pw-strip" onClick={()=>{setError("");show(visit.interview?"ideas":"hello");}}>
-      <strong>{visit.interview?labels[first]:"Get to know Famailink"}</strong> <span>For you ›</span>
-    </button>
+    {!visit.interview?<button onClick={()=>show("hello")}>Get to know Famailink</button>:
+      <details className="home-personalize">
+        <summary>{status||"Personalize Home"}</summary>
+        <p>OpenAI can choose activities for Home and suggest a question using broad interests, activity types and your recent choices. Names, dates, messages, photos and family records stay in Famailink.</p>
+        <small>{retention}</small>
+        <div className="pw-options">
+          <button disabled={busy} onClick={()=>void call("homeAI",{enabled:visit.interview?.homeAI!==homeNotice,notice:homeNotice},next=>{
+            setVisit(next);setAnswers(next.interview??empty);reset();
+          })}>{visit.interview.homeAI===homeNotice?"Turn off AI for Home":"Turn on AI for Home"}</button>
+          <button onClick={()=>{setAI(false);show("interests");}}>My interests and goals</button>
+          {visit.interview.homeAI===homeNotice&&<button disabled={busy} onClick={reset}>Reset activity preferences</button>}
+        </div>
+        {!step&&error&&<small role="alert">{error}</small>}
+      </details>}
 
     {step&&<dialog ref={dialog} aria-labelledby="pw-title" onCancel={e=>{e.preventDefault();if(!busy)show(undefined);}}>
       <fieldset disabled={busy}>

@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AnnouncementAudience, useAudience } from "./AnnouncementAudience";
 import { MemoryButton } from "./PhotoMemories";
 import { ActionFeedback } from "./ActionFeedback";
-import { PersonalWelcome } from "./PersonalWelcome";
 import { FamailinkChrome } from "./FamailinkChrome";
 import { finishNavigation } from "@/lib/navigation-timing";
 import { InstallFamailink } from "./InstallFamailink";
@@ -36,7 +35,7 @@ function eventInfo(item: EventItem) {
 }
 const groupName = (data: HomeData, id: string) => data.groups.find(g => g.id === id)?.name;
 
-function HomeBoard({ data, show, inboxError, retry,viewer,reviewed }: { data: HomeData; show: (panel: Panel) => void; inboxError:boolean; retry:()=>void;viewer:string;reviewed:Set<string> }) {
+function HomeBoard({ data, show, inboxError, retry,viewer,reviewed,compose }: { compose:(text:string)=>void;data: HomeData; show: (panel: Panel) => void; inboxError:boolean; retry:()=>void;viewer:string;reviewed:Set<string> }) {
   const { today, milestones, items, groups } = data;
   const board=useRef<HTMLDetailsElement>(null);
   const events = items.filter((e): e is EventItem => e.kind === "event");
@@ -51,7 +50,7 @@ function HomeBoard({ data, show, inboxError, retry,viewer,reviewed }: { data: Ho
   const news = useRef<HTMLElement>(null);
 
   return <>
-    <FamilyToday data={data} viewer={viewer} reviewed={reviewed} show={show} inboxError={inboxError} retry={retry} compose={()=>show("message")}
+    <FamilyToday data={data} viewer={viewer} reviewed={reviewed} show={show} inboxError={inboxError} retry={retry} compose={compose}
       calendar={open=>{if(board.current){if(open)master(viewer,"Calendar");board.current.open=open;}}}/>
     <details ref={board} className="today-board" onToggle={e=>{
       if(!e.currentTarget.open&&document.querySelector('.home-paths [aria-label="Plan"][aria-pressed=true]'))
@@ -440,9 +439,6 @@ export function HomeClient({ username, personId, notices, initialData }: {
   return <main className="shell">
     <FamailinkChrome active="home" username={username} personId={personId} unread={data?.inbox?.unread??0}
       highlights={data?agenda(data,reviewed,Date.now()).count:0}/>
-    {data?.welcome && <PersonalWelcome viewer={personId} name={data.viewerName} compose={text=>{
-      review("message");setDraft(text);
-    }}/>}
     <div className="family-home" onTouchStart={e=>{const t=e.touches[0];swipe.current=t?{x:t.clientX,y:t.clientY}:null;}}
       onTouchEnd={e=>{const t=e.changedTouches[0],from=swipe.current;
         if(from&&t&&t.clientX-from.x>Math.max(75,2*Math.abs(t.clientY-from.y))){
@@ -457,7 +453,7 @@ export function HomeClient({ username, personId, notices, initialData }: {
       {life.panel}
       {!data && !error && <ActionFeedback pending="Loading your family calendar…" />}
       {error && <div className="h-tip"><ActionFeedback message={error} error /><button onClick={refresh}>Try again</button></div>}
-      {data && <HomeBoard key={personId} reviewed={reviewed} viewer={personId} inboxError={inboxError} retry={()=>{setInboxError(false);refresh();}} data={data} show={review} />}
+      {data && <HomeBoard compose={text=>{review("message");setDraft(text);}} key={personId} reviewed={reviewed} viewer={personId} inboxError={inboxError} retry={()=>{setInboxError(false);refresh();}} data={data} show={review} />}
       {notices}
       {panel && data && <HomeDialog draft={draft} panel={panel} data={data} viewer={personId} suggest={life.suggest} close={() => setPanel(null)}
         sent={result => { setPanel(null); setMessage(result); }}
