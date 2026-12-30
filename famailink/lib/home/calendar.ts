@@ -4,12 +4,14 @@ import type { ConnectionStep } from "./connections";
 export type HomePerson = { id: string; name: string; relation: string; subscribed: boolean };
 export type Profile = HomePerson & {
   inShareDirectory: boolean;
-  canVitals: boolean; canMedia: boolean; birthDate: string; defaultSubscribed: boolean;
+  canVitals: boolean; canMedia: boolean; canStories?:boolean; birthDate: string; defaultSubscribed: boolean;
   connection?: ConnectionStep[];
 };
 export type Couple = { first: string; second: string; date: string };
 export type HomeGroup = { id: string; name: string; size: number };
 export type GroupItem = {
+  plan?:{mine:boolean;revision:number;updated:string;topic:string;through:string;announced:boolean;rsvp:boolean;
+    response:string;reminder:string;photo?:string;photoId?:string};
   id: string; groupId: string; title: string; text: string; author: string; createdAt: string;
 } & ({ kind: "event"; date: string; time: string; location: string; directRecipientId?: string } | { kind: "announcement"; recipients?: string[] });
 export type Milestone = {
@@ -47,8 +49,7 @@ export function validDay(day: string) {
   return Number.isFinite(d.valueOf()) && d.toISOString().startsWith(day);
 }
 
-export function milestonesFor(today: string, viewer: string, profiles: Profile[], couples: Couple[], deceased: Set<string>) {
-  const end = addDays(today, 29);
+export function milestonesFor(today: string, viewer: string, profiles: Profile[], couples: Couple[], deceased: Set<string>, end=addDays(today,29)) {
   const rows: Milestone[] = [];
   const permitted = new Map(profiles.filter(p => p.canVitals).map(p => [p.id, p]));
   function occurrence(original: string) {
@@ -99,7 +100,7 @@ export function parseItem(body: Record<string, unknown>, today: string) {
     return { ...base, kind:"announcement" as const, selection, recipientIds:ids as string[], date:"", time:"", location:"" };
   }
   const date = field("date"), time = field("time"), location = field("location");
-  if (kind !== "event" || !groupId || !validDay(date) || date < today || date > addDays(today, 29)
+  if (kind !== "event" || !groupId || !validDay(date) || date < today
     || (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) || location.length > 90) return null;
   return { ...base, kind:"event" as const, date, time, location };
 }

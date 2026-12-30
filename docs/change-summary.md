@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-30 · Calendar, events and announcements
+- The banner pencil launched a message. The board repeated a narrow rolling grid and agenda, retained expired news, and capped planning at 30 days. Add now opens the same event and news forms from Home, Calendar and a Share topic. Separate month, agenda, current news and history. Move installation to Settings and leave targeted photo help in Play.
+- Add calendar records, recipients with optional responses and reminders, and discussion replies without modifying existing records. Recheck audience and photo permissions. Verify cross-month scheduling, audience review, editing a single announced event, expiry, RSVP, replies, reminders, authorization and deployed navigation.
+
 ## 2026-12-30 · Factual Home briefings and Settings
 - Plan displayed a generic instruction because the model was asked for one. Limit its calendar output to an eligible priority and assemble highlights from permitted dates. Check shared birthdays, age visibility, conflicts, fallback and the actual calendar.
 - Remove the duplicate Home disclosures. Keep the calendar drill-down, put ongoing AI choices under Settings, and give Home activities a relevant reason and action. Verify opt-in, opt-out, reset, return navigation and mobile layout.

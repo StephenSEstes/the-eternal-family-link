@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Private photo URLs require the viewer's session. */
 "use client";
+import {CalendarAdd,type Creation} from "./CalendarAdd";
 import {PersonalWelcome,type WelcomeActions} from "./PersonalWelcome";
 import {ShareDialog} from "./ShareUI";
 import {FamilyQuiz,type RoundNavigation} from "./FamilyQuiz";
@@ -8,7 +9,7 @@ import {PhotoViewer} from "./PhotoMemories";
 import {useHomeIdeas} from "./HomeDiscoveries";
 import {recentActions,type Activity,type Discovery} from "@/lib/home/discover";
 import {master} from "./FeatureProgress";
-import {agenda,noticeKey} from "@/lib/home/deck";
+import {agenda,noticeKey,reminderDue} from "@/lib/home/deck";
 import {HomeIcon} from "./HomeArt";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -29,8 +30,8 @@ function chatCard(chat:HomeChat):Card {
     heading:chat.direct?"Message from "+chat.label:chat.label,detail:chat.direct?"":chat.title,
     href:"/conversations?"+query,action:"Read & reply"};
 }
-export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,reviewed}:{
-  viewer:string;reviewed:Set<string>;
+export function FamilyToday({data,show,calendar,create,inboxError,retry,compose,viewer,reviewed}:{
+  viewer:string;reviewed:Set<string>;create:(kind:Creation)=>void;
   data:HomeData; show:(item:DateOrNote)=>void; calendar:(open:boolean,item?:DateOrNote)=>void; inboxError:boolean; retry:()=>void;compose:(text:string)=>void;
 }){
   const quiz=useRef<RoundNavigation>(null);
@@ -176,14 +177,14 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
   }
   return <section className="today" aria-label="Home highlights">
     <div className="agenda-row">
-      <button className="agenda-item" onClick={()=>highlight?.kind==="announcement"?show(highlight):calendar(true,highlight)}>
+      <button className="agenda-item" onClick={()=>highlight&&"id" in highlight?show(highlight):calendar(true,highlight)}>
         <HomeIcon kind={highlight?.kind==="announcement"?"speaker":highlight?.kind??"event"} size={22}/>
-        <span>{highlight?<><small>{highlight.kind==="announcement"?"Announcement":daysAhead(data.today,highlight.date)+" · "+format(highlight.date)+
+        <span>{highlight?<><small>{highlight.kind==="announcement"?"Announcement":(reminderDue(highlight,data.today)?"Reminder · ":highlight.kind==="event"&&highlight.plan?.announced?"Event · ":"")+daysAhead(data.today,highlight.date)+" · "+format(highlight.date)+
           (highlight.kind==="event"&&highlight.time?" · "+highlight.time:"")}</small><strong>{highlight.title}</strong></>:
           <><small>Next 30 days</small><strong>{summary.headline}</strong></>}</span><HomeIcon kind="next"/>
       </button>
       {ticker.length>1&&<button aria-label="Next highlight" onClick={()=>setNotice(n=>n+1)}>{notice%ticker.length+1} / {ticker.length}</button>}
-      <button aria-label="New message" onClick={()=>compose("")}><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg></button>
+      <CalendarAdd compact create={create}/>
     </div>
     <div className="path-title"><div><h1>{sections[section]}</h1><small className="h-date">{data.viewerName&&<span className="sr-only">Hello, {data.viewerName.split(/\s+/)[0]}! </span>}{format(data.today)}</small></div>
     <nav aria-label="Home sections" className="home-paths">{sections.map((name,i)=>

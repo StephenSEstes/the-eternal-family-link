@@ -1,5 +1,9 @@
 # Design Choices
 
+## 2026-12-30 · Calendar, events and news
+Steve approved planning beyond the Home summary, reviewed sharing preferences, optional RSVPs, in-app reminders and discussions. Thirty days describes the Home briefing only. It must never cap how far ahead an event can be planned. Month and Agenda share a date context. Show active news and preserve past events and news in History. An event announced to its audience remains one editable item. Standalone announcements have an explicit last display date. Legacy announcements retain their original audience and fall back to the recorded week of visibility when no end date exists.
+Use a single Add menu from Home, the calendar and Share topics. Default family publishing to eligible Home subscribers under sharing preferences. Review names before publishing. Recheck blocks, accounts, subscriptions, media and group or topic access as applicable. Keep replies and opt-in reminders within the app. Never copy Share messages, send push alerts or expand earlier audiences. Move installation to Settings and keep photo help in Play.
+
 ## 2026-12-30 · Home briefing and AI controls
 Steve requested a factual briefing instead of generic suggestions. OpenAI prioritizes broad categories only. Famailink assembles the wording and dates locally, and the same verified facts work offline from AI. Keep activity prompts grounded in the member’s interests, visible family connections or activity. Show the full calendar only on request. Settings owns ongoing Home AI consent, interest editing and activity reset so the Home feed has no configuration rows.
 

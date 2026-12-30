@@ -24,6 +24,13 @@ let host, root, data, writes;
 const click = async el=>{ await act(async()=>{el.click();}); };
 const button = name=>[...host.querySelectorAll("button")].find(b=>b.textContent.trim()===name);
 const submit = async()=>{ await act(async()=>{host.querySelector("form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));}); };
+async function calendar(){
+  await click(host.querySelector('[aria-label="Plan"]'));await click(button("View full calendar"));
+}
+async function add(kind){
+  await click(host.querySelector(".calendar-plus"));
+  await click([...host.querySelectorAll(".calendar-add>button")].find(b=>b.textContent.includes("New "+kind)));
+}
 async function render(){
   const view=await HomePage();
   await act(async()=>root.render(view));
@@ -85,9 +92,10 @@ it("guards the default screen and loads Home for a signed-in member with a profi
   expect(fetch).not.toHaveBeenCalled();
   await render();
   expect(host.textContent).toContain("Hello, Alex!");
-  expect(button("Install Famailink")).toBeTruthy();
+  expect(button("Install Famailink")).toBeUndefined();
+  expect(host.querySelector(".memory-launch")).toBeNull();
   expect(host.querySelector('nav a[href="/"]').textContent).toContain("Home");
-  await click(host.querySelector(".h-entry"));
+  await calendar();await click(host.querySelector(".h-entry"));
   expect(host.querySelector("dialog a").getAttribute("href")).toBe("/tree?personId=a");
   expect(host.querySelector("dialog").textContent).toContain("No photo available");
   expect(host.querySelector("dialog img")).toBeNull();
@@ -109,11 +117,12 @@ it("keeps the Home card short, advances without marking read, and links to the e
   await act(()=>card().dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true})));
   expect(card().textContent).toContain("Memories");
   expect(host.querySelector(".agenda-item").textContent).toContain("Alice’s birthday");
-  expect(host.querySelector(".h-entry").textContent).toContain("Alice");
+  expect(host.querySelector(".h-entry")).toBeNull();
   expect(writes).toEqual([]);
   expect(host.querySelector(".today-board").hidden).toBe(true);
   await click(host.querySelector(".agenda-item"));
-  expect(host.querySelector(".month-days .birthday").textContent).toContain("Alice Turns 30");
+  expect(host.querySelector(".h-entry").textContent).toContain("Alice");
+  expect(host.querySelector(".h-entry").textContent).toContain("Turns 30");
   expect(host.querySelector(".today-board").hidden).toBe(false);
 });
 it("keeps consent and activity reset in Settings and reflects saved changes only",async()=>{
@@ -298,7 +307,7 @@ it("shows a named connection immediately and keeps it if the private image fails
   data.milestones[0].photo={url:"/api/media/object?key=portrait",headshot:true};
   await render();
   expect(host.querySelector(".h-portrait")).toBeNull();
-  await click(host.querySelector(".h-entry"));
+  await calendar();await click(host.querySelector(".h-entry"));
   const dialog=host.querySelector("dialog"), img=dialog.querySelector("img");
   expect(img.getAttribute("src")).toBe("/api/media/object?key=portrait");
   expect(dialog.textContent).toContain("Loading photo");
@@ -311,7 +320,7 @@ it("labels a family image and leaves the anniversary dialog alone",async()=>{
   data.milestones[0].photo={url:"/api/media/object?key=family",headshot:false};
   data.milestones.push({...data.milestones[0],title:"Anniversary",kind:"anniversary"});
   await render();
-  await click(host.querySelector(".h-entry"));
+  await calendar();await click(host.querySelector(".h-entry"));
   await act(async()=>host.querySelector("dialog img").dispatchEvent(new Event("load")));
   expect(host.querySelector("dialog").textContent).toContain("Family photo");
   await click(host.querySelector('[aria-label="Close"]'));
@@ -328,7 +337,7 @@ const sent=()=>Response.json({conversation:{conversationId:"topic"}});
 it("opens an editable birthday greeting and uses only the exact pair on send",async()=>{
   data.milestones[0].directRecipientId="a";
   await render();
-  await click(host.querySelector(".h-entry"));
+  await calendar();await click(host.querySelector(".h-entry"));
   await click(button("Send birthday message"));
   const draft=host.querySelector("dialog textarea");
   expect(draft.value).toContain("Happy birthday");
@@ -347,7 +356,7 @@ it("opens an editable birthday greeting and uses only the exact pair on send",as
 it("keeps a private event draft private even on failure, then retries to the author",async()=>{
   eventData();
   await render();
-  await click(host.querySelector(".h-entry"));
+  await calendar();await click(host.querySelector(".h-entry"));
   await click(button("Message Alice privately"));
   const draft=host.querySelector("dialog textarea");
   draft.value="Can I arrive early?";
@@ -365,7 +374,7 @@ it("uses the original event group, names the audience and blocks a second send",
   eventData();
   data.groups.unshift({id:"other",size:3,name:"Other"});
   await render();
-  await click(host.querySelector(".h-entry"));
+  await calendar();await click(host.querySelector(".h-entry"));
   await click(button("Message entire group"));
   expect(host.querySelector("dialog").textContent).toContain("Family (2 members)");
   await submit();
@@ -395,15 +404,17 @@ it("keeps the group option when the author cannot receive a direct message",asyn
   eventData();
   delete data.items[0].directRecipientId;
   await render();
-  await click(host.querySelector(".h-entry"));
+  await calendar();await click(host.querySelector(".h-entry"));
   expect(button("Message Alice privately")).toBeUndefined();
   expect(button("Message entire group")).toBeTruthy();
 });
 it("keeps a failed event draft and reuses its id on retry",async()=>{
-  await render();await click(button("Add event"));
+  await render();await add("event");
   const f=host.querySelector("form");
   f.elements.title.value="Dinner";
   f.elements.groupId.value="family";
+  await act(async()=>f.elements.groupId.dispatchEvent(new Event("change",{bubbles:true})));
+  await submit();expect(writes).toHaveLength(0);expect(host.querySelector(".cal-review").textContent).toContain("Alice");
   fetch.mockImplementationOnce(async(url,opts)=>{writes.push(JSON.parse(opts.body));throw new TypeError("offline");});
   await submit();
   expect(host.textContent).toContain("ready to retry");
@@ -415,19 +426,20 @@ it("keeps a failed event draft and reuses its id on retry",async()=>{
   expect(host.textContent).toContain("Event added.");
 });
 it("submits only changed update preferences and renders a refreshed calendar",async()=>{
-  await render();await click(button("Manage subscriptions"));
+  await render();await calendar();await click(button("Manage subscriptions"));
   await click(host.querySelector('[name="follow:a"]'));
   data={...data,milestones:[]};
   await submit();
   expect(writes[0].changes).toEqual([{id:"a",subscribed:false}]);
-  expect(host.textContent).toContain("No upcoming dates");
+  await calendar();expect(host.textContent).toContain("No upcoming dates");
 });
 it("shows load failure, retries and posts to subscribers without a group",async()=>{
   fetch.mockRejectedValueOnce(Error("unavailable"));await render();
   await click(button("Try again"));
-  await click(button("Post"));
+  await add("announcement");
   const f=host.querySelector("form");
-  f.elements.title.value="News";expect(f.elements.groupId).toBeUndefined();f.elements.text.value="Welcome!";
+  f.elements.title.value="News";expect(f.elements.groupId.value).toBe("");f.elements.text.value="Welcome!";
+  await submit();expect(writes).toHaveLength(0);
   await submit();
   expect(writes[0]).toMatchObject({recipientIds:["a"],kind:"announcement",text:"Welcome!"});
   expect(host.textContent).toContain("Announcement posted.");

@@ -16,6 +16,8 @@ beforeEach(()=>{
   homeProfiles.mockResolvedValue([{id:"member",name:"Member",birthDate:"1995-01-01"}, {id:"alice",name:"A",canVitals:false,subscribed:true,defaultSubscribed:true,birthDate:"1950-01-12"}]);
   db=new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE people(person_id TEXT,display_name TEXT,first_name TEXT,last_name TEXT);
+    CREATE TABLE famailink_calendar_items(item_id,author_id,thread_id,topic_id,updated_at);
+    CREATE TABLE famailink_calendar_members(item_id,person_id,rsvp,remind_days);
     CREATE TABLE attributes(entity_type TEXT,entity_id TEXT,attribute_type TEXT,attribute_type_category TEXT);
     CREATE TABLE households(household_id TEXT,husband_person_id TEXT,wife_person_id TEXT,married_date TEXT);
     CREATE TABLE share_threads(thread_id TEXT, family_group_key TEXT,audience_type TEXT,thread_status TEXT,audience_label TEXT);

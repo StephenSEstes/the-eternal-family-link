@@ -8,8 +8,8 @@ import {
   listRelationshipsLite,
 } from "@/lib/family/store";
 import { listBlockedPersonIds } from "@/lib/access/blocks";
-import { subscriptionRules } from "@/lib/access/store";
-import { evaluateSubscriptionDefault } from "@/lib/access/preview";
+import { listShareDefaults,listSharePersonExceptions,subscriptionRules } from "@/lib/access/store";
+import { evaluateSharingScopes,evaluateSubscriptionDefault } from "@/lib/access/preview";
 import { buildDirectory, recipients, type Selection } from "./audience";
 import type { GroupItem, HomePerson } from "./calendar";
 
@@ -18,7 +18,7 @@ export const enabled = `SELECT a.person_id FROM famailink_app_access a WHERE a.i
   AND EXISTS (SELECT 1 FROM user_access u WHERE u.person_id=a.person_id
     AND LOWER(TRIM(NVL(u.is_enabled,'TRUE'))) IN ('true','1','y','yes'))`;
 
-export async function announcementDirectory(author: string) {
+export async function announcementDirectory(author: string, preferences=false) {
   const [people, edges, blocked, rows] = await Promise.all([
     listPeopleLite(),
     listRelationshipsLite(),
@@ -46,10 +46,15 @@ export async function announcementDirectory(author: string) {
     list.push(row);
     byViewer.set(row.SUBSCRIBER, list);
   }
+  const [ownerDefaults,ownerPersonExceptions]=preferences?
+    await Promise.all([listShareDefaults(author),listSharePersonExceptions(author)]):[[],[]];
+  const forward=preferences?computeTreeHitsForViewer(author,graph):null;
   const eligible = new Set<string>();
   for (const [viewer, rules] of byViewer) {
     if (viewer === author || blocked.includes(viewer)) continue;
     const hits = computeTreeHitsForViewer(viewer, graph).get(author);
+    if(preferences&&!evaluateSharingScopes({ownerPersonId:author,viewerPersonId:viewer,ownerDefaults,ownerPersonExceptions,
+      viewerHitsFromOwner:forward?.get(viewer),ownerIsExtended:!!hits?.has("extended_family")}).stories.allowed)continue;
     const exception = rules[0].EFFECT?.toLowerCase();
     if (
       hits &&
@@ -128,7 +133,7 @@ export async function publishAnnouncement(viewer: string, item: Notice) {
   });
 }
 
-export async function personalAnnouncements(viewer: string, people: HomePerson[]): Promise<GroupItem[]> {
+export async function personalAnnouncements(viewer: string, people: HomePerson[], history=false): Promise<GroupItem[]> {
   // Only current, unblocked subscriptions from the live Home read may qualify.
   const followed = people.filter((p) => p.subscribed).map((p) => p.id);
   const binds: Record<string, string> = { viewer };
@@ -157,7 +162,7 @@ export async function personalAnnouncements(viewer: string, people: HomePerson[]
         COALESCE(p.display_name,p.first_name,r.person_id) AS recipient
       FROM notices n JOIN people author ON author.person_id=n.author_person_id
       LEFT JOIN famailink_announcement_recipients r ON n.author_person_id=:viewer AND r.item_id=n.item_id
-      LEFT JOIN people p ON p.person_id=r.person_id WHERE n.rn<=20 ORDER BY n.rn,recipient`,
+      LEFT JOIN people p ON p.person_id=r.person_id ${history?"":"WHERE n.rn<=20"} ORDER BY n.rn,recipient`,
       binds,
       format,
     );

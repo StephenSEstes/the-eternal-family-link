@@ -38,7 +38,8 @@ it("requires a subscription and Vitals for a birthday, both Vitals grants and at
 it("accepts only bounded event data or a nonempty announcement", () => {
   const item={ id:crypto.randomUUID(), kind:"event",groupId:"g", title:" Dinner ", date: "2027-01-18", time:"18:30" };
   expect(parseItem(item,today).title).toBe("Dinner");
-  for (const invalid of [{id:"1"},{groupId:""},{title:" "},{date:"2027-01-19"},{date:"2026-12-19"},
+  expect(parseItem({...item,date:"2028-02-29"},today).date).toBe("2028-02-29");
+  for (const invalid of [{id:"1"},{groupId:""},{title:" "},{date:"2027-02-29"},{date:"2026-12-19"},
     {date:"2026-12-32"},{time:"24:00"},{text:".".repeat(501)},{kind:"announcement"},{kind:"unknown"}]) {
     expect(parseItem({...item,...invalid},today)).toBeNull();
   }

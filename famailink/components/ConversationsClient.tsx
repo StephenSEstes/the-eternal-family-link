@@ -1,5 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- Private media URLs require the signed-in viewer. */
 "use client";
+import {PlanComposer,type Draft as CalendarDraft} from "./PlanComposer";
+import {todayInZone} from "@/lib/home/calendar";
+import "@/app/home.css";
 import {Faces,Portrait,readerNames,readersFor,relationship} from "./ConversationAudience";
 import {ShareInbox} from "./ShareInbox";
 import {ConversationPicker,type NewChat} from "./ConversationPicker";
@@ -262,6 +265,7 @@ export function ConversationsClient({
   const [initialMessage, setInitialMessage] = useState("");
   const [menu,setMenu]=useState<"settings"|"options"|"access"|"topics"|null>(null);
   const [memberGroup,setMemberGroup]=useState("");
+  const [calendarDraft,plan]=useState<CalendarDraft>();
   const life=useLifeSuggestion(session.personId);
   const [drafts,setDrafts]=useState<Record<string,string>>({});
   const [replies,setReplies]=useState<Record<string,string>>({});
@@ -1406,11 +1410,17 @@ export function ConversationsClient({
           <button onClick={()=>{setMenu(null);setNewTopicOpen(true);}}><Icon name="plus" />New topic</button>
         </div>
       </ShareDialog>}
+      {calendarDraft&&<div className="family-home"><PlanComposer draft={calendarDraft} viewer={session.personId} groups={[]}
+        today={todayInZone(Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC")} close={()=>plan(undefined)}
+        suggest={life.suggest} saved={message=>{setStatus({tone:"info",message});plan(undefined);}}/></div>}
       {menu==="options" && selectedCircle && <ShareDialog title={selectedConversation?.title || selectedCircle.title} close={()=>setMenu(null)}>
         <div className="chat-menu">
           <button onClick={()=>setMenu("access")}><Icon name="people" />Group access and notifications</button>
           <button disabled={loadingConversations || loadingPosts} onClick={()=>{setMenu(null);setStatus(null);setListRefresh(v=>v+1);setThreadRefresh(v=>v+1);}}><Icon name="refresh" />Refresh</button>
           {selectedConversation ? <>
+            {activeThreadId&&(["event","announcement"] as const).map(kind=><button key={kind} onClick={()=>{
+              setMenu(null);plan({kind,source:{thread:selectedCircleId,topic:activeThreadId,name:selectedConversation.title}});
+            }}>＋ New {kind}</button>)}
             <button onClick={()=>{setMenu(null);setManagementDialog({kind:"conversation-name",conversation:selectedConversation,value:selectedConversation.title});}}><Icon name="edit" />Rename conversation</button>
             {!selectedConversation.origin&&!conversations.some(t=>t.origin?.parent===activeThreadId)&&
               <button className="danger-button" onClick={()=>{setMenu(null);setManagementDialog({kind:"delete-conversation",conversation:selectedConversation});}}>Delete conversation</button>}

@@ -1,4 +1,5 @@
 import "server-only";
+import {planRows,projectPlans} from "./plans.server";
 import { homeInbox, inboxSql, memberGroups } from "./inbox.server";
 import { enabled as enabledMembersSql, personalAnnouncements, publishAnnouncement } from "./announcements.server";
 import oracledb from "oracledb";
@@ -46,13 +47,13 @@ async function calendarInputs(viewer: string) {
   });
 }
 
-async function readCalendar(viewer: string, today: string) {
+async function readCalendar(viewer: string, today: string,end:string,history:boolean) {
   const [profiles, { welcome, couples, deceased, active }] = await Promise.all([homeProfiles(viewer), calendarInputs(viewer)]);
   const viewerName = profiles.find(p => p.id === viewer)?.name ?? "";
   const people = profiles.filter(p => p.id !== viewer).map(({ id, name, subscribed, relation }) =>
     ({ id, name, subscribed, relation })).sort((a,b) => a.name.localeCompare(b.name));
   const directRecipients = new Set<string>();
-  const dates = milestonesFor(today, viewer, profiles, couples, deceased);
+  const dates = milestonesFor(today, viewer, profiles, couples, deceased,end);
   for (const p of profiles) {
     if (p.inShareDirectory && p.id !== viewer && active.has(p.id) && !deceased.has(p.id)) directRecipients.add(p.id);
   }
@@ -94,11 +95,11 @@ async function readCalendar(viewer: string, today: string) {
     }
     return dates;
   });
-  const [milestones, notices] = await Promise.all([datesPromise, personalAnnouncements(viewer, people)]);
-  return { ...(welcome ? {welcome} : {}), viewerName, people, milestones, directRecipients, notices };
+  const [milestones, notices] = await Promise.all([datesPromise, personalAnnouncements(viewer, people,history)]);
+  return { ...(welcome ? {welcome} : {}), viewerName, people, milestones, profiles,directRecipients, notices };
 }
 
-async function readGroups(viewer: string, today: string) {
+async function readGroups(viewer: string, today: string,lastDay:string,history:boolean) {
   return withConnection(async connection => {
     const result = await connection.execute(
       `WITH ${memberGroups}, ${inboxSql}, visible_items AS (
@@ -107,7 +108,7 @@ async function readGroups(viewer: string, today: string) {
         WHERE i.item_kind = 'announcement' OR i.event_day BETWEEN :today AND :lastDay
       ), feed AS (
         SELECT thread_id,item_id,NULL AS conversation_id FROM visible_items
-        WHERE item_kind='event' OR position_no<=20
+        ${history?"":"WHERE item_kind='event' OR position_no<=20"}
         UNION ALL
         SELECT thread_id,NULL,conversation_id FROM unread_topics
       )
@@ -121,7 +122,7 @@ async function readGroups(viewer: string, today: string) {
       LEFT JOIN visible_items i ON i.item_id=f.item_id AND i.thread_id=g.thread_id
       LEFT JOIN unread_topics u ON u.conversation_id=f.conversation_id AND u.thread_id=g.thread_id
       LEFT JOIN people p ON p.person_id = i.author_person_id
-      ORDER BY i.created_at DESC, i.item_id`, { viewer, today, lastDay: addDays(today, 29) }, format);
+      ORDER BY i.created_at DESC, i.item_id`, { viewer, today, lastDay }, format);
     const groups = new Map<string, HomeGroup>();
     const items: GroupItem[] = [];
     for (const row of result.rows as Row[]) {
@@ -134,19 +135,20 @@ async function readGroups(viewer: string, today: string) {
       else items.push({ ...base, kind: "event", directRecipientId: row.AUTHOR_PERSON_ID ?? undefined,
         date: row.EVENT_DAY!, time: row.EVENT_TIME ?? "", location: row.LOCATION_LABEL ?? "" });
     }
-    return { inbox:homeInbox(result.rows as Row[]), items, groups: [...groups.values()].sort((a,b) => a.name.localeCompare(b.name)) };
+    const plans=await planRows(connection,viewer);
+    return {plans, inbox:homeInbox(result.rows as Row[]), items, groups: [...groups.values()].sort((a,b) => a.name.localeCompare(b.name)) };
   });
 }
 
-export async function readHome(viewer: string, today: string): Promise<HomeData> {
-  const [{ directRecipients, notices, ...calendar }, groups] = await Promise.all([readCalendar(viewer, today), readGroups(viewer, today)]);
+export async function readHome(viewer: string, today: string, end=addDays(today,29),history=false): Promise<HomeData> {
+  const [{ directRecipients, notices,profiles, ...calendar }, {plans,...groups}] = await Promise.all([readCalendar(viewer,today,end,history),readGroups(viewer,history?"0001-01-01":today,end,history)]);
   for (const item of groups.items) {
     if (item.kind === "event" && item.directRecipientId && !directRecipients.has(item.directRecipientId)) {
       delete item.directRecipientId;
     }
   }
   const items = [...groups.items.filter(i=>i.kind==="event"), ...[...notices,...groups.items.filter(i=>i.kind==="announcement")]
-    .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,20)];
+    .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,history?undefined:20),...projectPlans(plans,viewer,profiles)];
   return { today, ...calendar, ...groups, items };
 }
 

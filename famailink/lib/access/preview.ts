@@ -153,7 +153,7 @@ function evaluateShareDefaultScope(
   };
 }
 
-function evaluateSharingScopes(input: {
+export function evaluateSharingScopes(input: {
   viewerPersonId: string;
   ownerPersonId: string;
   ownerDefaults: ShareDefaultRule[];
@@ -421,7 +421,7 @@ export async function homeProfiles(viewerPersonId: string): Promise<Profile[]> {
       subscribed: preview.subscription.isSubscribed,
       defaultSubscribed: evaluateSubscriptionDefault(state.subscriptionDefaults, hits).allowed,
       canVitals, birthDate: canVitals ? person.birthDate : "",
-      canMedia: preview.sharing.scopes.media.allowed,
+      canMedia: preview.sharing.scopes.media.allowed, canStories:preview.sharing.scopes.stories.allowed,
     });
   }
   const connection = familyConnections(viewerPersonId, state.graph, new Set(rows.map(p => p.id)));

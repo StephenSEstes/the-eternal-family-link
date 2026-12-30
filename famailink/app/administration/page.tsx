@@ -11,6 +11,7 @@ import { listConversationCirclesForPerson } from "@/lib/conversations/store";
 import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
 import { PushNotificationsControl } from "@/components/PushNotificationsControl";
 import { VisionUsage } from "@/components/VisionUsage";
+import { InstallFamailink } from "@/components/InstallFamailink";
 import { PersonalWelcome } from "@/components/PersonalWelcome";
 import { FeatureProgress } from "@/components/FeatureProgress";
 import { Blocked, MutedGroups } from "@/components/SettingsControls";
@@ -44,6 +45,7 @@ export default async function AdministrationPage({searchParams}:{searchParams:Pr
         {row("home","Manage AI recommendations, interests and recent activity on Home.")}
         {row("security",pilot?"Manage your passkey and sign-in options.":"View your sign-in details and password help.")}
         {row("tutorials","Manage tutorial mode for each feature on this device.")}
+        <InstallFamailink/>
         {admin && row("admin","Manage accounts, usage, imports and invitations.")}
       </>;
       case "access":return <>

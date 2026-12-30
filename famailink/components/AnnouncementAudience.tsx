@@ -10,9 +10,9 @@ import {
   type Selection,
 } from "@/lib/home/audience";
 
-export function useAudience(active: boolean) {
+export function useAudience(active: boolean,thread="",topic="") {
   const [directory, setDirectory] = useState<Directory | null>(null);
-  const [selection, setSelection] = useState(initialSelection);
+  const [selection, setSelection] = useState({...initialSelection,side:"everyone"});
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const reload = () => {
@@ -23,19 +23,22 @@ export function useAudience(active: boolean) {
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    void fetch("/api/home?audience=1", { cache: "no-store", signal: controller.signal })
+    void fetch("/api/home/plans?"+new URLSearchParams({audience:"1",thread,topic}), { cache: "no-store", signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw Error();
         const data: Directory = await r.json();
-        if (!controller.signal.aborted) setDirectory(data);
+        if (!controller.signal.aborted){
+          setSelection({...initialSelection,side:data.sides.some(s=>s.id==="everyone")?"everyone":"mine"});
+          setDirectory(data);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [active, version]);
+  }, [active, version,thread,topic]);
   const selected = directory ? recipients(directory, selection) : [];
-  return { directory, selection, setSelection, failed, reload, selected };
+  return { thread,directory, selection, setSelection, failed, reload, selected };
 }
 
 export function AnnouncementAudience({ value }: { value: ReturnType<typeof useAudience> }) {
@@ -44,15 +47,15 @@ export function AnnouncementAudience({ value }: { value: ReturnType<typeof useAu
   if (failed)
     return (
       <div role="alert">
-        Subscribers couldn’t load.{" "}
+        Recipients couldn’t load.{" "}
         <button type="button" onClick={reload}>
           Retry
         </button>
       </div>
     );
-  if (!directory) return <p role="status">Finding your subscribers…</p>;
+  if (!directory) return <p role="status">Checking who can receive this…</p>;
   if (!directory.people.length)
-    return <p>No eligible subscribers yet. Only people following you can receive announcements.</p>;
+    return <p>No eligible recipients. Choose another audience or check sharing preferences.</p>;
   const set = (patch: Partial<Selection>) => setSelection({ ...s, ...patch });
   const included = new Set(selected.map((p) => p.id));
   const excluded = directory.people.filter((p) => s.exclude.includes(p.id));
@@ -61,7 +64,7 @@ export function AnnouncementAudience({ value }: { value: ReturnType<typeof useAu
   const remove = (id: string) => set({ add: s.add.filter((x) => x !== id), exclude: [...s.exclude, id] });
   return (
     <div className="announcement-picker">
-      <label>
+      {!value.thread&&<label>
         Family
         <select value={s.side} onChange={(e) => set({ side: e.target.value })}>
           {!directory.sides.some((side) => side.id === s.side) && (
@@ -73,7 +76,7 @@ export function AnnouncementAudience({ value }: { value: ReturnType<typeof useAu
             </option>
           ))}
         </select>
-      </label>
+      </label>}
       {s.side !== "everyone" && (
         <>
           <label>
@@ -117,7 +120,7 @@ export function AnnouncementAudience({ value }: { value: ReturnType<typeof useAu
         </>
       )}
       <small>
-        Only your subscribers can receive this. Individual changes stay in place when you switch audiences.
+        {value.thread?"Only the selected members will see this on Home.":"Only subscribers allowed by your story sharing preferences can receive this."}
       </small>
       {!!excluded.length && (
         <div className="announcement-excluded">
@@ -132,7 +135,7 @@ export function AnnouncementAudience({ value }: { value: ReturnType<typeof useAu
       <details open={s.scope === "individual" || undefined}>
         <summary>Review or adjust recipients ({selected.length})</summary>
         <label>
-          Find a subscriber
+          Find a recipient
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="h-options">
@@ -158,7 +161,7 @@ export function AnnouncementAudience({ value }: { value: ReturnType<typeof useAu
       <small aria-live="polite">
         {selected.length
           ? selected.length + " selected. Only you can see the recipient list."
-          : "Select at least one subscriber."}
+          : "Select at least one recipient."}
       </small>
     </div>
   );
