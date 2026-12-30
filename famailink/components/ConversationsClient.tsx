@@ -13,6 +13,8 @@ import { startNavigation } from "@/lib/navigation-timing";
 
 import { type CSSProperties, type ChangeEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
+import {PhotoCollections} from "./PhotoCollections";
+import {collectionRequest} from "./PhotoNotes";
 import { PhotoMemories } from "./PhotoMemories";
 import { useLifeSuggestion } from "./LifeSuggestion";
 import { ShareSettings } from "./ShareSettings";
@@ -330,6 +332,25 @@ export function ConversationsClient({
   }, [needsDirectory, directory, retryDirectory]);
   const selectedConversation = useMemo(() => conversations.find((conversation) => conversation.conversationId === selectedConversationId) ?? null, [conversations, selectedConversationId]);
   const activeThreadId = selectedConversation?.circleId === selectedCircleId ? selectedConversation.conversationId : "";
+  const [photoTools,tools]=useState<{topic:string;show:boolean;saved:string[]}>();
+  const [savingPhoto,marking]=useState(false);
+  const photosLoaded=posts.filter(p=>p.media?.mediaKind==="image"&&!p.referenceOnly).length;
+  useEffect(()=>{
+    if(!activeThreadId||loadedThreadId!==activeThreadId||(!photosLoaded&&!older))return;
+    let live=true;
+    collectionRequest(session.personId,"status",{thread:selectedCircleId,topic:activeThreadId})
+      .then(r=>{if(live)tools({...r,topic:activeThreadId});}).catch(()=>{});
+    return ()=>{live=false;};
+  },[session.personId,activeThreadId,selectedCircleId,loadedThreadId,photosLoaded,older]);
+  const photoStatus=photoTools?.topic===activeThreadId?photoTools:undefined;
+  async function bookmark(ids:string[],save:boolean){
+    if(!photoStatus||savingPhoto)return;
+    marking(true);
+    try{
+      await collectionRequest(session.personId,"bookmark",{thread:selectedCircleId,topic:activeThreadId,posts:ids,save});
+      tools({...photoStatus,saved:save?[...new Set([...photoStatus.saved,...ids])]:photoStatus.saved.filter(id=>!ids.includes(id))});
+    }catch{window.alert("Couldn’t update Memories. Please try again.");}finally{marking(false);}
+  }
   const activeGroupUnread = activeThreadId ? conversations.reduce((sum, thread) => sum + thread.unreadCount, 0) : null;
   const threadMembers = useMemo(() => {
     const next: ThreadDisplayMember[] = [];
@@ -1180,6 +1201,8 @@ export function ConversationsClient({
           <Icon name="next" size={16}/>
         </button>
       </h1>
+      {activeThreadId&&loadedThreadId===activeThreadId&&(photosLoaded>=2||((photosLoaded>0||older)&&photoStatus?.show))&&
+        <PhotoCollections key={activeThreadId} viewer={session.personId} thread={selectedCircleId} topic={activeThreadId}/>}
       <button className="chat-icon" aria-haspopup="dialog" disabled={busy} aria-label={selectedConversationId?"Conversation options":"Group options"} onClick={()=>setMenu("options")}><Icon name="menu" /></button>
     </div>
     {selectedConversationId && <nav className="chat-topics" aria-label="Conversations">
@@ -1242,7 +1265,7 @@ export function ConversationsClient({
           {loadingConversations || loadingPosts || loadedThreadId !== activeThreadId || !selectedConversation ?
             <div>{(loadingConversations || loadingPosts) && <ActionFeedback pending={loadingConversations?"Loading conversations…":"Loading messages…"} />}</div> :
             <ShareThread key={activeThreadId} viewer={session.personId} members={memberList} posts={posts} memberStyle={styleFor}
-              topicActions={topicActions} focus={focus}
+              topicActions={topicActions} focus={focus} savedPhotos={photoStatus?.saved} savingPhoto={savingPhoto} bookmark={bookmark}
               source={activeThreadId===startConversationId&&sourcePost&&sourceReply?{post:sourcePost,reply:sourceReply}:undefined}
               unread={selectedConversation.unreadCount} lastRead={selectedConversation.memberLastReadAt}
               busy={busy} loading={loadingPosts} paging={paging} older={older} earlier={earlierMessages} onRead={acknowledge}

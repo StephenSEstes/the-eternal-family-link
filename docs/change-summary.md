@@ -1,5 +1,10 @@
 # Change Summary
 
+## 2026-12-29 · Photo sharing, recognition and collections
+- Adding a photo in Memories or Profile previously saved it only for its owner. The upload and image routes had no audience mode. New uploads use live Photos and videos preferences. Owners can share older uploads explicitly.
+- Share reloaded reference images at each comparison. Reuse encrypted confirmed tags in the same topic and retain the separate owner library. Support saved views, context, stories, comments, bookmarks and typed collections with source access checks.
+- Apply [the additive migration](../famailink/migrations/2026-12-30-photo-sharing.sql) before deployment. Verify allowed and denied reads, revocation, matching across distinct photos, no match, tag removal, collections and topic access. Run deployed navigation checks. See [design choices](../designchoices.md).
+
 ## 2026-12-29 · Reuse confirmed faces in private photos
 - With four tagged photos the oldest disappeared from consideration. Reversing two examples of one person changed a match to a miss. Private review selected three photos and kept only the first example and first qualifying detection.
 - With a dedicated key and explicit consent, retain encrypted SFace measurements alongside confirmed private tags. Compare all eligible examples per person. Require a clear winner across identities and competing faces. Convert at most three older tagged photos per analysis. Tag removal clears its stored reference. No schema migration, shared matching change or automated scan.

@@ -1,6 +1,7 @@
 import "server-only";
 import { faceVectors, type Landmark } from "./face-comparison.server";
-import { addExample, type PrivateHistory } from "./private-face-library.server";
+import { withConnection } from "@/lib/oci/client";
+import { addExample, faceKey, topicLibrary, type PrivateHistory } from "./private-face-library.server";
 import sharp from "sharp";
 import exifr from "exifr";
 import { composeRequest, DefaultRequestSigner, FetchHttpClient } from "oci-common";
@@ -141,6 +142,48 @@ async function referenceFaces(viewer: string, bytes: Buffer, tags: Region[], req
   return describe(image, scene.detectedFaces ?? [], tags);
 }
 
+async function reuseTopic(viewer:string,row:Row,bytes:Buffer,faces:Suggestions["faces"],detections:Detection[],key:Buffer){
+  const [people,refs,detected]=await Promise.all([photoPeople(viewer,row.THREAD_ID),referencePhotos(viewer,row),describe(bytes,detections)]);
+  const allowed=new Set(people.map(p=>p.personId));
+  const library=(ref:Row)=>topicLibrary(key,row.THREAD_ID,row.CONVERSATION_ID,ref.FILE_ID,Number(ref.REVISION||0));
+  const current=library(row);
+  const vectors=faces.map(face=>at(face,detected));
+  vectors.forEach((v,i)=>{if(v)faces[i].receipt=current.receipt(faces[i],v);});
+  const history:PrivateHistory=new Map();
+  const pending=new Map<string,Row[]>();
+  const box=(r:Row)=>({personId:r.PERSON_ID,x:Number(r.CENTER_X),y:Number(r.CENTER_Y),width:Number(r.FACE_WIDTH),height:Number(r.FACE_HEIGHT)});
+  for(const ref of refs){
+    if(!allowed.has(ref.PERSON_ID))continue;
+    const lib=library(ref);
+    let record;
+    try{record=JSON.parse(ref.FACE_RECORD||"{}");}catch{continue;}
+    const tag={...record,...box(ref)};
+    const saved=lib.example(tag);
+    if(saved)addExample(history,tag.personId,saved);
+    else if(lib.needsCheck(tag)&&(pending.has(ref.FILE_ID)||pending.size<3)){
+      const group=pending.get(ref.FILE_ID)??[];
+      if(!group.some(r=>r.PERSON_ID===ref.PERSON_ID))group.push(ref);
+      pending.set(ref.FILE_ID,group);
+    }
+  }
+  for(const [fileId,group] of pending){
+    const ref=group[0],lib=library(ref),tags=group.map(box);
+    try{
+      const examples=await measureConfirmed(viewer,{bytes:await original(ref),faces:tags});
+      for(const [i,tag] of tags.entries()){
+        const {checked,measurement}=lib.enroll(tag,examples[i]);
+        const result=await withConnection(async db=>db.execute(
+          `UPDATE famailink_photo_faces SET face_record=:record WHERE file_id=:fileId AND person_id=:person
+            AND EXISTS (SELECT 1 FROM famailink_photo_reviews WHERE file_id=:fileId AND revision=:rev)`,
+          {record:JSON.stringify({checked,measurement}),fileId,person:tag.personId,rev:Number(ref.REVISION)},{autoCommit:true}));
+        const vector=examples[i];
+        if(result.rowsAffected===1&&vector)addExample(history,tag.personId,vector);
+      }
+    }catch{break;}
+  }
+  privateSuggestions(vectors,history).forEach((person,i)=>{if(person)faces[i].suggestion=person;});
+}
+
 async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Suggestions["faces"], detections: Detection[]) {
   const [people, refs] = await Promise.all([
     photoPeople(viewer, row.THREAD_ID),
@@ -273,6 +316,7 @@ export async function analyzeMemory(
   row: Row,
   match: boolean,
   landmarks = false,
+  remember = false,
 ): Promise<Suggestions> {
   const data = await original(row);
   const exif = await exifr
@@ -378,7 +422,10 @@ export async function analyzeMemory(
     }
     if (match && count) {
       try {
-        await matchNames(viewer, row, bytes, result.faces, scene.detectedFaces ?? []);
+        const key=remember&&faceKey();
+        if(remember&&!key)throw Error("face_storage_unavailable");
+        if(key)await reuseTopic(viewer,row,bytes,result.faces,scene.detectedFaces??[],key);
+        else await matchNames(viewer, row, bytes, result.faces, scene.detectedFaces ?? []);
         if (!result.faces.some((f) => f.suggestion))
           result.notice = "No clear name matches in the reviewed photos in this conversation.";
       } catch (error) {

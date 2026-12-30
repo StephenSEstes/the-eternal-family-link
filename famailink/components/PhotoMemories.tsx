@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import {PhotoNotes} from "./PhotoNotes";
 import { ShareDialog } from "./ShareUI";
 import { ActionFeedback } from "./ActionFeedback";
 import { FamilyStory, MemorySummary, PlaceFields, dayInReply } from "./PlaceMemory";
@@ -28,7 +29,7 @@ type Saved = {
   media: { label: string; description: string; photoDate: string };
 };
 type Props = { fileId?: string; postId?: string; close: () => void; saved?: (value: Saved) => void };
-type Spot = Region & { personId?: string; suggestion?: string };
+type Spot = Region & { personId?: string; suggestion?: string; receipt?: string };
 const url = (fileId = "", postId = "") => "/api/memories?" + new URLSearchParams({ fileId, postId });
 const encode = encodeURIComponent;
 
@@ -99,6 +100,7 @@ function Editor({
   busy,
   setBusy,
 }: { data: MemoryData; busy: string; setBusy: (s: string) => void } & Pick<Props, "close" | "saved">) {
+  const [editing,startEdit]=useState(false);
   const [spots, setSpots] = useState<Spot[]>(data.review.faces);
   const [active, setActive] = useState<number | null>(null);
   const [query, setQuery] = useState("");
@@ -108,7 +110,7 @@ function Editor({
   const [date, setDate] = useState(data.photoDate);
   const [precision, setPrecision] = useState(data.review.precision);
   const [source, setSource] = useState(data.review.source);
-  const [match, setMatch] = useState(false);
+  const [match, setMatch] = useState(true);
   const [landmarks, setLandmarks] = useState(false);
   const [details, setDetails] = useState(data.review.details ?? emptyDetails);
   const [reviewing, setReviewing] = useState(false);
@@ -116,11 +118,7 @@ function Editor({
   useEffect(() => {
     if (reviewing) reviewButton.current?.focus();
   }, [reviewing]);
-  const showPlaces =
-    spots.length === 0 ||
-    !!data.review.details ||
-    detailKeys.some((k) => !!details[k]) ||
-    !!details.evidence.story;
+  const showPlaces = true;
   function changeDetail(key: DetailKey, value: string, evidence: Evidence) {
     setDetails((prev) => ({
       ...prev,
@@ -228,7 +226,7 @@ function Editor({
     const res = await fetch(url(data.fileId, data.postId), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ match, ...(search ? { landmarks: true } : {}) }),
+      body: JSON.stringify({ match, remember:match, ...(search ? { landmarks: true } : {}) }),
     });
     if (!res.ok) throw Error("Analysis unavailable. You can still tap the photo and enter details.");
     const result: Suggestions = await res.json();
@@ -264,8 +262,8 @@ function Editor({
   }
   async function save() {
     if (!validDate(date, precision)) throw Error("Check the photo date or choose Unknown.");
-    const faces = spots.flatMap(({ personId, x, y, width, height }) =>
-      personId ? [{ personId, x, y, width, height }] : [],
+    const faces = spots.flatMap(({ personId, x, y, width, height, receipt }) =>
+      personId ? [{ personId, x, y, width, height, ...(match&&receipt?{receipt}:{}) }] : [],
     );
     const res = await fetch(base + "/tags", {
       method: "PATCH",
@@ -323,6 +321,16 @@ function Editor({
       names={ids.map((id) => people.get(id) || "Linked relative")}
     />
   );
+  if(!editing&&data.viewer)return <div className="pm-panel">
+    <small>{data.group} · {data.topic}</small>
+    <img src={data.url} alt={data.label||"Shared photo"} style={{width:"100%",maxHeight:"40dvh",objectFit:"contain"}}/>
+    {summary}
+    {data.caption&&<p>{data.caption}</p>}
+    <button className="primary-button" onClick={()=>startEdit(true)}>Edit details</button>
+    {data.replies.map((r,i)=><p key={i}><b>{r.author}</b> {r.text}</p>)}
+    <PhotoNotes viewer={data.viewer} post={data.postId}/>
+    <button onClick={close}>Done</button>
+  </div>;
   if (done)
     return (
       <div className="pm-panel">
@@ -546,7 +554,7 @@ function Editor({
             )}
             <label className="pm-check">
               <input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} />
-              Suggest names from reviewed photos in this conversation
+              Suggest names in this topic using encrypted face measurements saved from confirmed names.
             </label>
             {data.landmarkEnabled && !spots.length && (
               <label className="pm-check">

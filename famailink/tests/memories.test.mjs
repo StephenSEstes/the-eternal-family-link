@@ -32,7 +32,7 @@ it("requires an authorized source before reading bytes, and rechecks after recog
   memorySource.mockResolvedValueOnce({ FILE_ID: "file" }).mockResolvedValueOnce(null);
   analyzeMemory.mockResolvedValue({ faces: [] });
   expect((await POST(request())).status).toBe(404);
-  expect(analyzeMemory).toHaveBeenCalledWith("viewer", { FILE_ID: "file" }, false, false);
+  expect(analyzeMemory).toHaveBeenCalledWith("viewer", { FILE_ID: "file" }, false, false, false);
   memorySource.mockResolvedValue({ FILE_ID: "file" });
   expect((await POST(request())).headers.get("cache-control")).toContain("no-store");
 });

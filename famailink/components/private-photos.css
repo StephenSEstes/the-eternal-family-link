@@ -12,7 +12,7 @@
 .pp-dialog p,.pp-dialog strong{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
 .pp-dialog .pp-choose{border:2px dashed #87afa4;background:#f1f8f4;min-height:148px;font-size:16px}
 .pp-dialog .pp-large{width:100%;max-height:45dvh;object-fit:contain;border-radius:14px;background:#eff3f2}
-.pp-dialog textarea{box-sizing:border-box;display:block;font:inherit;font-size:16px;width:100%;border:1px solid #afc5bd;border-radius:12px;padding:10px;margin-top:6px;color:inherit;background:white}
+.pp-dialog input:not([type=checkbox]),.pp-dialog select,.pp-dialog textarea{box-sizing:border-box;display:block;font:inherit;font-size:16px;width:100%;border:1px solid #afc5bd;border-radius:12px;padding:10px;margin-top:6px;color:inherit;background:white}
 .pp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
 .pp-grid button{display:grid;grid-template-columns:minmax(0,1fr);padding:4px;text-align:left;overflow:hidden}
 .pp-grid img{display:block;aspect-ratio:1;width:100%;object-fit:cover;border-radius:10px}
@@ -24,6 +24,11 @@
 .pp-scroll{max-height:24dvh;overflow:auto}
 .pp-mark{position:relative;justify-self:center;max-width:100%;overflow:hidden;border-radius:12px}
 .pp-mark img{cursor:crosshair;display:block;max-width:100%;width:auto;height:auto;max-height:42dvh}
-.pp-launch .pp-mark button{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#16594e;color:white;border:2px solid white;width:30px;height:30px;min-height:0;padding:0}
+.pp-launch .pp-mark button{position:absolute;transform:translate(-50%,-50%);border-radius:15px;background:#16594e;color:white;border:2px solid white;max-width:42%;min-width:30px;min-height:30px;padding:3px 7px;font-size:13px;overflow-wrap:anywhere}
 .pp-launch .pp-mark button[aria-pressed=true]{background:#953b16}
+.pp-notes{display:grid;gap:10px;border-top:1px solid #ceddd6;padding-block:14px;min-width:0}
+.pp-notes p{white-space:pre-wrap;overflow-wrap:anywhere}
+.pp-notes textarea{min-width:0;padding:10px;font:inherit;border-radius:12px}
+.pp-grid button[aria-pressed=true]{border:3px solid #16594e;background:#d8efe5;padding:2px}
+.pp-heading h2{overflow-wrap:anywhere;min-width:0}
 .pp-dialog button:disabled{opacity:.65;cursor:wait}

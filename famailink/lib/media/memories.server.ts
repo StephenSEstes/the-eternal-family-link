@@ -30,6 +30,40 @@ const source = (references = false) => `FROM share_posts p JOIN media_assets a O
   AND LOWER(TRIM(NVL(p.post_status,'active')))<>'deleted'
   AND LOWER(TRIM(a.media_kind))='image' AND a.original_object_key IS NOT NULL`;
 
+export async function topicPhotos(viewer:string,thread="",topic="",post=""){
+  const data=await withConnection(async db=>db.execute(`SELECT p.thread_id,p.conversation_id,p.post_id,p.caption_text,c.title,
+    a.file_id,a.original_object_key,a.label,a.file_name,a.description,a.photo_date,
+    json_value(v.details_json,'$.location') AS place,
+    CASE WHEN EXISTS(SELECT 1 FROM famailink_saved_photos s WHERE s.person_id=:viewer AND s.post_id=p.post_id) THEN 1 ELSE 0 END AS bookmarked
+    ${source()} ${thread?"AND p.thread_id=:thread AND p.conversation_id=:topic":""} ${post?"AND p.post_id=:post":""}
+    ORDER BY p.created_at DESC,p.post_id`,{viewer,...(thread?{thread,topic}:{}),...(post?{post}:{})},format));
+  return (data.rows as Row[]).map(r=>({
+    ref:"s:"+r.POST_ID,post:r.POST_ID,file:r.FILE_ID,thread:r.THREAD_ID,topic:r.CONVERSATION_ID,
+    source:r.TITLE,src:mediaObjectUrl(r.ORIGINAL_OBJECT_KEY),caption:photoTitle(r.LABEL,r.FILE_NAME)||r.CAPTION_TEXT||"",
+    story:r.DESCRIPTION||"",date:r.PHOTO_DATE||"",place:r.PLACE||"",bookmarked:!!Number(r.BOOKMARKED)
+  }));
+}
+
+// Show current text at its source. Removing a reply or leaving a topic also
+// removes access through the collection.
+export async function topicText(viewer:string,thread:string,topic:string){
+  const data=await withConnection(async db=>db.execute(`SELECT p.post_id,p.author_display_name,p.caption_text,
+    r.author_display_name,r.comment_text,r.comment_id
+    FROM share_posts p LEFT JOIN share_post_comments r ON r.post_id=p.post_id AND LOWER(TRIM(NVL(r.comment_status,'active')))<>'deleted'
+    WHERE p.thread_id=:thread AND p.conversation_id=:topic AND p.family_group_key='famailink-person'
+    AND LOWER(TRIM(NVL(p.post_status,'active')))<>'deleted'
+    AND EXISTS (SELECT 1 ${source()} AND p.thread_id=:thread AND p.conversation_id=:topic)
+    ORDER BY p.created_at,p.post_id,r.created_at`,{viewer,thread,topic}));
+  const seen=new Set<string>();
+  const text:{post:string;reply:string;author:string;text:string}[]=[];
+  for(const [post,by,caption,author,comment,reply] of data.rows){
+    if(caption&&!seen.has(post))text.push({post,reply:"",author:by,text:caption});
+    seen.add(post);
+    if(comment)text.push({post,reply,author,text:comment});
+  }
+  return text;
+}
+
 export async function photoPeople(viewer: string, circleId: string) {
   const [people, edges, blocked, members] = await Promise.all([
     listPeopleLite(),
@@ -138,7 +172,7 @@ export async function loadMemory(viewer: string, row: Row): Promise<MemoryData> 
     }
     return {
       review,
-      taggedPeople,
+      viewer,taggedPeople,
       people,
       contributor: row.AUTHOR_DISPLAY_NAME || "",
       caption: (row.CAPTION_TEXT || "").slice(0, 1200),
@@ -158,7 +192,7 @@ export async function loadMemory(viewer: string, row: Row): Promise<MemoryData> 
   });
 }
 
-// Bound the optional comparison to a few confirmed examples in this same
+// Read confirmed placements and sealed records only in this same
 // conversation. No face vectors or original bytes are returned to the caller.
 export async function referencePhotos(viewer: string, row: Row) {
   return withConnection(
@@ -166,12 +200,12 @@ export async function referencePhotos(viewer: string, row: Row) {
       (
         await db.execute(
           `SELECT a.file_id,a.original_object_key,a.file_size_bytes,
-    f.person_id,f.center_x,f.center_y,f.face_width,f.face_height
+    f.person_id,f.center_x,f.center_y,f.face_width,f.face_height,f.face_record,v.revision
     ${source(true)}
     AND p.conversation_id=:topic AND p.thread_id=:circle AND p.file_id<>:currentFile
     AND EXISTS (SELECT 1 FROM media_links l WHERE l.media_id=a.media_id AND l.entity_type='person'
       AND l.entity_id=f.person_id AND l.family_group_key='famailink-person' AND l.usage_type='media')
-    ORDER BY p.created_at DESC FETCH FIRST 8 ROWS ONLY`,
+    ORDER BY p.created_at DESC`,
           { viewer, topic: row.CONVERSATION_ID, circle: row.THREAD_ID, currentFile: row.FILE_ID },
           format,
         )

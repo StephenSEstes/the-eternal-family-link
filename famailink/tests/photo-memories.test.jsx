@@ -73,9 +73,10 @@ it("saves a tap on the actual image, preserves prior names and permits a failed 
   });
   await click(button("Sam Morgan"));
   fetch.mockRejectedValueOnce(new TypeError("offline"));
-  await click(button("Save memory"));
+  await click(button("Review & save"));
+  await click(button("Confirm & save"));
   expect(host.textContent).toContain("draft is still here");
-  await click(button("Save memory"));
+  await click(button("Confirm & save"));
   const [url, body] = requests[0];
   expect(url).toBe("/api/conversations/circles/g/conversations/c/posts/post/tags");
   expect(body.personIds).toEqual(["emma", "sam"]);
@@ -84,9 +85,10 @@ it("saves a tap on the actual image, preserves prior names and permits a failed 
 });
 it("keeps an unaccepted suggestion out of saved links and never silently replaces the caption", async () => {
   await click(button("Analyze photo"));
-  expect(requests[0][1]).toEqual({ match: false });
+  expect(requests[0][1]).toEqual({ match: true, remember: true });
   await click(button("Use 2024-07-06 · Camera date"));
-  await click(button("Save memory"));
+  await click(button("Review & save"));
+  await click(button("Confirm & save"));
   expect(requests[1][1]).toMatchObject({
     description: "Family caption",
     photoDate: "2024-07-06",

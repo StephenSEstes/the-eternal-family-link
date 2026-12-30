@@ -73,7 +73,7 @@ export function MemoriesClient({viewer,username,initial,welcome}:{welcome?:boole
   }
   return <main className="shell">
     <FamailinkChrome active="memories" username={username} personId={viewer}/>
-    {welcome&&<PrivatePhotos viewer={viewer}/>}
+    <PrivatePhotos viewer={viewer} mayUpload={!!welcome}/>
     <section className="history">
       <header><p>From Share</p><h1>Memories</h1>
         <p>Find a family photo by a name, place, date or words from a reply.</p></header>

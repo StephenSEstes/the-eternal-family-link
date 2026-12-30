@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 · Photo sharing, recognition and collections
+- Apply photo preferences, reuse encrypted confirmed faces and link collections to their original sources. [Release details and checks](docs/change-summary.md).
+
 ## 2026-12-29 · Private photo recognition
 - Reuse encrypted face data from confirmed private tags and resolve competing names independently of photo order. [Design and checks](docs/change-summary.md).
 

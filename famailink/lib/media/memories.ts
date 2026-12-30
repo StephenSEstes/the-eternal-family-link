@@ -8,7 +8,7 @@ export const precisionLabels = {
 };
 export type Precision = keyof typeof precisionLabels;
 export type Region = { x: number; y: number; width: number; height: number };
-export type Face = Region & { personId: string };
+export type Face = Region & { personId: string; receipt?: string };
 export const detailLabels = {
   landmark: "Landmark",
   location: "Location",
@@ -76,6 +76,7 @@ export type Review = {
 };
 export type MemoryPerson = { personId: string; displayName: string };
 export type MemoryData = {
+  viewer?:string;
   contributor: string;
   caption: string;
   landmarkEnabled: boolean;
@@ -106,7 +107,7 @@ export type Suggestions = {
     location?: string; camera?: string; landmark?: string; locationSource?: "gps" | "landmark";
     options?: LandmarkOption[];
   };
-  faces: (Region & { suggestion?: string })[];
+  faces: (Region & { suggestion?: string; receipt?: string })[];
   label: string;
   description: string;
   date: string;

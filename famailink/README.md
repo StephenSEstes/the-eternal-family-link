@@ -10,11 +10,17 @@ Use the [phased implementation plan](IMPLEMENTATION-PLAN.md) for the app and pro
 
 Home prioritizes unread chats and family dates. Memories searches original group photo replies in Share. It needs no new storage, feature flag or AI provider. The Life Stories proposal is deferred.
 
+## Photo sharing and recognition
+
+Before serving the photo editor apply `migrations/2026-12-30-photo-sharing.sql`. New library uploads use the uploader's live Photos and videos rule. Older uploads stay with the owner until shared. Share photos, topic collections, bookmarks and source replies continue to require source membership. Collections store references. Changes to shared context leave individual photo details intact.
+
+Share's Analyze photo action can reuse confirmed measurements from the same topic. A saved face record is protected with the same dedicated key and bound to its topic, file, name and placement. Measurements never grant access to an image.
+
 ## Remembering faces in private photos
 
 Set `FAMAILINK_PRIVATE_FACE_KEY` in server secrets before enabling this feature. Use a dedicated, randomly generated 32-byte key encoded as standard padded base64. Keep it stable across releases using the same database. Use isolated test secrets and data for validation. Never commit it, send it to the browser, log it or reuse a session or wallet key. Without a valid key, new reviews keep request-only matching. Existing encrypted tags survive ordinary edits. A different key cannot read past records. Plan a controlled re-encryption before replacing a key.
 
-The explicit **Find faces and remember confirmed names** action compares a private photo with the owner's other visible confirmed tags. It can also process up to three earlier tagged photos without measurements per request, within the existing budget. This can update older records even if the current photo is later canceled. A face without an unambiguous detection stays manually tagged. Reopen that photo to retry. Saving a confirmed name keeps its encrypted SFace data with that tag. Remove the name and save to remove its data on this photo. Changing a name without fresh detection clears the old reference. Upload alone never runs recognition.
+The explicit **Find faces and remember confirmed names** action compares a library photo with the owner's other visible confirmed tags. It can also process up to three earlier tagged photos without measurements per request, within the existing budget. This can update older records even if the current photo is later canceled. A face without an unambiguous detection stays manually tagged. Reopen that photo to retry. Saving a confirmed name keeps its encrypted SFace data with that tag. Remove the name and save to remove its data on this photo. Changing a name without fresh detection clears the old reference. Upload alone never runs recognition.
 
 On a disposable account, confirm a person in one photo and check another distinct photo in the other private entry point. Confirm that repeated checks no longer spend Vision operations on processed references. Check nonmatches, competing faces, newly hidden relatives, a second owner, a conversation photo and tag removal. Verify no plaintext measurements or stored ciphertext in read responses. Use an isolated test database for removal and key-loss tests.
 

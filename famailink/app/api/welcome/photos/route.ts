@@ -4,6 +4,7 @@ import {homeProfiles} from "@/lib/access/preview";
 import sharp from "sharp";
 import {requireRouteSession} from "@/lib/auth/guards";
 import {withConnection} from "@/lib/oci/client";
+import {libraryPhotos,mediaOwners} from "@/lib/media/photo-access.server";
 
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",Vary:"Cookie"};
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{headers,status});
@@ -26,6 +27,20 @@ export async function GET(request:NextRequest){
   if(!Number.isSafeInteger(offset)||offset<0)return reply({},400);
   try{
     if(!await canCollect(viewer,person))return reply({},403);
+    const owner=params.get("owner")||viewer;
+    if(id&&owner!==viewer){
+      if(!(await mediaOwners(viewer)).has(owner))return reply({},404);
+      const column=params.get("small")==="1"?"thumbnail":"picture";
+      const bytes=await withConnection(async db=>(await db.execute(`SELECT ${column} AS image_bytes
+        FROM famailink_private_photos WHERE person_id=:owner AND photo_id=:id AND media_scope='preferences'`,
+        {owner,id},{fetchInfo:{IMAGE_BYTES:{type:oracledb.BUFFER}}})).rows[0]?.[0]);
+      if(!bytes)return reply({},404);
+      return new NextResponse(new Uint8Array(bytes),{headers:{...headers,"Content-Type":"image/jpeg"}});
+    }
+    if(!id&&params.get("family")==="1"){
+      const photos=await libraryPhotos(viewer,await mediaOwners(viewer),{person,offset});
+      return reply({photos:photos.slice(0,24),more:photos.length>24});
+    }
     if(params.has("check")){
       const eligible=await withConnection(async db=>(await db.execute(
         "SELECT 1 FROM famailink_welcome WHERE person_id=:viewer",{viewer})).rows.length>0);
@@ -72,9 +87,9 @@ export async function POST(request:NextRequest){
       thumbnail=await sharp(picture).resize(360,360,{fit:"inside",withoutEnlargement:true}).jpeg().toBuffer();
     }catch{return reply({},400);}
     await withConnection(db=>db.execute(
-      `INSERT INTO famailink_private_photos(person_id,photo_id,caption,picture,thumbnail,collection_person_id)
-       VALUES (:viewer,:id,:caption,:picture,:thumbnail,:person)`,
-      {viewer,id,person,caption:caption.trim(),picture:{val:picture,type:oracledb.BLOB},thumbnail:{val:thumbnail,type:oracledb.BLOB}},
+      `INSERT INTO famailink_private_photos(person_id,photo_id,caption,picture,thumbnail,collection_person_id,media_scope)
+       VALUES (:viewer,:id,:caption,:picture,:thumbnail,:person,:scope)`,
+      {viewer,id,person,scope:form?.get("scope")==="preferences"?"preferences":"owner",caption:caption.trim(),picture:{val:picture,type:oracledb.BLOB},thumbnail:{val:thumbnail,type:oracledb.BLOB}},
       {autoCommit:true}));
     return reply({id},201);
   }catch(error){

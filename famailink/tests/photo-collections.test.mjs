@@ -1,0 +1,33 @@
+import {it,expect,vi} from "vitest";
+import {collection,emptyCollection,types} from "@/lib/media/collections";
+import {POST} from "@/app/api/photo-collections/route";
+import {NextRequest} from "next/server";
+import {withConnection} from "@/lib/oci/client";
+import {topicPhotos} from "@/lib/media/memories.server";
+vi.mock("@/lib/auth/guards",()=>({requireRouteSession:async()=>({session:{personId:"reader"}})}));
+vi.mock("@/lib/media/memories.server",()=>({topicPhotos:vi.fn()}));
+vi.mock("@/lib/media/photo-access.server",()=>({photoId:/^album$/,mediaOwners:async()=>new Map(),libraryPhotos:async()=>[]}));
+vi.mock("@/lib/oci/client",()=>({withConnection:vi.fn()}));
+const data={...emptyCollection,refs:["s:one","s:two"],title:"Mission",timing:"Date range",start:"2021-09-20",end:"2023-09-18"};
+const refs=new Set(data.refs);
+it("supports different collection types, validates annual and range dates and rejects unknown photos",()=>{
+  for(const type of types)expect(collection({...data,type},refs)).toEqual({...data,type});
+  expect(collection({...data,end:"2020-01-01"},refs)).toBeUndefined();
+  expect(collection({...data,timing:"Every year",start:"02-29"},refs).end).toBe("");
+  expect(collection({...data,timing:"Every year",start:"02-30"},refs)).toBeUndefined();
+  expect(collection(data,new Set(["s:one"]))).toBeUndefined();
+});
+const request=async fields=>POST(new NextRequest("https://test.example/api/photo-collections",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({op:"list",viewer:"reader",thread:"group",topic:"trip",...fields})}));
+it("drops removed sources, denies other editors, and denies comments after membership loss",async()=>{
+  const execute=vi.fn().mockResolvedValue({rows:[["album","creator","group","trip",1,JSON.stringify(data)]]});
+  withConnection.mockImplementation(fn=>fn({execute}));
+  topicPhotos.mockResolvedValue([{thread:"group",topic:"trip",ref:"s:two"}]);
+  expect((await (await request({})).json()).albums[0].refs).toEqual(["s:two"]);
+  expect((await request({op:"delete",id:"album",revision:1})).status).toBe(404);
+  topicPhotos.mockResolvedValue([]);
+  expect((await (await request({})).json()).albums).toEqual([]);
+  expect((await request({op:"addNote",id:"album",kind:"comment",text:"test"})).status).toBe(404);
+  expect((await request({op:"save",data})).status).toBe(400);
+  expect((await request({viewer:"creator"})).status).toBe(403);
+  expect(execute.mock.calls.every(([sql])=>sql.startsWith("SELECT"))).toBe(true);
+});

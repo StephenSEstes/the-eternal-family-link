@@ -28,7 +28,7 @@ async function memories(request: NextRequest) {
       (body.landmarks !== undefined && typeof body.landmarks !== "boolean")
     )
       return respond({ error: "invalid_request" }, 400);
-    const result = await analyzeMemory(viewer, row, body.match, body.landmarks === true);
+    const result = await analyzeMemory(viewer, row, body.match, body.landmarks === true, body.remember === true);
     if (!(await memorySource(viewer, fileId, postId))) return respond({ error: "unavailable" }, 404);
     return respond(result);
   } catch (error) {

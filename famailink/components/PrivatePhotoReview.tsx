@@ -1,16 +1,17 @@
 /* eslint-disable @next/next/no-img-element -- Private session URLs and device previews. */
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {PhotoNotes} from "./PhotoNotes";
 import {pointAt,type Region} from "@/lib/media/memories";
 import {sendCalendarMessage} from "@/lib/conversations/compose";
 import {sendDirectUpload,type DirectUploadJob} from "@/lib/media/direct-upload.client";
 
 type Person={id:string;name:string};
 type Tag=Region & {personId?:string;suggestion?:string;receipt?:string};
-type Review={people:Person[];faces:Tag[];revision:number;caption:string;place:string;activity:string;story:string;canRemember?:boolean};
+type Review={date:string;photographer:string;shared:boolean;people:Person[];faces:Tag[];revision:number;caption:string;place:string;activity:string;story:string;canRemember?:boolean};
 type Props={viewer:string;id:string;src:string;preview?:string;close:()=>void;back?:()=>void;wait:(message:string)=>void};
 type Delivery={requestId:string;job:DirectUploadJob|null;sent?:boolean;url?:string};
-const fields={place:"Place",activity:"Activity",story:"Story",caption:"Caption"};
+const fields={caption:"Caption",date:"Date",place:"Place",activity:"Occasion",photographer:"Photographer",story:"Personal note"};
 
 async function request(viewer:string,id:string,op:string,extra:object={}){
   const response=await fetch("/api/welcome/photos/review",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -22,6 +23,9 @@ async function request(viewer:string,id:string,op:string,extra:object={}){
 }
 
 export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props){
+  const [query,search]=useState("");
+  const [undo,restore]=useState<Review>();
+  const [status,say]=useState("");
   const [page,show]=useState<"photo"|"faces"|"details"|"people"|"send"|"sent">("photo");
   const [review,set]=useState<Review>();
   const [draft,edit]=useState<Review>();
@@ -37,13 +41,13 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
   const [locked,lock]=useState(false);
   useEffect(()=>{
     let live=true;
-    request(viewer,id,"read").then(r=>{if(live)set(r);}).catch(()=>{if(live)report("Couldn’t load details.");});
+    request(viewer,id,"read").then(r=>{if(live){set(r);if(preview){edit(r);show("faces");}}}).catch(()=>{if(live)report("Couldn’t load details.");});
     return ()=>{live=false;};
-  },[viewer,id,retry]);
+  },[viewer,id,retry,preview]);
   const name=(personId?:string)=>review?.people.find(p=>p.id===personId)?.name;
   const names=review?.faces.map(f=>name(f.personId)).join(", ");
-  const summary=[names,review?.caption,review?.place,review?.activity,review?.story].filter(Boolean).join("\n");
-  function cancel(){show("photo");report("");select(-1);hint("");}
+  const summary=[names,review?.caption,review?.date,review?.photographer&&"Photo by "+review.photographer,review?.place,review?.activity,review?.story&&"Personal note · "+review.story].filter(Boolean).join("\n");
+  function cancel(){restore(undefined);search("");show("photo");report("");select(-1);hint("");}
   async function run(status:string,fn:()=>Promise<void>){
     wait(status);report("");
     try{await fn();}catch(e){report(e instanceof Error?e.message:"Please try again.");}
@@ -67,7 +71,7 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
     });
   }
   function tag(r:Review,i:number,personId?:string){
-    edit({...r,faces:r.faces.map((f,j)=>j===i?{...f,personId,suggestion:undefined}:f)});
+    restore(r);search("");edit({...r,faces:r.faces.map((f,j)=>j===i?{...f,personId,suggestion:undefined}:f)});
     select(-1);
   }
   function save(r:Review,namesOnly=false){
@@ -76,8 +80,8 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
       const tagged=r.faces.filter(f=>f.personId);
       const faces=tagged.map(({personId,x,y,width,height})=>({personId,x,y,width,height}));
       const remember=!namesOnly&&tagged.some(f=>f.receipt);
-      const result=await request(viewer,id,"save",{revision,place,activity,story,caption,remember,faces:remember?tagged:faces});
-      set({...r,faces,revision:result.revision});cancel();
+      const result=await request(viewer,id,"save",{revision,place,activity,story,caption,date:r.date,photographer:r.photographer,remember,faces:remember?tagged:faces});
+      set({...r,faces,revision:result.revision});say("Saved · "+faces.length+" confirmed "+(faces.length===1?"name":"names"));cancel();
     });
   }
   function share(){
@@ -118,23 +122,32 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
       show("sent");
     });
   }
-  const photo=<img className="pp-large" src={preview||src} alt="Private photo" onError={()=>report("Photo unavailable.")}/>;
+  const photo=<img className="pp-large" src={preview||src} alt="Photo" onError={()=>report("Photo unavailable.")}/>;
   const recipients=targets.map(p=>p.name).join(", ");
   const active=draft?.faces[index];
-  const questions={place:"Where was this taken?",activity:names?"What was happening with "+names+"?":"What were you doing?",
+  const questions={date:"When was this taken? An approximate date is fine.",photographer:"Who took the photo?",place:"Where was this taken?",activity:names?"What was happening with "+names+"?":"What were you doing?",
     story:/ski|snowboard/i.test(draft?.activity||"")?"What made that run memorable?":draft?.place?"What do you remember most about "+draft.place+"?":"What would you like to remember?",caption:"How would you caption this photo?"};
   return <>
     {page!=="faces"&&photo}
+    {(page==="faces"||page==="details")&&draft&&<div className="pp-actions">
+      <button type="button" aria-pressed={page==="faces"} onClick={()=>show("faces")}>People</button>
+      <button type="button" aria-pressed={page==="details"} onClick={()=>show("details")}>Context</button>
+    </div>}
     {error&&<p role="alert">{error}</p>}
     {page==="photo"&&<>
       {summary&&<p>{summary}</p>}
       <div className="pp-actions"><button type="button" className="pp-save" onClick={close}>Done</button>
       <button type="button" onClick={share}>Share with someone</button></div>
-      {review?<><small>Optional details · Only you</small>
+      {review?<>{status&&<strong role="status">{status}</strong>}
+        <small>{review.shared?"Uses your Photos and videos sharing preferences.":"Earlier upload · Only you can see this photo."} Names and personal notes stay with you.</small>
+        <button type="button" onClick={()=>run("Updating sharing…",async()=>{
+          const result=await request(viewer,id,review.shared?"hide":"publish",{revision:review.revision});
+          set({...review,...result});say("Sharing updated");
+        })}>{review.shared?"Stop sharing this photo":"Share photo and context using my preferences"}</button>
         <div className="pp-actions">
           <button type="button" onClick={()=>{edit(review);show("faces");}}>{review.faces.length?"Review people":"Suggest names"}</button>
-          <button type="button" onClick={()=>{edit(review);show("details");}}>{summary?"Edit details":"Add a detail"}</button>
-        </div></>:error?<button type="button" onClick={()=>{report("");reset(retry+1);}}>Retry details</button>:<small>Loading details…</small>}
+          <button type="button" onClick={()=>{edit(review);show("details");}}>Edit details</button>
+        </div>{review.shared&&<PhotoNotes viewer={viewer} photo={{owner:viewer,id}}/>}</>:error?<button type="button" onClick={()=>{report("");reset(retry+1);}}>Retry details</button>:<small>Loading details…</small>}
       {back&&<button type="button" onClick={back}>Back to my photos</button>}
     </>}
     {page==="faces"&&draft&&<>
@@ -145,19 +158,20 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
           select(draft.faces.length);edit({...draft,faces:[...draft.faces,box]});
         }}/>
         {draft.faces.map((f,i)=><button type="button" key={i} aria-pressed={index===i} style={{left:f.x*100+"%",top:f.y*100+"%"}}
-          onClick={()=>select(i)}>{i+1}</button>)}
+          onClick={()=>select(i)}>{f.personId?name(f.personId):f.suggestion?name(f.suggestion)+"?":i+1}</button>)}
       </div>
       {notice?<strong role="status">{notice}</strong>:draft.canRemember?<>
-        <small>Oracle Vision finds faces in this photo and up to three older photos you’ve named. Famailink saves an encrypted record of what each confirmed face looks like to suggest names in your private photos. Remove a name and save to delete its record. You can also tap a face to name it manually.</small>
+        <small>Oracle Vision finds faces in this photo and up to three older photos you’ve named. Famailink saves an encrypted record of what each confirmed face looks like to suggest names in your photos. Remove a name and save to delete its record. You can also tap a face to name it manually.</small>
         <button type="button" onClick={()=>analyze(draft)}>Find faces and remember confirmed names</button>
       </>:<>
         <small>Oracle Vision locates faces in this photo and up to three of your privately tagged photos. Famailink compares them and suggests names. You confirm each name. Or tap a face to choose someone yourself.</small>
         <button type="button" onClick={()=>analyze(draft)}>Find faces with Oracle Vision</button></>}
-      {active&&<><strong>Who is number {index+1}?</strong><div className="pp-actions pp-scroll">
-        {draft.people.filter(p=>!draft.faces.some((f,i)=>i!==index&&f.personId===p.id)).map(p=>
+      {undo&&<button type="button" onClick={()=>{edit(undo);restore(undefined);select(-1);}}>Undo name change</button>}
+      {active&&<><strong>Who is this?</strong><input placeholder="Search family" aria-label="Search family" value={query} onChange={e=>search(e.target.value)}/><div className="pp-actions pp-scroll">
+        {draft.people.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase())&&!draft.faces.some((f,i)=>i!==index&&f.personId===p.id)).map(p=>
           <button type="button" key={p.id} onClick={()=>tag(draft,index,p.id)}>{p.name}</button>)}
       </div><div className="pp-actions"><button type="button" onClick={()=>tag(draft,index)}>Leave unnamed</button>
-        <button type="button" onClick={()=>{edit({...draft,faces:draft.faces.filter((_,i)=>i!==index)});select(-1);}}>Remove marker</button></div></>}
+        <button type="button" onClick={()=>{restore(draft);edit({...draft,faces:draft.faces.filter((_,i)=>i!==index)});select(-1);}}>Remove marker</button></div></>}
       {draft.faces.map((f,i)=><div key={i} className="pp-actions"><strong>{i+1} · {f.personId?name(f.personId)+" ✓":f.suggestion?name(f.suggestion)+"?":"Unknown"}</strong>
         {f.suggestion&&!draft.faces.some(t=>t.personId===f.suggestion)&&<button type="button" onClick={()=>tag(draft,i,f.suggestion)}>Yes</button>}
         <button type="button" onClick={()=>select(i)}>{f.personId||f.suggestion?"Change":"Choose"}</button></div>)}
@@ -165,7 +179,7 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
     {page==="details"&&draft&&<>
       <div className="pp-actions">{(Object.keys(fields) as (keyof typeof fields)[]).map(k=>
         <button key={k} type="button" aria-pressed={field===k} onClick={()=>focus(k)}>{fields[k]}</button>)}</div>
-      <label>{questions[field]}<textarea rows={3} maxLength={400} value={draft[field]} onChange={e=>edit({...draft,[field]:e.target.value})}/></label>
+      <small>{draft.shared?"Your caption and context follow your sharing preferences. Personal notes stay with you.":"Only you can see this photo."}</small><label>{questions[field]}<textarea rows={3} maxLength={400} value={draft[field]} onChange={e=>edit({...draft,[field]:e.target.value})}/></label>
     </>}
     {(page==="faces"||page==="details")&&draft&&<div className="pp-actions">
       {error&&draft.faces.some(f=>f.receipt)&&<button type="button" onClick={()=>save(draft,true)}>Save names only</button>}
@@ -176,7 +190,7 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
         onClick={()=>choose(targets.includes(p)?targets.filter(t=>t!==p):[...targets,p])}>{targets.includes(p)?"✓ ":""}{p.name}</button>)}</div>
       <label>Message (optional)<textarea value={message} maxLength={400} onChange={e=>write(e.target.value)}/></label>
       <button type="button" className="pp-save" disabled={!targets.length} onClick={()=>show("send")}>Review before sharing</button>
-      <button type="button" onClick={cancel}>Keep private</button>
+      <button type="button" onClick={cancel}>Cancel</button>
     </>}
     {page==="send"&&<>
       <strong>Send to {recipients}?</strong><p>{message.trim()||"Photo only"}</p>

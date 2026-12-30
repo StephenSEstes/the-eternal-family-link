@@ -1,5 +1,6 @@
 import { it, expect, vi, afterEach } from "vitest";
 import sharp from "sharp";
+import {topicLibrary} from "@/lib/media/private-face-library.server";
 import { faceVectors } from "@/lib/media/face-comparison.server";
 import { analyzeMemory, analyzePrivatePhoto, privateSuggestions } from "@/lib/media/memory-analysis.server";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
@@ -207,6 +208,31 @@ it("retains camera data without Vision, without comparing any reference photos",
   });
   expect(send).not.toHaveBeenCalled();
   expect(referencePhotos).not.toHaveBeenCalled();
+});
+
+it("uses 300 protected same-topic faces without reopening any of the old images",async()=>{
+  const key=Buffer.alloc(32,1);
+  vi.stubEnv("FAMAILINK_PRIVATE_FACE_KEY",key.toString("base64"));
+  vi.stubEnv("OCI_REGION","region");vi.stubEnv("OCI_VISION_COMPARTMENT_OCID","demo");
+  const face={boundingPolygon:{normalizedVertices:[{x:.4,y:.4},{x:.6,y:.6}]}};
+  send.mockResolvedValue({ok:true,json:async()=>({detectedFaces:[face]})});
+  readOciUploadObject.mockResolvedValue(await fixture());
+  photoPeople.mockResolvedValue([{personId:"sam"}]);
+  const v=Array.from({length:128},(_,i)=>Number(i===0));
+  faceVectors.mockResolvedValueOnce([v]);
+  referencePhotos.mockResolvedValue(Array.from({length:300},(_,index)=>{
+    const file="file"+index;
+    const record=topicLibrary(key,"g","topic",file,1).enroll({personId:"sam",x:.5,y:.5,width:.25,height:.25},v);
+    return {FILE_ID:file,PERSON_ID:"sam",CENTER_X:.5,CENTER_Y:.5,FACE_WIDTH:.25,FACE_HEIGHT:.25,FACE_RECORD:JSON.stringify(record),REVISION:2};
+  }));
+  const result=await analyzeMemory("me",{...row,CONVERSATION_ID:"topic",FILE_ID:"new"},true,false,true);
+  expect(result.faces[0]).toMatchObject({suggestion:"sam",receipt:expect.any(String)});
+  expect(result.faces[0]).not.toHaveProperty("measurement");
+  const tag={...result.faces[0],personId:"sam"};
+  expect(topicLibrary(key,"g","other","new",0).confirm(tag,tag.receipt)).toBeUndefined();
+  expect(topicLibrary(key,"g","topic","new",0).confirm(tag,tag.receipt).measurement).toHaveLength(720);
+  expect(readOciUploadObject).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 it("requires opt-in for name suggestions and strips metadata and embeddings from outputs", async()=>{

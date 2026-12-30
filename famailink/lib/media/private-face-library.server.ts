@@ -8,6 +8,8 @@ const lifetime = 15 * 60 * 1000;
 type StoredFace = Face & { measurement?: string; checked?: string };
 export type PrivateDetails = {
   faces: StoredFace[];
+  date?: string;
+  photographer?: string;
   place?: string;
   activity?: string;
   story?: string;
@@ -96,6 +98,10 @@ export function privateLibrary(key: Buffer, owner: string, photo: string, revisi
       if (vector) return enroll(face, vector);
     },
   };
+}
+
+export function topicLibrary(key:Buffer,thread:string,topic:string,file:string,revision:number){
+  return privateLibrary(key,JSON.stringify(["topic",thread,topic]),file,revision);
 }
 
 export function unchanged(face: Face, previous: PrivateDetails): StoredFace {

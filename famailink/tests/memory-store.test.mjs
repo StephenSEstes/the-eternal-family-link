@@ -20,7 +20,7 @@ beforeEach(() => {
     CREATE TABLE share_thread_members(thread_id,person_id,is_active,group_display_name);
     CREATE TABLE share_conversation_members(thread_id,conversation_id,person_id,is_active);
     CREATE TABLE famailink_photo_reviews(file_id,date_precision,date_source,revision);
-    CREATE TABLE famailink_photo_faces(file_id,person_id,center_x,center_y,face_width,face_height);
+    CREATE TABLE famailink_photo_faces(file_id,person_id,center_x,center_y,face_width,face_height,face_record);
     CREATE TABLE media_links(media_id,entity_type,entity_id,family_group_key,usage_type);
     INSERT INTO share_threads VALUES('g','famailink-person','person_group','active','Family');
     INSERT INTO share_conversations VALUES('c','g','active','Lake');
@@ -34,7 +34,7 @@ beforeEach(() => {
     ALTER TABLE famailink_photo_reviews ADD details_json;
     CREATE TABLE share_post_comments(post_id,author_display_name,comment_text,comment_status,created_at);
     CREATE TABLE people(person_id,display_name,first_name,last_name);
-    INSERT INTO famailink_photo_faces VALUES('old','relative',.5,.6,.1,.1);
+    INSERT INTO famailink_photo_faces VALUES('old','relative',.5,.6,.1,.1,NULL);
     INSERT INTO media_links VALUES('o','person','relative','famailink-person','media');`);
   withConnection.mockImplementation((fn) =>
     fn({

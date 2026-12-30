@@ -1,3 +1,4 @@
+import {faceKey,topicLibrary} from "@/lib/media/private-face-library.server";
 import { findUploadPostId, lockUploadPublication } from "@/lib/conversations/upload-publication";
 import type { Review } from "@/lib/media/memories";
 import { photoDateLabel } from "@/lib/media/memories";
@@ -1804,10 +1805,26 @@ export async function replaceConversationPostTags(input: {
       if(input.review.details!==undefined)await connection.execute(
         "UPDATE famailink_photo_reviews SET details_json=:details WHERE file_id=:fileId",
         {fileId,details:JSON.stringify(input.review.details)});
+      const key=faceKey();
+      const lib=key&&topicLibrary(key,conversation.circleId,conversation.conversationId,fileId,revision);
+      const old=revision&&faces.length?(await connection.execute(
+        "SELECT person_id,center_x,center_y,face_width,face_height,face_record FROM famailink_photo_faces WHERE file_id=:fileId AND face_record IS NOT NULL",
+        {fileId},OUT_FORMAT)).rows??[]:[];
       await connection.execute("DELETE FROM famailink_photo_faces WHERE file_id=:fileId",{fileId});
       for(const f of faces)await connection.execute(`INSERT INTO famailink_photo_faces
         (file_id,person_id,center_x,center_y,face_width,face_height) VALUES (:fileId,:personId,:x,:y,:w,:h)`,
         {fileId,personId:f.personId,x:f.x,y:f.y,w:f.width,h:f.height});
+      for(const f of faces){
+        let record=old.find(r=>r.PERSON_ID===f.personId&&Number(r.CENTER_X)===f.x&&Number(r.CENTER_Y)===f.y&&
+          Number(r.FACE_WIDTH)===f.width&&Number(r.FACE_HEIGHT)===f.height)?.FACE_RECORD;
+        if(f.receipt){
+          const saved=lib?.confirm(f,f.receipt);
+          if(!saved)throw Error("stale_photo");
+          record=JSON.stringify({checked:saved.checked,measurement:saved.measurement});
+        }
+        if(record)await connection.execute("UPDATE famailink_photo_faces SET face_record=:record WHERE file_id=:fileId AND person_id=:personId",
+          {record,fileId,personId:f.personId});
+      }
     }
     const savedPeople: ConversationTaggedPerson[] = [];
     if (requestedPersonIds.length) {

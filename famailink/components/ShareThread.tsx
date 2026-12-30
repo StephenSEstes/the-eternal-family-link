@@ -42,6 +42,7 @@ export function quoteText(post: ConversationPost) {
 }
 
 type Props = {
+  savedPhotos?:string[];savingPhoto?:boolean;bookmark?:(ids:string[],save:boolean)=>void;
   topicActions?:TopicActions;
   focus?:Origin;
   source?:MemoryRef;
@@ -53,7 +54,7 @@ type Props = {
   tag: (post: ConversationPost) => void; editing: boolean;
 };
 
-export function ShareThread({ topicActions,focus,posts, viewer, members, memberStyle, lastRead, unread, loading, busy, older, paging,
+export function ShareThread({ savedPhotos,savingPhoto,bookmark,topicActions,focus,posts, viewer, members, memberStyle, lastRead, unread, loading, busy, older, paging,
   earlier, onRead, reply, remove, removeComment, tag, editing, source }: Props) {
   const messages = useMemo(() => timeline(posts), [posts]);
   const target=focus?messages.find(m=>m.post.postId===focus.post&&(m.comment?.commentId||"")===focus.comment)?.key:
@@ -162,6 +163,8 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
       {!loading && !messages.length && <p className="chat-empty">No messages yet.</p>}
       {messages.map((message, i) => {
         const {key, post, album: group, comment, time, text, author} = message;
+        const photoIds=comment?[]:group.filter(p=>p.media?.mediaKind==="image").map(p=>p.postId);
+        const saved=photoIds.every(p=>savedPhotos?.includes(p));
         const own = author === viewer;
         const source=!comment&&post.replyToPostId?posts.find(p=>p.postId===post.replyToPostId&&!p.referenceOnly):undefined;
         const links=topicActions?routes(topicActions,{message}):[];
@@ -223,6 +226,11 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
                   </button>;
                 })}
               </div>}
+              {!!photoIds.length&&savedPhotos&&bookmark&&<button type="button" className="chat-icon" style={{width:36,height:36,minHeight:36}}
+                disabled={savingPhoto} aria-label={saved?"Remove from saved photos":"Save to Memories"} aria-pressed={saved}
+                onClick={()=>bookmark(photoIds,!saved)}>
+                <svg aria-hidden="true" width="17" height="19" viewBox="0 0 18 21" stroke="currentColor" strokeWidth="1.8" fill={saved?"currentColor":"none"}><path d="M3 2h12v17l-6-4-6 4Z"/></svg>
+              </button>}
               {topicActions&&!imported&&<div className="message-tools">
                 <button aria-label={own?"Your message options":"Message options for "+name} aria-haspopup="dialog" disabled={busy}
                   onMouseDown={e=>e.preventDefault()} onClick={()=>showActions(message)}><Icon name="menu" size={18}/></button>

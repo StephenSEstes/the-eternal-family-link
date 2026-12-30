@@ -1,5 +1,13 @@
 # Design Choices
 
+## 2026-12-29 · Photo audiences, recognition and collections
+
+Steve confirmed that adding a photo uses the uploader’s current Photos and videos preferences and that confirmed facial measurements should be saved and reused. This supersedes the owner-only upload and temporary topic matching decisions below. Recheck preferences on each library and image request. Keep older owner-only uploads protected until the owner applies preferences. Share attachments keep their conversation audience.
+
+Keep the encrypted recognition records separate for each owner or Share topic. Match eligible confirmed examples across the full scope, enroll at most three older unprocessed sources per analysis, and require confirmation. Removing the tag removes its record. Never include those records in gallery, notes or review responses.
+
+Collections link to existing photos, support multiple memberships and provide context where a photo has none. The collection creator edits the collection. Recheck original topic membership or media access for each source. Keep original replies linked. Saving a comment or story in the photo editor does not send a message.
+
 ## 2026-12-29 · Reusable private photo matches
 
 Steve requested storing confirmed measurements once so later photos do not require repeated analysis of the same references. This supersedes the request-only rule and three-reference limit below for opted-in private matching only. Keep the existing on-demand path when the option is off. No shared conversation or profile photos enter the private library.
