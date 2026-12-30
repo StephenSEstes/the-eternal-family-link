@@ -1,5 +1,10 @@
 # Project TODO
 
+## 2026-12-29 · Share audience visibility
+- Reproduce in Share by comparing a group with its topics. The generic group icon, initials-only header and absent composer audience give little context. The UI also takes readers from the whole circle even though sending checks active topic membership.
+- Implement approved sample preview in Share. Display protected designated portraits with initials fallback, names and member counts including the viewer. Show topic-specific recipients in a tappable header and group composer. Add relationships on demand in the member sheet. Keep DM and group actions, read permissions and send validation intact.
+- Extend existing member and topic queries, no schema change. Validate restricted audiences, fallback and permissions, lint, types, tests and build. Check staged and live responsive behavior and performance for Home, Share, Family Tree, existing recipient and both DM paths. Review timing flags before closing.
+
 ## 2026-12-29 · Existing conversation performance
 - Reproduce via Share → New conversation → existing DM → Continue and by tapping an inbox row. A directory request exceeded 25 seconds while posts took 167–231 ms. The picker waits for unrelated directory data, then refreshes all groups and requests topics twice.
 - Use verified inbox matches during directory loading, avoid redundant selection refreshes and request authorized posts alongside topics. Preserve recipient checks, permission checks, group-only branches and sends. No schema change.

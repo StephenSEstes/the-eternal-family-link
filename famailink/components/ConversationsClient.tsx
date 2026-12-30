@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Private media URLs require the signed-in viewer. */
 "use client";
+import {Faces,Portrait,readerNames,readersFor,relationship} from "./ConversationAudience";
 import {ShareInbox} from "./ShareInbox";
 import {ConversationPicker,type NewChat} from "./ConversationPicker";
 import {sendCalendarMessage} from "@/lib/conversations/compose";
@@ -29,7 +30,7 @@ import { GroupAccessControls } from "@/components/GroupAccessControls";
 
 type SessionInfo = { username: string; personId: string };
 type PersonOption = { personId: string; displayName: string };
-type ConversationMember = { personId: string; displayName: string; groupDisplayName: string; role: string };
+type ConversationMember = { portrait?:string; personId: string; displayName: string; groupDisplayName: string; role: string };
 type ConversationCircle = {
   directTopic?:string;
   circleId: string;
@@ -43,6 +44,7 @@ type ConversationCircle = {
   members: ConversationMember[];
 };
 type CircleConversation = {
+  readerIds?:string[];
   kind?:string; origin?:Origin;
   conversationId: string;
   circleId: string;
@@ -313,7 +315,7 @@ export function ConversationsClient({
       !!author.authorPersonId && !normalize(author.authorDisplayName) && !named.has(author.authorPersonId);
     return posts.some(post => missing(post) || post.comments.some(missing));
   }, [posts, selectedCircle]);
-  const needsDirectory = composerOpen || missingName;
+  const needsDirectory = composerOpen || Boolean(memberGroup) || missingName;
   useEffect(() => {
     if (!needsDirectory || directory) return;
     const controller = new AbortController();
@@ -1116,7 +1118,11 @@ export function ConversationsClient({
     if (topic.conversationId!==selectedConversationId) openConversation(topic.circleId,topic.conversationId);
   }
   const topics = selectedConversation ? [selectedConversation, ...sortedConversations.filter(t=>t!==selectedConversation).slice(0,2)] : [];
-  const memberList = selectedCircle?.members ?? [];
+  const memberList = selectedConversationId&&!selectedConversation ? [] :
+    readersFor(selectedCircle?.members ?? [],selectedConversation?.readerIds);
+  const direct = selectedConversation?.kind==="direct" && memberList.length===2;
+  const chatTitle = (direct && memberList.find(m=>m.personId!==session.personId)?.displayName) || selectedCircle?.title || "Conversation";
+  const modalMembers = modalCircle===selectedCircle ? memberList : modalCircle?.members ?? [];
   const audienceKey=JSON.stringify(memberList.map(m=>m.personId).sort());
   useEffect(()=>{
     if(activeThreadId&&memberList.length&&!postDraft&&!attachments.length&&!replyPost)
@@ -1162,11 +1168,18 @@ export function ConversationsClient({
     <div className="chat-head">
       <button className="chat-icon conversation-back-button" aria-label={selectedConversationId ? "Back to conversations" : "Back to groups"}
         disabled={busy} onClick={() => selectedConversationId ? openCircle(selectedCircle.circleId) : openGroups()}><Icon name="back" size={24} /></button>
-      <h1 title={selectedCircle.title}>{selectedCircle.title}</h1>
-      <button className="chat-members" aria-label={`View ${memberList.length} members`} aria-haspopup="dialog" onClick={()=>setMemberGroup(selectedCircle.circleId)}>
-        {memberList.slice(0,5).map(member=><span className="chat-avatar" key={member.personId} style={styleFor(member.personId)}>{initials(member.displayName || member.personId).slice(0,1)}</span>)}
-        {memberList.length>5 && "+"+(memberList.length-5)}
-      </button>
+      <h1>
+        <button className="reader-header" aria-haspopup="dialog" disabled={!memberList.length}
+          aria-label={direct ? "Private conversation with "+chatTitle+" · View members" : "View "+memberList.length+" members of "+chatTitle}
+          onClick={()=>setMemberGroup(selectedCircle.circleId)}>
+          <Faces members={memberList} viewer={session.personId}/>
+          <span className="reader-title"><strong>{chatTitle}</strong>
+            <small>{direct?"Private · Just you two":memberList.length?
+              memberList.length+" members · "+readerNames(memberList,session.personId):"Loading members…"}</small>
+          </span>
+          <Icon name="next" size={16}/>
+        </button>
+      </h1>
       <button className="chat-icon" aria-haspopup="dialog" disabled={busy} aria-label={selectedConversationId?"Conversation options":"Group options"} onClick={()=>setMenu("options")}><Icon name="menu" /></button>
     </div>
     {selectedConversationId && <nav className="chat-topics" aria-label="Conversations">
@@ -1270,6 +1283,10 @@ export function ConversationsClient({
               <button disabled={busy||hasFailures} aria-label="Cancel reply" className="chat-icon" onClick={()=>setReplyId("")}><Icon name="close" size={17} /></button>
             </div>}
             {!!attachments.length && <AttachmentTray items={attachments} busy={busy} onRemove={removeAttachment} onRetry={id => void createPost(id)} />}
+            {!!selectedConversation&&!direct&&memberList.length>0&&
+              <button className="reader-to" aria-haspopup="dialog" onClick={()=>setMemberGroup(selectedConversation.circleId)}>
+                To <strong>{chatTitle}</strong> · {memberList.length} members <Icon name="next" size={14}/>
+              </button>}
             <div className="chat-compose">
             <div className="conversation-media-picker">
               <button
@@ -1336,14 +1353,19 @@ export function ConversationsClient({
           setConfirmReply(null);void (replyPost&&!attachments.length?createComment(replyPost.postId):createPost());
         }}>Send to group</button>
       </ShareDialog>}
-      {modalCircle && <ShareDialog title={modalCircle.title} close={()=>setMemberGroup("")}>
-        <p className="conversation-meta">{modalCircle.members.length} {modalCircle.members.length===1?"member":"members"}</p>
-        <ul className="member-list" aria-label="Group members">{modalCircle.members.map((member,i)=>
+      {modalCircle && <ShareDialog title={modalCircle===selectedCircle ? chatTitle : modalCircle.title} close={()=>setMemberGroup("")}>
+        <p className="conversation-meta">{modalCircle===selectedCircle && direct?"Only you two can read this conversation.":
+          modalMembers.length+" members, including you"+(modalCircle===selectedCircle&&selectedConversation?", can read this conversation.":".")}</p>
+        <ul className="member-list" aria-label="Group members">{modalMembers.map(member=>
           <li key={member.personId}>
-            <span className="chat-avatar" aria-hidden="true" style={memberChipStyle(MEMBER_COLORS[i%MEMBER_COLORS.length])}>{initials(member.displayName||member.personId)}</span>
-            <span>{member.displayName || member.personId}{member.personId===session.personId?" (you)":""}</span>
-            {member.role==="owner" && <small>Owner</small>}
+            <Portrait person={member}/>
+            <span>{member.displayName}{member.personId===session.personId?" (you)":""}
+              {member.personId!==session.personId&&<span className="reader-relation">{relationship(member.personId,relationshipOptions)}</span>}
+            </span>
+            {member.role==="owner" && !direct && <small>Owner</small>}
           </li>)}</ul>
+        {!directory && (directoryFailed?<p>Relationships unavailable. <button onClick={()=>setRetryDirectory(n=>n+1)}>Try again</button></p>:
+          <p role="status">Loading relationships…</p>)}
       </ShareDialog>}
       {menu==="settings" && <ShareDialog title="Share options" close={()=>setMenu(null)}>
         <ShareSettings circles={circles} onChanged={refreshGroupAccess} />

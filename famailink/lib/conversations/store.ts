@@ -12,7 +12,8 @@ import oracledb from "oracledb";
 import { buildMediaLinkId } from "@/lib/media/ids";
 import type { SupportedMediaKind } from "@/lib/media/upload";
 import { withConnection } from "@/lib/oci/client";
-import { getOciDirectObjectUrlFactory } from "@/lib/oci/object-storage";
+import { nonConversationMediaSql } from "@/lib/media/audience";
+import { mediaObjectUrl, getOciDirectObjectUrlFactory } from "@/lib/oci/object-storage";
 
 const OUT_FORMAT = { outFormat: oracledb.OUT_FORMAT_OBJECT };
 const FAMAILINK_SHARE_KEY = "famailink-person";
@@ -28,6 +29,7 @@ type DbConnection = {
 };
 
 export type ConversationMember = {
+  portrait?:string;
   personId: string;
   displayName: string;
   groupDisplayName: string;
@@ -55,6 +57,7 @@ export type ConversationCircle = {
 };
 
 export type CircleConversation = {
+  readerIds?:string[];
   kind?:string;
   origin?:{parent:string;post:string;comment:string;start:number|null;end:number|null};
   conversationId: string;
@@ -238,10 +241,27 @@ function mapCircle(row: Record<string, unknown>): ConversationCircle {
   };
 }
 
+// Match the intersection used by reviewed sends. Both outer queries already
+// verify the signed-in reader's access to this circle and topic.
+function audienceSql(alias:"r"|"c"){
+  return `(SELECT JSON_ARRAYAGG(reader.person_id RETURNING CLOB)
+    FROM share_conversation_members reader JOIN share_thread_members participant
+      ON participant.thread_id=reader.thread_id AND participant.person_id=reader.person_id
+    WHERE reader.thread_id=${alias}.thread_id AND reader.conversation_id=${alias}.conversation_id
+      AND LOWER(TRIM(NVL(reader.is_active,'TRUE')))<>'false'
+      AND LOWER(TRIM(NVL(participant.is_active,'TRUE')))<>'false') AS reader_ids`;
+}
+
+function readerIds(row:Record<string,unknown>):string[]|undefined {
+  const json=getCell(row,"READER_IDS");
+  return json ? uniquePersonIds(JSON.parse(json)) : undefined;
+}
+
 function mapConversation(row: Record<string, unknown>, directObjectUrlFactory?: DirectObjectUrlFactory | null): CircleConversation {
   const previewThumbnailObjectKey = getCell(row, "PREVIEW_THUMBNAIL_OBJECT_KEY");
   const previewOriginalObjectKey = getCell(row, "PREVIEW_ORIGINAL_OBJECT_KEY");
   return {
+    readerIds:readerIds(row),
     kind:getCell(row,"CONVERSATION_KIND"),
     origin:row.PARENT_ID?{parent:getCell(row,"PARENT_ID"),post:getCell(row,"SOURCE_POST_ID"),
       comment:getCell(row,"SOURCE_COMMENT_ID"),start:row.PASSAGE_START==null?null:Number(row.PASSAGE_START),
@@ -373,6 +393,11 @@ async function listMembersForCircles(connection: DbConnection, circleIds: string
     `SELECT
        m.thread_id,
        m.person_id,
+       (SELECT MAX(COALESCE(TRIM(a.thumbnail_object_key),TRIM(a.original_object_key)))
+          FROM media_assets a JOIN media_links l ON l.media_id=a.media_id
+         WHERE a.file_id=p.photo_file_id AND l.entity_id=p.person_id
+           AND LOWER(TRIM(l.entity_type))='person' AND LOWER(TRIM(NVL(l.usage_type,'media')))<>'share'
+           AND LOWER(TRIM(a.media_kind))='image' AND ${nonConversationMediaSql()}) AS portrait_key,
        TRIM(NVL(m.group_display_name, '')) AS group_display_name,
        LOWER(TRIM(NVL(m.member_role, 'member'))) AS member_role,
        COALESCE(NULLIF(TRIM(p.display_name), ''), TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), m.person_id) AS display_name
@@ -389,6 +414,7 @@ async function listMembersForCircles(connection: DbConnection, circleIds: string
     const circleId = getCell(row, "THREAD_ID");
     const members = byCircle.get(circleId) ?? [];
     members.push({
+      portrait: getCell(row,"PORTRAIT_KEY") ? mediaObjectUrl(getCell(row,"PORTRAIT_KEY")) : undefined,
       personId: getCell(row, "PERSON_ID"),
       displayName: getCell(row, "DISPLAY_NAME"),
       groupDisplayName: getCell(row, "GROUP_DISPLAY_NAME"),
@@ -506,7 +532,7 @@ export async function inboxActivity(personId:string,search:string,unread:boolean
         CASE WHEN NVL(sender,'-')<>:personId AND (last_read_at IS NULL OR stamp>last_read_at) THEN 1 ELSE 0 END AS incoming
       FROM stream s
     )
-    SELECT r.*,CASE WHEN sender=:personId AND NOT EXISTS(
+    SELECT r.*,${audienceSql("r")},CASE WHEN sender=:personId AND NOT EXISTS(
       SELECT 1 FROM share_conversation_members peer WHERE peer.conversation_id=r.conversation_id
       AND peer.thread_id=r.thread_id AND peer.person_id<>:personId AND LOWER(TRIM(NVL(peer.is_active,'true')))<>'false'
       AND (peer.last_read_at IS NULL OR peer.last_read_at<r.stamp))
@@ -516,7 +542,7 @@ export async function inboxActivity(personId:string,search:string,unread:boolean
     FROM ranked r WHERE ${unread?"incoming=1":"rn=1"} ORDER BY stamp DESC,item_id DESC`,
       {personId,familyGroupKey:FAMAILINK_SHARE_KEY,...(search?{term:search}:{})},OUT_FORMAT);
     return (result.rows??[]).map(r=>({
-      group:getCell(r,"THREAD_ID"),topic:getCell(r,"CONVERSATION_ID"),title:getCell(r,"TITLE"),
+      readerIds:readerIds(r),group:getCell(r,"THREAD_ID"),topic:getCell(r,"CONVERSATION_ID"),title:getCell(r,"TITLE"),
       id:getCell(r,"ITEM_ID"),time:getCell(r,"STAMP"),author:getCell(r,"AUTHOR"),mine:getCell(r,"SENDER")===personId,
       text:getCell(r,"BODY"),attachment:!!getCell(r,"ATTACHMENT"),unread:!!getNumber(r,"INCOMING"),seen:!!getNumber(r,"SEEN")
     }));
@@ -947,6 +973,7 @@ export async function listCircleConversations(input: {
          c.last_activity_at,
          cm.last_read_at AS member_last_read_at,
          NVL(r.unread_count,0) AS unread_count,
+         ${audienceSql("c")},
          c.conversation_kind,b.parent_id,b.source_post_id,b.source_comment_id,b.passage_start,b.passage_end,
          r.preview_text, r.created_at AS preview_created_at,
          r.author_person_id AS preview_author_id, r.author_display_name AS preview_author_name,

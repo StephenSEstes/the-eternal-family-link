@@ -21,7 +21,8 @@ beforeEach(() => {
   db = fixture.db;
   db.exec(readFileSync(new URL("../migrations/2026-12-28-navigation-baseline.sql", import.meta.url), "utf8"));
   db.exec(readFileSync(new URL("../migrations/2026-12-28-share-branches.sql", import.meta.url), "utf8"));
-  db.exec(`CREATE TABLE people(person_id TEXT, display_name TEXT, first_name TEXT, last_name TEXT);
+  db.exec(`CREATE TABLE people(person_id TEXT, display_name TEXT, first_name TEXT, last_name TEXT, photo_file_id TEXT);
+    CREATE TABLE media_assets(media_id TEXT,file_id TEXT,media_kind TEXT,thumbnail_object_key TEXT,original_object_key TEXT);
     CREATE TABLE famailink_rule_inheritance(person_id TEXT, choices TEXT);`);
   execute = vi.fn((sql, ...args) => fixture.connection.execute(sql.replaceAll("DBMS_LOB.SUBSTR", "SUBSTR"), ...args));
   withConnection.mockImplementation(run => run({ execute }));

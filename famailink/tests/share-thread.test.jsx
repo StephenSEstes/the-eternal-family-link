@@ -314,3 +314,23 @@ it("retries an unanswered message read once without replaying writes",async()=>{
     expect(fetch.mock.calls.filter(([url])=>url.endsWith("/posts")).every(([,opts])=>opts.method==="GET")).toBe(true);
   } finally { vi.useRealTimers(); }
 });
+
+it("shows only current topic readers in the header, reply reminder and member dialog",async()=>{
+  const base=fetch.getMockImplementation();
+  fetch.mockImplementation((url,opts)=>{
+    if(url.endsWith("/conversations"))return {ok:true,json:async()=>({conversations:[{...thread,kind:"topic",readerIds:["me","a"]}]})};
+    if(url.endsWith("/directory"))return {ok:true,json:async()=>({people:[],relationshipOptions:[{key:"siblings",personIds:["a"]}]})};
+    return base(url,opts);
+  });
+  const group={...circle,members:[{personId:"me",displayName:"Sam"},{personId:"a",displayName:"Alex Reed",portrait:"/api/media/object?key=example"},{personId:"b",displayName:"Blake"}]};
+  await act(()=>root.render(<ConversationsClient session={{personId:"me"}} initialCircles={[group]} initialCircleId="g" initialConversationId="t"/>));
+  expect(host.querySelector(".reader-header").textContent).toContain("2 members · Alex");
+  expect(host.querySelector(".reader-to").textContent).toContain("2 members");
+  expect(host.querySelector(".reader-header img")).toBeTruthy();
+  expect(fetch.mock.calls.some(([url])=>url.endsWith("/directory"))).toBe(false);
+  await act(()=>host.querySelector(".reader-to").click());
+  const list=host.querySelector(".member-list");
+  expect(list.textContent).toContain("Sibling");
+  expect(list.textContent).not.toContain("Blake");
+  expect(list.querySelectorAll("li")).toHaveLength(2);
+});

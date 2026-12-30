@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 · Share recipients
+- Show who can read each conversation in Share. [Changes and verification](docs/change-summary.md).
+
 ## 2026-12-29 · Share performance
 - Removed unnecessary waits when reopening conversations and added deployed DM timing checks. [Release details](docs/change-summary.md).
 

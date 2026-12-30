@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-29 · Who can read a conversation
+- Bring the approved Share preview to inbox rows, headers, the member list and the composer. Previously the group icon and initials obscured the audience, and topics used the whole circle for display. Use active conversation readers, protected portraits and on-demand family relationships. Keep server validation in place.
+- Verify DM and group headers, restricted topics, audience reminders, initials and the member dialog. Run the deployed Share and navigation benchmarks. No design decision change.
+
 ## 2026-12-29 · Existing conversation speed
 - Opening an existing DM from New conversation waited for a full directory lookup (observed over 25 seconds), then reloaded all groups and repeated topic reads. Show existing matches while relatives load and reuse known selections. Read posts and topics concurrently with independent access checks. Existing group selection reuses the topic response.
 - Verify with the blocked-directory regression, standard suite and deployed navigation checks. Time visible messages from both inbox and Continue, plus picker readiness, in a separate two-person fixture. No design decision change.

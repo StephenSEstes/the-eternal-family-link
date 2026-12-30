@@ -1,10 +1,11 @@
 "use client";
 
 import {useEffect,useRef,useState,type PointerEvent} from "react";
-import {Icon,initials,ShareDialog} from "./ShareUI";
+import {Faces,readerNames,readersFor} from "./ConversationAudience";
+import {Icon,ShareDialog} from "./ShareUI";
 
 type Group={circleId:string;title:string;members:{personId:string;displayName:string}[];directTopic?:string;unreadCount:number;lastActivityAt:string;mutedUntil?:string};
-type Item={id:string;topic:string;group:string;time:string;title:string;author:string;mine:boolean;text:string;attachment:boolean;unread:boolean;seen:boolean};
+type Item={readerIds?:string[];id:string;topic:string;group:string;time:string;title:string;author:string;mine:boolean;text:string;attachment:boolean;unread:boolean;seen:boolean};
 type Flags={archived:string[];marked:string[];viewed:Record<string,string>};
 const blank=():Flags=>({archived:[],marked:[],viewed:{}});
 const path=(g:string,t:string)=>"/api/conversations/circles/"+encodeURIComponent(g)+"/conversations/"+encodeURIComponent(t);
@@ -162,7 +163,7 @@ export function ShareInbox({groups,viewer,drafts,date,open,members,refresh}:Prop
     const g=groups.find(t=>t.circleId===m.group);
     if(!text||!g||lock.current)return;
     lock.current=true;setBusy(true);setError("");
-    const recipients=g.members.map(p=>p.personId);
+    const recipients=readersFor(g.members,m.readerIds).map(p=>p.personId);
     const key=JSON.stringify([m.topic,text,recipients]);
     if(request.current.key!==key)request.current={key,id:crypto.randomUUID()};
     try{
@@ -187,6 +188,7 @@ export function ShareInbox({groups,viewer,drafts,date,open,members,refresh}:Prop
     {!rows.length&&<p className="inbox-empty">{term?"No matches.":archive?"Nothing archived.":"Start with New conversation."}</p>}
     {rows.map(({g,first,amount,topicCount,highlight},i)=>{
       const label=name(g,viewer),draft=drafts[first?.topic||g.directTopic||""];
+      const readers=readersFor(g.members,first?.readerIds);
       const stamp=first?.time||g.lastActivityAt;
       return <div key={g.circleId}>
         {(i===0||rows[i-1].highlight!==highlight)&&<h2>{highlight?"Unread":"Recent"}</h2>}
@@ -194,10 +196,11 @@ export function ShareInbox({groups,viewer,drafts,date,open,members,refresh}:Prop
           <button className="inbox-open" onPointerDown={e=>start(e,g)} onPointerCancel={cancel} onPointerMove={move}
             onPointerUp={e=>end(e,g)} onContextMenu={e=>{e.preventDefault();setMenu(g.circleId);}}
             onClick={e=>{if(!suppress.current||!e.detail)visit(g,first);suppress.current=false;}}>
-            <span className={"recipient-face"+(g.directTopic?"":" group")}>{g.directTopic?initials(label):<Icon name="members"/>}</span>
+            <Faces members={readers} viewer={viewer} compact/>
             <span className="share-copy"><strong>{label} {muted(g)&&<small>Muted</small>}</strong>
+              {!g.directTopic&&<small className="reader-names">{readers.length} members · {readerNames(readers,viewer)}</small>}
               {topicCount>1?<small>{amount} unread across {topicCount} topics</small>:first&&first.topic!==g.directTopic&&<small>{first.title}</small>}
-              <span>{draft?<><b>Draft · </b>{draft}</>:first?<>{first.mine?"You":first.author}: {message(first)}</>:g.directTopic?"Private conversation":g.members.length+" members"}</span>
+              <span>{draft?<><b>Draft · </b>{draft}</>:first?<>{first.mine?"You":first.author}: {message(first)}</>:g.directTopic?"Private conversation":"No messages yet"}</span>
               {!draft&&first?.mine&&<small>{first.seen?"✓✓ Read":"✓ Sent"}</small>}
             </span>
             <span className="inbox-meta"><time dateTime={stamp}>{date(stamp)}</time>{highlight&&<span className="inbox-unread">{amount?<><span className="conversation-unread">{amount}</span> unread</>:"•"}</span>}</span>
@@ -232,6 +235,7 @@ export function ShareInbox({groups,viewer,drafts,date,open,members,refresh}:Prop
         {!quick&&<div className="new-chat-bar"><button disabled={busy||!cursor} onClick={()=>turn(-1)}>Previous</button>
           <small>Swipe up for next</small><button disabled={busy} onClick={()=>turn(1)}>{cursor===deck.length-1?"Done":"Next"}</button></div>}
         {error&&<p role="alert">{error}</p>}
+        {!group.directTopic&&<small>To <strong>{title}</strong> · {readerNames(readersFor(group.members,target.readerIds),viewer)}</small>}
         <div className="new-chat-bar"><textarea className="input" maxLength={4000} placeholder={"Reply to "+title} aria-label={"Reply to "+title} disabled={busy}
           value={answers[target.id]||""} onChange={e=>setAnswers({...answers,[target.id]:e.target.value})}/>
           <button className="primary-button" disabled={busy||!answers[target.id]?.trim()} onClick={()=>reply(target)}>Send</button></div>
