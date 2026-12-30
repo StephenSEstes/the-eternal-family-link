@@ -30,7 +30,6 @@ export function CalendarBoard({data,anchor,show,create,back,subscriptions}:{
   const focus=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
     focus.current?.focus({preventScroll:true});
-    focus.current?.scrollIntoView?.({block:"start"});
     const timer=setInterval(()=>tick(Date.now()),60000);
     return ()=>clearInterval(timer);
   },[]);
@@ -85,8 +84,9 @@ export function CalendarBoard({data,anchor,show,create,back,subscriptions}:{
           <button key={key} aria-pressed={view===key} onClick={()=>{setView(key);select("");if(key==="Month")rangeTo(true);}}>
             {key}{key==="Announcements"&&!!active.length&&<span> {active.length}</span>}</button>)}
       </nav>
+      <div className="cal-content" key={view+month+selected}>
       {loading&&<div className="h-blank">{result?.failed?<button onClick={()=>retry(n=>n+1)}>Calendar couldn’t load. Retry</button>:<p role="status">Loading dates…</p>}</div>}
-      {view==="Month"&&<>
+      {view==="Month"&&!selected&&<>
         <div className="h-head"><h2>{showDate(month,{month:"long",year:"numeric"})}</h2>
           {arrows}
         </div>
@@ -105,12 +105,11 @@ export function CalendarBoard({data,anchor,show,create,back,subscriptions}:{
             </button>;
           })}
         </div>}
-        {!loading&&!selected&&<p className="h-blank">Choose a day to see details or add an event.</p>}
       </>}
       {(view==="Agenda"||view==="Month"&&selected)&&<>
         <div className="h-head"><div><h2>{selected?full(selected):range?showDate(month,{month:"long",year:"numeric"}):"Upcoming"}</h2>
           {!range&&!selected&&<small>{showDate(today)} – {showDate(addDays(today,29))}</small>}</div>
-          {selected?<button className="h-text" onClick={()=>select("")}>Clear date</button>:arrows}</div>
+          {selected?<button className="h-text" onClick={()=>select("")}>{view==="Month"?"‹ Back to month":"Clear date"}</button>:arrows}</div>
         {visible.map(dayRow)}
         {!loading&&!visible.length&&<p className="h-blank">{selected?"Nothing scheduled.":"No upcoming dates."}</p>}
         {selected&&selected>=today&&<button className="h-text cal-day-add" onClick={()=>create("event",selected)}>＋ Add event on {showDate(selected)}</button>}
@@ -124,6 +123,7 @@ export function CalendarBoard({data,anchor,show,create,back,subscriptions}:{
         {!loading&&!announcements.length&&<p className="h-blank">{view==="History"?"No past events or announcements.":"No active announcements."}</p>}
       </>}
       <div className="h-foot"><button className="h-text" onClick={subscriptions}><HomeIcon kind="people"/>Manage subscriptions</button></div>
+      </div>
     </section>
   </>;
 }

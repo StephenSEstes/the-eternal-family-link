@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-30 · Full calendar view
+- Open Calendar in place of the Home card and return to that card. See `docs/change-summary.md`.
+
 ## 2026-12-30 · Calendar and announcements
 - One Add flow, navigable calendar, event announcements, optional responses, Home reminders and discussion. See `docs/change-summary.md`.
 

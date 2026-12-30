@@ -35,23 +35,32 @@ function HomeBoard({data,show,inboxError,retry,viewer,reviewed,compose,create}:{
   compose:(text:string)=>void;create:(draft:Draft)=>void;data:HomeData;show:(panel:Panel)=>void;
   inboxError:boolean;retry:()=>void;viewer:string;reviewed:Set<string>
 }){
-  const board=useRef<HTMLElement>(null);
   const [anchor,setAnchor]=useState<string>();
-  function back(){
-    setAnchor(undefined);
-    const card=board.current?.parentElement?.querySelector<HTMLElement>(".today-card");
-    card?.focus({preventScroll:true});card?.scrollIntoView?.({block:"center"});
-  }
+  const highlights=useRef<HTMLDivElement>(null);
+  const opener=useRef<HTMLElement|null>(null);
+  useEffect(()=>{
+    if(anchor===undefined&&opener.current){
+      opener.current.focus({preventScroll:true});
+      opener.current=null;
+    }
+  },[anchor]);
   return <>
-    <FamilyToday data={data} viewer={viewer} reviewed={reviewed} show={show} inboxError={inboxError} retry={retry} compose={compose}
-      create={kind=>create({kind})}
-      calendar={(open,item)=>{
-        if(open)master(viewer,"Calendar");
-        setAnchor(open?(item&&"date" in item?item.date:""):undefined);
-      }}/>
-    <section ref={board} className="today-board" aria-label="Calendar and announcements" hidden={anchor===undefined}>
+    <div ref={highlights} hidden={anchor!==undefined}>
+      <FamilyToday data={data} viewer={viewer} reviewed={reviewed} show={show} inboxError={inboxError} retry={retry} compose={compose}
+        create={kind=>create({kind})}
+        calendar={(open,item)=>{
+          if(open){
+            master(viewer,"Calendar");
+            const active=document.activeElement;
+            opener.current=active instanceof HTMLElement&&highlights.current?.contains(active)
+              ?active:highlights.current?.querySelector<HTMLElement>(".today-card")??null;
+          }
+          setAnchor(open?(item&&"date" in item?item.date:""):undefined);
+        }}/>
+    </div>
+    <section className="today-board" aria-label="Calendar and announcements" hidden={anchor===undefined}>
       {anchor!==undefined&&<CalendarBoard key={anchor} data={data} anchor={anchor} show={show}
-        create={(kind,date)=>create({kind,date})} subscriptions={()=>show("subscriptions")} back={back}/>}
+        create={(kind,date)=>create({kind,date})} subscriptions={()=>show("subscriptions")} back={()=>setAnchor(undefined)}/>}
     </section>
   </>;
 }

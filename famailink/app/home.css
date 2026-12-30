@@ -223,7 +223,27 @@
 .family-home .calendar-add small{display:block;margin-top:3px}
 .family-home .agenda-row>.calendar-plus{background:var(--accent-strong);color:#fff}
 .family-home .cal-toolbar,.family-home .cal-arrows{display:flex;justify-content:space-between;align-items:center;gap:6px}
-.family-home .calendar-return{scroll-margin-top:24px}
+/* Keep navigation and calendar controls in view. Only the calendar contents can overflow. */
+body:has(.family-home .today-board:not([hidden])){min-height:100dvh}
+.shell:has(.family-home .today-board:not([hidden])){
+  display:flex;flex-direction:column;height:100dvh;padding-block:10px max(10px,env(safe-area-inset-bottom));
+}
+.shell:has(.family-home .today-board:not([hidden])) .app-chrome{margin-bottom:6px;flex:none}
+.family-home:has(.today-board:not([hidden])){display:flex;flex-direction:column;min-height:0;flex:1}
+.family-home:has(.today-board:not([hidden])) .family-notices{display:none}
+.family-home .today-board:not([hidden]),.family-home .cal-panel{
+  display:flex;flex-direction:column;min-height:0;flex:1;
+}
+.family-home .today-board:not([hidden]){width:100%;margin:0 auto;gap:6px}
+.family-home .cal-tabs,.family-home .cal-toolbar{flex:none}
+.family-home .cal-content{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0}
+.family-home .cal-content .h-head{padding-block:8px}
+.family-home .cal-content .cal-grid button{min-height:clamp(44px,8dvh,86px)}
+.family-home .cal-content .cal-grid>small{padding-block:4px}
+@media(max-height:800px){
+  .family-home .cal-content .cal-grid button{padding-block:2px;gap:2px}
+  .family-home .cal-content .cal-grid time{height:23px}
+}
 .family-home .cal-toolbar .primary-button{display:flex;gap:6px;align-items:center}
 .family-home .cal-tabs{display:flex;gap:4px;padding:6px;background:var(--surface-soft);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .family-home .cal-tabs button{flex:1;background:transparent;border:0;color:var(--accent-strong);font-weight:600}

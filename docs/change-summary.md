@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-30 · Full calendar view
+- Plan → View full calendar rendered Home and Calendar together and scrolled the document between them. Keep the Home card mounted but hidden during calendar use, restore its focus on return and keep long content within the calendar. Selecting a day replaces the month grid with that day's details.
+- No design decision change. Verify card return, dates, event and announcement details and forms on phone and desktop. Keep the 30-day Agenda, gestures, portraits and permissions unchanged.
+
 ## 2026-12-30 · Calendar, events and announcements
 - The banner pencil launched a message. The board repeated a narrow rolling grid and agenda, retained expired news, and capped planning at 30 days. Add now opens the same event and news forms from Home, Calendar and a Share topic. Separate month, agenda, current news and history. Move installation to Settings and leave targeted photo help in Play.
 - Add calendar records, recipients with optional responses and reminders, and discussion replies without modifying existing records. Recheck audience and photo permissions. Verify cross-month scheduling, audience review, editing a single announced event, expiry, RSVP, replies, reminders, authorization and deployed navigation.

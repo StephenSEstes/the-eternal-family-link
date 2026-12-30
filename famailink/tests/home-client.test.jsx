@@ -155,6 +155,27 @@ it("gives a shared birthday one For You card and excludes the banner and generic
   await click(button("View calendar"));
   expect(host.querySelector(".today-board").hidden).toBe(false);
 });
+it("opens a day in place and keeps the calendar when canceling events and announcements",async()=>{
+  await render();await calendar();
+  const board=host.querySelector(".today-board");
+  await click(button("Month"));
+  const day=()=>board.querySelector('time[datetime="2026-12-20"]')?.closest("button");
+  await click(day());
+  expect(board.querySelector(".cal-grid")).toBeNull();
+  expect(board.querySelector(".h-entry").textContent).toContain("Alice");
+  await click(board.querySelector(".cal-day-add"));
+  expect(host.querySelector('form [name="date"]').value).toBe("2026-12-20");
+  await click(button("Cancel"));await click(button("‹ Back to month"));
+  expect(day()).toBeTruthy();
+  await click(button("Announcements"));
+  await click(board.querySelector('[aria-label="Add event or announcement"]'));
+  await click([...board.querySelectorAll(".calendar-add>button")].find(b=>b.textContent.includes("New announcement")));
+  expect(host.querySelector('form [name="through"]')).toBeTruthy();
+  await click(button("Cancel"));
+  expect(button("Announcements").getAttribute("aria-pressed")).toBe("true");
+  expect(host.querySelector(".today-card").closest("[hidden]")).toBeTruthy();
+  expect(writes).toEqual([]);
+});
 it("keeps Plan in the rotation and returns to the card after calendar drill-down",async()=>{
   await render();
   await click(host.querySelector('[aria-label="Connect"]'));
@@ -164,8 +185,13 @@ it("keeps Plan in the rotation and returns to the card after calendar drill-down
   expect(host.querySelector(".plan-summary").textContent).toBe("Alice turns 30 today.");
   expect(host.textContent).not.toMatch(/Full calendar & announcements|Personalized with OpenAI|Personalize Home/);
   expect(host.querySelector(".brief-dates").textContent).toContain("Alice turns 30");
+  const card=host.querySelector(".today-card");
   await click(button("View full calendar"));expect(calendar.hidden).toBe(false);
+  expect(card.closest("[hidden]")).toBeTruthy();
+  expect(calendar.closest("[hidden]")).toBeNull();
   await click(button("‹ Back to card"));expect(calendar.hidden).toBe(true);
+  expect(card.closest("[hidden]")).toBeNull();
+  expect(host.querySelector(".today-card")).toBe(card);
   expect(host.querySelector('[aria-label="Plan"]').getAttribute("aria-pressed")).toBe("true");
   await click(button("Next"));
   expect(host.querySelector('[aria-label="Play"]').getAttribute("aria-pressed")).toBe("true");
