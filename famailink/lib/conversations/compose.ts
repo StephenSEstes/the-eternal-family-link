@@ -28,6 +28,7 @@ export async function sendCalendarMessage(target: MessageTarget, viewer: string,
   const { conversation } = await post(`${circles}/${encodeURIComponent(groupId)}/conversations`, {
     title, initialMessage: text, requestId, recipients,
     preparePhoto,
+    prepareDraft: !text && !preparePhoto && target.kind==="private" && title==="Private messages" || undefined,
     directRecipient:target.kind==="private"?target.id:undefined,
   });
   if (!conversation?.conversationId) throw new TypeError();

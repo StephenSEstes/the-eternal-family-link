@@ -39,9 +39,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const requestId=normalize(payload.requestId);
     const preparePhoto=payload.preparePhoto===true && !!requestId && !!normalize(payload.directRecipient)
       && normalize(payload.title)==="Photo" && !normalize(payload.initialMessage);
+    const prepareDraft=payload.prepareDraft===true&&!!requestId&&!normalize(payload.initialMessage)
+      && normalize(payload.title)===(normalize(payload.directRecipient)?"Private messages":"General");
     if((payload.viewer!==undefined||payload.directRecipient!==undefined||payload.recipients!==undefined||requestId)
        && (payload.viewer!==session.personId||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(requestId)
-         || !Array.isArray(payload.recipients)||(!preparePhoto&&!normalize(payload.initialMessage)))){
+         || !Array.isArray(payload.recipients)||(!preparePhoto&&!prepareDraft&&!normalize(payload.initialMessage)))){
       return NextResponse.json({error:"review_required"},{status:400});
     }
     const conversation = await createCircleConversation({
@@ -51,7 +53,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       initialMessage: normalize(payload.initialMessage),
       ...(requestId?{review:{requestId,recipients:readStringArray(payload.recipients),direct:normalize(payload.directRecipient)}}:{}),
     });
-    if(!preparePhoto&&!conversation.replayed)after(async () => {
+    if(!preparePhoto&&!prepareDraft&&!conversation.replayed)after(async () => {
       try {
         await queueConversationActivityNotifications({
           actor,

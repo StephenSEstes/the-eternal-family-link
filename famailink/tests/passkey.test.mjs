@@ -193,7 +193,7 @@ it("issues a separate member link without changing any existing password",async(
   const message=sendPlainTextEmail.mock.calls[0][0];
   expect(message.to).toBe("next@example.test");
   expect(message.html).toContain("&lt;b&gt;");
-  expect(message.text).toContain("New message");
+  expect(message.text).toContain("New conversation");
   const token=message.html.match(/welcome#([^"]+)/)[1];
   expect(await (await POST(request("first-check","",null,site,token))).json()).toMatchObject({firstName:"Next",coordinator:"Host"});
   await expect(sendFirstInvitation(actor(),"next")).rejects.toThrow("pending");

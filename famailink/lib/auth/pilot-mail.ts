@@ -8,7 +8,7 @@ export function invitationMessage(link:string,names:Names={firstName:"there",coo
   const intro=message.trim() || `Hi ${names.firstName}, ${names.coordinator} invited you to join Famailink.`;
   const setup="Open this on your phone and tap Get started. Choose Set up my passkey and follow your device’s prompts. You won’t need a password.";
   const note="This private link works once and expires in 30 minutes. Please don’t forward it.";
-  const guide=`To send a private message, open Share, tap New message, search for ${names.coordinator}, choose their name, write your message and tap Send.`;
+  const guide=`To send a private message, open Share, tap New conversation, search for ${names.coordinator}, choose their name, write your message and tap Send.`;
   return {
     subject,
     text:[intro,setup,"Get started\n"+link,note,guide].join("\n\n"),

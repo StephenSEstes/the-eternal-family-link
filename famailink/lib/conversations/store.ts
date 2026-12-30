@@ -476,6 +476,53 @@ const latestDirectSql = `SELECT d.conversation_id FROM share_conversations d
         AND LOWER(TRIM(NVL(tm.is_active,'true')))<>'false' AND LOWER(TRIM(NVL(cm.is_active,'true')))<>'false')=2
   ORDER BY d.last_activity_at DESC NULLS LAST,d.created_at DESC,d.conversation_id DESC FETCH FIRST 1 ROWS ONLY`;
 
+// The list, full-text lookup and unread reader share exactly the same membership scope.
+export async function inboxActivity(personId:string,search:string,unread:boolean){
+  return withConnection(async raw=>{
+    const db=raw as DbConnection;
+    const result=await db.execute(`WITH available AS (
+      SELECT c.thread_id,c.conversation_id,c.title,cm.last_read_at
+      FROM share_conversations c
+      JOIN share_conversation_members cm ON cm.conversation_id=c.conversation_id AND cm.thread_id=c.thread_id
+      WHERE cm.person_id=:personId AND LOWER(TRIM(NVL(cm.is_active,'true')))<>'false'
+        AND c.family_group_key=:familyGroupKey AND LOWER(TRIM(NVL(c.conversation_status,'active')))<>'archived'
+        AND c.thread_id IN (SELECT t.thread_id ${activeViewerCirclesSql})
+    ), stream AS (
+      SELECT a.*,p.post_id AS item_id,p.author_person_id AS sender,p.author_display_name AS author,p.created_at AS stamp,
+        DBMS_LOB.SUBSTR(p.caption_text,500,1) AS body,p.file_id AS attachment
+      FROM available a JOIN share_posts p ON p.thread_id=a.thread_id AND p.conversation_id=a.conversation_id
+      WHERE LOWER(TRIM(NVL(p.post_status,'active')))<>'deleted'
+      ${search?"AND (INSTR(LOWER(p.caption_text),LOWER(:term))>0 OR INSTR(LOWER(a.title),LOWER(:term))>0 OR INSTR(LOWER(p.author_display_name),LOWER(:term))>0)":""}
+      UNION ALL
+      SELECT a.*,sc.comment_id,sc.author_person_id,sc.author_display_name,sc.created_at,
+        DBMS_LOB.SUBSTR(sc.comment_text,500,1),NULL
+      FROM share_post_comments sc JOIN share_posts p ON p.thread_id=sc.thread_id AND p.post_id=sc.post_id
+      LEFT JOIN share_branch_replies br ON br.comment_id=sc.comment_id
+      JOIN available a ON a.thread_id=p.thread_id AND a.conversation_id=NVL(br.conversation_id,p.conversation_id)
+      WHERE LOWER(TRIM(NVL(p.post_status,'active')))<>'deleted' AND LOWER(TRIM(NVL(sc.comment_status,'active')))<>'deleted'
+      ${search?"AND (INSTR(LOWER(sc.comment_text),LOWER(:term))>0 OR INSTR(LOWER(a.title),LOWER(:term))>0 OR INSTR(LOWER(sc.author_display_name),LOWER(:term))>0)":""}
+    ), ranked AS (
+      SELECT s.*,ROW_NUMBER() OVER(PARTITION BY conversation_id ORDER BY stamp DESC,item_id DESC) AS rn,
+        CASE WHEN NVL(sender,'-')<>:personId AND (last_read_at IS NULL OR stamp>last_read_at) THEN 1 ELSE 0 END AS incoming
+      FROM stream s
+    )
+    SELECT r.*,CASE WHEN sender=:personId AND NOT EXISTS(
+      SELECT 1 FROM share_conversation_members peer WHERE peer.conversation_id=r.conversation_id
+      AND peer.thread_id=r.thread_id AND peer.person_id<>:personId AND LOWER(TRIM(NVL(peer.is_active,'true')))<>'false'
+      AND (peer.last_read_at IS NULL OR peer.last_read_at<r.stamp))
+      AND EXISTS(SELECT 1 FROM share_conversation_members peer WHERE peer.conversation_id=r.conversation_id
+        AND peer.thread_id=r.thread_id AND peer.person_id<>:personId AND LOWER(TRIM(NVL(peer.is_active,'true')))<>'false')
+      THEN 1 ELSE 0 END AS seen
+    FROM ranked r WHERE ${unread?"incoming=1":"rn=1"} ORDER BY stamp DESC,item_id DESC`,
+      {personId,familyGroupKey:FAMAILINK_SHARE_KEY,...(search?{term:search}:{})},OUT_FORMAT);
+    return (result.rows??[]).map(r=>({
+      group:getCell(r,"THREAD_ID"),topic:getCell(r,"CONVERSATION_ID"),title:getCell(r,"TITLE"),
+      id:getCell(r,"ITEM_ID"),time:getCell(r,"STAMP"),author:getCell(r,"AUTHOR"),mine:getCell(r,"SENDER")===personId,
+      text:getCell(r,"BODY"),attachment:!!getCell(r,"ATTACHMENT"),unread:!!getNumber(r,"INCOMING"),seen:!!getNumber(r,"SEEN")
+    }));
+  });
+}
+
 export async function listConversationCirclesForPerson(personId: string): Promise<ConversationCircle[]> {
   const viewerPersonId = normalize(personId);
   if (!viewerPersonId) return [];

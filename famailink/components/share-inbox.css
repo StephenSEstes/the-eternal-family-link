@@ -1,0 +1,64 @@
+.share-dialog:has(> .new-chat) {
+  width:min(620px,calc(100% - 16px)); padding:16px; max-height:94dvh;
+}
+.share-dialog .new-chat, .read-preview {
+  border:0; min-width:0; padding:0; margin:10px 0 0; display:flex; flex-direction:column; gap:10px;
+}
+.share-dialog .new-chat {max-height:calc(91dvh - 95px)}
+.new-chat .input,.share-tools .input,.read-preview textarea {width:100%; min-width:0; font-size:16px; padding:10px; border-radius:12px}
+.new-chat-bar,.share-tools,.recipient-chips {display:flex; gap:8px; align-items:center; justify-content:space-between}
+.share-tools {padding:0 0 12px;flex-wrap:wrap}
+.share-tools .input {flex:1 1 205px}
+.share-tools button {font-weight:650; color:var(--fl-strong);padding:10px;min-height:44px;border:1px solid var(--line)}
+.new-chat-bar textarea {flex:1;resize:vertical}
+.share-dialog .recipient-chips {flex-wrap:wrap;justify-content:flex-start;max-height:110px;overflow:auto;flex:none}
+.share-dialog .recipient-chips button {font-size:14px;min-height:36px;padding:5px 10px;background:var(--fl-soft);border-radius:20px}
+.chat-directory {min-height:110px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.chat-directory h3,.share-shell .share-inbox h2 {font-size:14px;font-weight:700;color:var(--fl-strong);margin:10px 0 5px}
+.share-dialog .chat-directory button.recipient-row {
+  display:grid;grid-template-columns:40px minmax(0,1fr) 26px;text-align:left;
+  padding:7px 10px;width:100%;border:0;gap:10px;align-items:center;font-weight:600;overflow-wrap:anywhere
+}
+.recipient-row small,.share-copy small {display:block;color:var(--fl-muted);font-size:13px;font-weight:450}
+.share-dialog .chat-directory .recipient-row:is(:hover,[aria-pressed=true]){background:var(--fl-soft)}
+.recipient-face,.share-shell .inbox-open .recipient-face {
+  display:inline-grid;place-items:center;width:40px;height:40px;background:#dbefeb;color:#135b55;border-radius:50%;font-size:14px;font-weight:700;flex:none
+}
+.recipient-face.group,.share-shell .inbox-open .recipient-face.group {border-radius:13px;color:#474780;background:#e8e9fd}
+.share-shell .inbox-open .recipient-face svg {color:inherit}
+.recipient-check {display:grid;place-items:center;width:23px;height:23px;border:1px solid var(--line);border-radius:50%}
+[aria-pressed=true] .recipient-check {background:var(--accent-strong);color:white}
+.relationship-row {display:flex;gap:4px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:4px 0}
+.relationship-row label {display:flex;align-items:center;flex:1 1 160px;gap:9px;min-height:44px;cursor:pointer}
+.relationship-row input {width:20px;height:20px;accent-color:var(--accent-strong)}
+.relationship-row select {width:auto;min-height:40px;margin-left:auto;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:inherit}
+.share-shell .share-row.inbox-group {display:flex;align-items:center;border-radius:15px;margin:5px 0;padding:0;border:1px solid var(--line);background:var(--surface)}
+.share-shell .share-row.fresh {background:color-mix(in srgb,var(--surface) 91%,#129d89);border-color:transparent}
+.share-shell .share-row .inbox-open {flex:1;width:auto;min-width:0;display:flex;gap:12px;align-items:center;padding:14px 0 14px 12px;touch-action:pan-y pinch-zoom;user-select:none;-webkit-touch-callout:none;text-align:left}
+.share-shell .share-row .share-copy {display:grid;min-width:0;flex:1;gap:3px;overflow-wrap:anywhere}
+.share-copy strong {font-size:16px;font-weight:550}
+.fresh .share-copy strong {font-weight:800}
+.share-copy strong small {display:inline}
+.share-copy>span {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.4;color:var(--fl-muted)}
+.fresh .share-copy>span {color:var(--text)}
+.share-copy b {color:light-dark(#a44013,#ffbb91)}
+.share-shell .share-row .inbox-meta {display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:6px;margin:0;padding:0;max-width:26%;text-align:right}
+.share-shell .share-row time {white-space:normal;font-size:12px}
+.share-shell .share-row .chat-icon {width:44px;min-width:44px;min-height:48px;border:0}
+.read-preview article {padding:16px;border-radius:15px;background:var(--surface-soft);min-height:180px;touch-action:pinch-zoom;user-select:none;overflow-wrap:anywhere;cursor:grab}
+.read-preview article p {margin:12px 0 0;white-space:pre-wrap}
+.read-preview article h3 {margin:0 0 6px}
+@media(max-width:500px){
+  .share-dialog:has(> .new-chat){padding:10px}
+  .share-shell .share-row .inbox-open{gap:8px;padding-left:8px}
+  .share-shell .share-row .recipient-face{width:34px;height:34px;font-size:12px}
+  .share-shell .share-row .inbox-meta{max-width:24%}
+  .share-shell .share-row .inbox-unread {font-size:11px;padding:4px 6px}
+  .share-shell .share-row time{font-size:11px}
+  .share-shell .share-row .share-copy strong{font-size:15px}
+  .share-dialog .new-chat {gap:7px}
+}
+@media(prefers-color-scheme:dark){
+  .recipient-face,.share-shell .inbox-open .recipient-face{color:#a0dfd7;background:#164b4b}
+  .recipient-face.group,.share-shell .inbox-open .recipient-face.group{color:#d6d6ff;background:#343453}
+}

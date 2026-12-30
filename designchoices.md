@@ -1,5 +1,8 @@
 # Design Choices
 
+## 2026-12-29 · Share navigation and recipient selection
+Steve approved one Share release using the reviewed prototype. Use one conversation picker for private and group messages. Combine all available Family Tree relationships with independent side choices, exclude the viewer from selection and reuse exact audiences. Keep existing group-only branching and existing sharing restrictions. No forwarding to new audiences. Use authorized message previews and membership checks, device-local archive, reminder and partial-read IDs without message content, and the existing server read position once older unread cards are covered. Show only supported Sent and Read states.
+
 ## 2026-12-29 • Password-free first invitations
 Steve approved extending the single-use first passkey flow beyond Ruth so new members do not need old passwords. New invitations use a verified address on file and device verification within 30 minutes. Never accept substitute destinations, replace a key, grant administration, or change existing EFL credentials in this flow. Keep the original pilot contact binding for Ruth. Retain existing recovery, revocation, access checks and prior invitation semantics. A forwarded unused link is a risk. Use separate confirmation notices for inviter and recipient. Personal guidance can accompany the standard welcome without opting into interviews or photo processing.
 

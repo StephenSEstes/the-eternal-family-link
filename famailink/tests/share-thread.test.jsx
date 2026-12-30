@@ -51,7 +51,7 @@ it("defers the family directory until Add Group and supports a retry without los
   const click = text => act(async () => [...host.querySelectorAll("button")].find(b => b.textContent.includes(text)).click());
   expect(reads()).toHaveLength(0);
   fetch.mockRejectedValueOnce(new Error("offline"));
-  await click("Add Group");
+  await click("New conversation");
   expect(reads()).toHaveLength(1);
   expect(host.textContent).toContain("Couldn’t load relatives");
   fetch.mockResolvedValueOnce({ ok: true, json: async () => ({
@@ -60,7 +60,9 @@ it("defers the family directory until Add Group and supports a retry without los
   }) });
   await click("Try again");
   expect(reads()).toHaveLength(2);
-  await click("Everyone");
+  await click("Add by relationship");
+  await act(async()=>host.querySelector('.relationship-row input').click());
+  await click("Add 1 person");
   expect(host.textContent).toContain("Alex");
   await click("Cancel");
   expect(host.textContent).toContain("Group");
@@ -217,7 +219,8 @@ it("keeps the compact member list separate from controls and unread state",async
     initialCircleId="" initialConversationId="" people={[]} relationshipOptions={[]} />));
   expect(host.textContent).not.toContain("Family Sharing");
   expect(host.querySelector(".inbox-group").textContent).not.toContain("Edit");
-  await act(()=>host.querySelector(".inbox-members").click());
+  await act(()=>host.querySelector('[aria-label="Conversation options for Group"]').click());
+  await act(()=>[...host.querySelectorAll("dialog button")].find(b=>b.textContent==="View members").click());
   expect(host.querySelector("dialog .member-list").textContent).toContain("Alex (you)");
   expect(host.querySelectorAll("dialog li")).toHaveLength(2);
   expect(host.querySelector("dialog").textContent).not.toContain("Remove");
@@ -262,7 +265,8 @@ it("receives posts without stealing scroll or drafts and acknowledges only after
     expect(receipts).toBe(2);
     expect(fetch.mock.calls.filter(([url])=>url.endsWith("/read")).at(-1)[1].body).toContain(second.createdAt);
     expect(fetch.mock.calls.some(([url])=>url.includes("/posts?since="))).toBe(true);
-    await act(()=>host.querySelector('[aria-label="Reply to Rose"]').click());
+    await act(()=>host.querySelector('[aria-label="Message options for Rose"]').click());
+    await act(()=>[...host.querySelectorAll("dialog button")].find(b=>b.textContent==="Reply").click());
     expect(host.querySelector(".chat-context").textContent).toContain("New photo");
     expect(host.querySelectorAll("textarea")).toHaveLength(1);
   } finally {vi.useRealTimers();}

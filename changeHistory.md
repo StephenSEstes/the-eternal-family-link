@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 · Share
+Unified the Share inbox and recipient picker, including unread review and combinations of family relationships. [Release details](docs/change-summary.md).
+
 ## 2026-12-29 • Password-free first invitations
 Invite relatives using short-lived email links, verified passkeys and a guide to private messaging. [Details](docs/change-summary.md).
 

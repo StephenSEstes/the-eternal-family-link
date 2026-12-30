@@ -145,9 +145,10 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
     if(choices.length>1)return setDialog({mode:"choose",selection});
     reply(message.post);
   }
+  const selection=useRef<Selection|null>(null);
   function showActions(message: Message) {
-    if (message.author === viewer) setActions(message.key);
-    else respond(message);
+    selection.current=selectText(message);
+    setActions(message.key);
   }
   return <div className="chat-body">
     <div ref={log} className="chat-log conversation-posts" role="log" aria-label="Messages" onScroll={track}>
@@ -223,10 +224,8 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
                 })}
               </div>}
               {topicActions&&!imported&&<div className="message-tools">
-                <button aria-label={"Reply to "+name} disabled={busy} onMouseDown={e=>e.preventDefault()} onClick={()=>respond(message)}>Reply</button>
-                {canBranch&&<button disabled={busy} onMouseDown={e=>e.preventDefault()} onClick={()=>setDialog({mode:"branch",selection:selectText(message)})}>Branch topic</button>}
-                {own&&<><button disabled={busy} onClick={()=>setDialog({mode:"edit",selection:{message}})}>Edit</button>
-                  <button aria-label="Your message options" disabled={busy} onClick={()=>showActions(message)}>Delete</button></>}
+                <button aria-label={own?"Your message options":"Message options for "+name} aria-haspopup="dialog" disabled={busy}
+                  onMouseDown={e=>e.preventDefault()} onClick={()=>showActions(message)}><Icon name="menu" size={18}/></button>
                 {links.filter(t=>t.origin?.start==null).map(t=><button key={t.conversationId} onClick={()=>topicActions.visit(t.conversationId)}>↳ {t.title}</button>)}
               </div>}
             </div>
@@ -242,15 +241,18 @@ export function ShareThread({ topicActions,focus,posts, viewer, members, memberS
     }}><Icon name="down" size={16} />{newCount ? newCount+" new message"+(newCount===1?"":"s") : "Latest"}</button>}
     {dialog&&topicActions&&<MessageDialog {...dialog} actions={topicActions} messages={messages} busy={busy}
       close={()=>setDialog(undefined)} stay={()=>reply(dialog.selection.message.post)}/>}
-    {active && <ShareDialog title="Your message" close={() => setActions("")}>
+    {active && <ShareDialog title="Message options" close={() => setActions("")}>
       <div className="chat-menu">
-        {topicActions&&!active.post.postId.startsWith("wa-")&&<button onClick={()=>{setActions("");setDialog({mode:"edit",selection:{message:active}});}}>Edit</button>}
-        {!active.comment && <button onClick={() => { setActions(""); respond(active); }}>Reply</button>}
-        <button className="danger-button conversation-delete-post" onClick={() => {
+        {!active.post.referenceOnly&&<button onClick={()=>{setActions("");respond(active);}}>Reply</button>}
+        {canBranch&&!active.post.postId.startsWith("wa-")&&<button onClick={()=>{
+          setActions("");setDialog({mode:"branch",selection:selection.current||{message:active}});
+        }}>Branch topic</button>}
+        {active.author===viewer&&topicActions&&!active.post.postId.startsWith("wa-")&&<button onClick={()=>{setActions("");setDialog({mode:"edit",selection:{message:active}});}}>Edit</button>}
+        {active.author===viewer&&<button className="danger-button conversation-delete-post" onClick={() => {
           setActions("");
           if (active.comment) removeComment(active.post.postId,active.comment.commentId);
           else remove(active.post.postId);
-        }}>{active.comment ? "Delete reply" : active.album.length>1 ? "Delete first attachment" : "Delete message"}</button>
+        }}>{active.comment ? "Delete reply" : active.album.length>1 ? "Delete first attachment" : "Delete message"}</button>}
       </div>
     </ShareDialog>}
     {viewed && media && !editing && <ShareDialog title={attachmentTitle(media)} close={() => setViewId("")}>

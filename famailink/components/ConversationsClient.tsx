@@ -1,5 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- Private media URLs require the signed-in viewer. */
 "use client";
+import {ShareInbox} from "./ShareInbox";
+import {ConversationPicker,type NewChat} from "./ConversationPicker";
 import {sendCalendarMessage} from "@/lib/conversations/compose";
 import {BranchHeader,type TopicActions,type Origin} from "./BranchControls";
 import {Expressions} from "./Expressions";
@@ -17,6 +19,7 @@ import { ShareThread, quoteText } from "./ShareThread";
 import { ShareDialog, Icon, shortTime, initials } from "./ShareUI";
 import { useShareUpdates } from "./useShareUpdates";
 import "./share.css";
+import "./share-inbox.css";
 import { sendDirectUpload } from "@/lib/media/direct-upload.client";
 import { AttachmentTray } from "@/components/AttachmentTray";
 import { attachmentError, type Attachment } from "@/lib/media/attachment";
@@ -99,7 +102,7 @@ type GroupDirectory = {
   relationshipOptions: RelationshipOption[];
 };
 const emptyDirectory: GroupDirectory = { people: [], relationshipOptions: [] };
-type FamilySideFilter = "both" | "maternal" | "paternal";
+
 type StatusState = { tone: "error" | "info"; message: string } | null;
 type ThreadDisplayMember = { personId: string; displayName: string };
 type MediaSource = "library" | "files" | "camera" | "record";
@@ -170,12 +173,6 @@ function buildAutoGroupTitle(recipientIds: string[], peopleById: Map<string, Per
   if (names.length === 2) return `${names[0]} and ${names[1]}`;
   if (names.length === 3) return `${names[0]}, ${names[1]}, ${names[2]}`;
   return `${names[0]}, ${names[1]} +${names.length - 2}`;
-}
-
-function optionPersonIds(option: RelationshipOption, side: FamilySideFilter) {
-  if (side === "maternal" && option.supportsSides) return option.maternalPersonIds;
-  if (side === "paternal" && option.supportsSides) return option.paternalPersonIds;
-  return option.personIds;
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -274,16 +271,8 @@ export function ConversationsClient({
   const [directory, setDirectory] = useState<GroupDirectory | null>(null);
   const [directoryFailed, setDirectoryFailed] = useState(false);
   const [retryDirectory, setRetryDirectory] = useState(0);
-  const [composerRecipientIds, setComposerRecipientIds] = useState<string[]>([]);
   const [expanding,setExpanding]=useState<string[]>([]);
-  const [directOpen,setDirectOpen]=useState(false);
-  const [privateText,setPrivateText]=useState("");
-  const directRetry=useRef({key:"",id:""});
-  const [composerSearch, setComposerSearch] = useState("");
-  const [composerGroupTitle, setComposerGroupTitle] = useState("");
-  const [composerDescription, setComposerDescription] = useState("");
-  const [composerAdvancedOpen, setComposerAdvancedOpen] = useState(false);
-  const [composerSideFilter, setComposerSideFilter] = useState<FamilySideFilter>("both");
+  const directRetry=useRef({key:"",id:"",topic:"",circle:""});
   const [managementDialog, setManagementDialog] = useState<ManagementDialog | null>(null);
   const [tagDialog, setTagDialog] = useState<TagDialog | null>(null);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
@@ -306,7 +295,7 @@ export function ConversationsClient({
       !!author.authorPersonId && !normalize(author.authorDisplayName) && !named.has(author.authorPersonId);
     return posts.some(post => missing(post) || post.comments.some(missing));
   }, [posts, selectedCircle]);
-  const needsDirectory = composerOpen || directOpen || missingName;
+  const needsDirectory = composerOpen || missingName;
   useEffect(() => {
     if (!needsDirectory || directory) return;
     const controller = new AbortController();
@@ -350,27 +339,6 @@ export function ConversationsClient({
     () => [...conversations].sort((left, right) => getTimeValue(right.lastActivityAt) - getTimeValue(left.lastActivityAt)),
     [conversations],
   );
-  const composerRecipients = useMemo(() => composerRecipientIds.map((personId) => peopleById.get(personId)).filter((person): person is PersonOption => Boolean(person)), [composerRecipientIds, peopleById]);
-  const composerAutoGroupTitle = useMemo(() => buildAutoGroupTitle(composerRecipientIds, peopleById), [composerRecipientIds, peopleById]);
-  const composerGroupMatch = useMemo(() => {
-    if (!composerRecipientIds.length) return null;
-    const signature = personSignature([session.personId, ...composerRecipientIds]);
-    return circles.find((circle) => personSignature(circle.members.map((member) => member.personId)) === signature) ?? null;
-  }, [circles, composerRecipientIds, session.personId]);
-  const hasComposerSearch = Boolean(normalize(composerSearch));
-  const filteredPeople = useMemo(() => {
-    const query = normalize(composerSearch).toLowerCase();
-    if (!query) return [];
-    return people
-      .filter((person) => person.personId !== session.personId)
-      .filter((person) => person.displayName.toLowerCase().includes(query) || person.personId.toLowerCase().includes(query))
-      .slice(0, 48);
-  }, [composerSearch, people, session.personId]);
-  const relationshipPills = useMemo(() => relationshipOptions.map((option) => ({
-    ...option,
-    applicablePersonIds: uniqueIds(optionPersonIds(option, composerSideFilter).filter((personId) => personId !== session.personId)),
-  })), [composerSideFilter, relationshipOptions, session.personId]);
-  const canCreateGroup = composerRecipientIds.length > expanding.length;
   const canSendPost = Boolean(normalize(postDraft) || attachments.length);
   const hasFailures = attachments.some(item => item.error);
   const memberColorByPersonId = useMemo(() => {
@@ -749,85 +717,72 @@ export function ConversationsClient({
     setStatus(null);
   }
 
-  function clearComposer() {
-    setComposerRecipientIds([]);
-    setExpanding([]);
-    setComposerSearch("");
-    setComposerGroupTitle("");
-    setComposerDescription("");
-    setComposerAdvancedOpen(false);
-    setComposerSideFilter("both");
-  }
-
-  function toggleRecipient(personId: string) {
-    setComposerRecipientIds((current) => current.includes(personId) ? current.filter((entry) => entry !== personId) : uniqueIds([...current, personId]));
-  }
-
-  function removeRecipient(personId: string) {
-    setComposerRecipientIds((current) => current.filter((entry) => entry !== personId));
-  }
-
-  function applyRelationship(personIds: string[], label: string) {
-    if (!personIds.length) return;
-    setComposerRecipientIds((current) => uniqueIds([...current, ...personIds]));
-    setStatus({ tone: "info", message: `${label} added.` });
-  }
-
-  async function closeComposer() {
+  function closeComposer(){
     setComposerOpen(false);
-    clearComposer();
+    setExpanding([]);
+    directRetry.current={key:"",id:"",circle:"",topic:""};
   }
 
-  function closePrivate(){
-    setDirectOpen(false);setPrivateText("");clearComposer();
-    directRetry.current={key:"",id:""};
-  }
-  async function sendPrivate(){
-    const person=composerRecipients[0],message=privateText.trim();
-    if(!person||!message||!beginAction("Sending message…"))return;
-    const key=JSON.stringify([person.personId,message]);
-    if(directRetry.current.key!==key)directRetry.current={key,id:crypto.randomUUID()};
+  async function startChat({ids,text,name,files,existing}:NewChat){
+    const recipients=uniqueIds([session.personId,...ids]);
+    if(recipients.length<2||!beginAction(text&&!files.length?"Sending message…":"Opening conversation…"))return;
+    const signature=personSignature(recipients);
+    const key=JSON.stringify([signature,text,existing,name,files.map(f=>f.id)]);
+    if(directRetry.current.key!==key)directRetry.current={key,id:crypto.randomUUID(),circle:"",topic:""};
+    const retry=directRetry.current;
+    const review={requestId:retry.id,viewer:session.personId,recipients};
+    const message=files.length?"":text;
     try{
-      const {groupId,topic}=await sendCalendarMessage({kind:"private",id:person.personId,name:person.displayName},
-        session.personId,session.username,"Private messages",message,directRetry.current.id,[session.personId,person.personId]);
-      closePrivate();
-      master(session.personId,"Send a message");
+      let circle=circles.find(c=>c.circleId===existing);
+      if(existing&&(!circle||personSignature(circle.members.map(m=>m.personId))!==signature))throw Error("Membership changed. Review recipients.");
+      let groupId="",topic="";
+      if(ids.length===1&&(!existing||circle?.directTopic)){
+        const person=peopleById.get(ids[0]);
+        if(!person)throw Error("Choose an available relative.");
+        if(!message&&circle?.directTopic){
+          groupId=circle.circleId;topic=circle.directTopic;
+        }else{
+          const result=await sendCalendarMessage({kind:"private",id:person.personId,name:person.displayName},
+            session.personId,session.username,"Private messages",message,retry.id,recipients);
+          groupId=result.groupId;topic=result.topic;
+        }
+      }else{
+        if(!circle){
+          const result=await fetchJson<{circle:ConversationCircle}>("/api/conversations/circles",{
+            method:"POST",body:JSON.stringify({memberPersonIds:ids,title:normalize(name)||buildAutoGroupTitle(ids,peopleById)})});
+          circle=result.circle;
+        }
+        if(!circle||personSignature(circle.members.map(m=>m.personId))!==signature)throw Error("Membership changed. Review recipients.");
+        groupId=circle.circleId;
+        if(retry.circle&&retry.circle!==groupId)throw Error("Group changed. Check your conversations before retrying.");
+        const url="/api/conversations/circles/"+encodeURIComponent(groupId)+"/conversations";
+        if(!retry.circle){
+          const topics=await loadCircleConversations(groupId);
+          retry.topic=topics.filter(t=>t.kind!=="direct").sort((a,b)=>getTimeValue(b.lastActivityAt)-getTimeValue(a.lastActivityAt))[0]?.conversationId||"";
+          retry.circle=groupId;
+        }
+        topic=retry.topic;
+        if(topic&&message){
+          await fetchJson(url+"/"+encodeURIComponent(topic)+"/posts",{method:"POST",body:JSON.stringify({caption:message,...review})});
+        }else if(!topic&&(message||files.length)){
+          const result=await fetchJson<{conversation:CircleConversation}>(url,{method:"POST",
+            body:JSON.stringify({title:"General",initialMessage:message,...review,prepareDraft:!message})});
+          topic=result.conversation.conversationId;
+        }
+      }
+      if(files.length&&topic){
+        if(drafts[topic]||pendingFiles[topic]?.length||replies[topic])throw Error("This conversation has a draft. Open it and finish the draft first.");
+        audiences.current.set(topic,JSON.stringify([...recipients].sort()));
+        setDrafts(current=>({...current,[topic]:text}));
+        setPendingFiles(current=>({...current,[topic]:files}));
+      }
+      closeComposer();
+      if(message)master(session.personId,"Send a message");
       try{await syncCircleSelection(groupId,topic,"push");}
-      catch{setStatus({tone:"info",message:"Sent. Refresh Share to open the conversation."});}
+      catch{setStatus({tone:"info",message:message?"Sent. Refresh to see the conversation.":"Refresh to open the conversation."});}
     }catch(error){
-      setStatus({tone:"error",message:error instanceof TypeError?"Send couldn’t be confirmed. Check Share before retrying.":"Check your access to this person and try again."});
+      setStatus({tone:"error",message:error instanceof Error?error.message:"Check Share before trying again."});
     }finally{finishAction();}
-  }
-
-  async function createGroupFromComposer() {
-    if (!canCreateGroup) return;
-    if (!beginAction("Creating group…")) return;
-    try {
-      const title = normalize(composerGroupTitle) || composerAutoGroupTitle || "Family Group";
-      const circleBody = await fetchJson<{ circle?: ConversationCircle; duplicate?: boolean }>("/api/conversations/circles", {
-        method: "POST",
-        body: JSON.stringify({
-          title,
-          description: normalize(composerDescription),
-          memberPersonIds: composerRecipientIds,
-        }),
-      });
-      const circle = circleBody.circle;
-      if (!circle) throw new Error("No group returned.");
-
-      setCircles((current) => [...current.filter((item) => item.circleId !== circle.circleId), circle]);
-      applySelection(circle.circleId, "");
-      writeShareUrl(circle.circleId, "", "push");
-      await closeComposer();
-      setStatus({
-        tone: "info",
-        message: circleBody.duplicate ? `Existing group "${circle.title}" was opened.` : `Group "${circle.title}" created.`,
-      });
-    } catch (error) {
-      setStatus({ tone: "error", message: error instanceof Error ? error.message : "Failed to create group." });
-    } finally {
-      finishAction();
-    }
   }
 
   async function createConversation() {
@@ -1191,59 +1146,20 @@ export function ConversationsClient({
       onTouchStart={e=>{const t=e.touches[0];swipe.current=t&&e.touches.length===1?{x:t.clientX,y:t.clientY}:null;}}
       onTouchEnd={e=>{
         const t=e.changedTouches[0],p=swipe.current;swipe.current=null;
-        if(!busy&&p&&t&&t.clientX-p.x>Math.max(85,2*Math.abs(t.clientY-p.y))&&!document.querySelector("dialog[open]")&&!window.getSelection()?.toString())homeLink.current?.click();
+        if(!busy&&p&&t&&!(e.target as HTMLElement).closest('.share-row,dialog')&&t.clientX-p.x>Math.max(85,2*Math.abs(t.clientY-p.y))&&!document.querySelector("dialog[open]")&&!window.getSelection()?.toString())homeLink.current?.click();
       }}>
       {!selectedCircle && <FamailinkChrome active="conversations" username={session.username} personId={session.personId} unread={circles.reduce((sum,c)=>sum+c.unreadCount,0)} />}
-      {!directOpen && !composerOpen && !managementDialog && !tagDialog && !newTopicOpen && actionFeedback}
-      {directOpen&&<ShareDialog title="New message" busy={busy} close={closePrivate}>
-        {actionFeedback}
-        {composerRecipients[0]?<>
-          <p>Private · <strong>{composerRecipients[0].displayName}</strong> <button className="secondary-button" disabled={busy} onClick={()=>setComposerRecipientIds([])}>Change</button></p>
-          <textarea autoFocus className="input" placeholder="Write a message" aria-label="Private message" value={privateText} disabled={busy}
-            onChange={e=>setPrivateText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void sendPrivate();}}}/>
-          <button className="primary-button" disabled={busy||!privateText.trim()} onClick={()=>void sendPrivate()}>Send</button>
-        </>:<>
-          <input className="input" autoFocus type="search" aria-label="Find a relative" placeholder="Find a relative" value={composerSearch} onChange={e=>setComposerSearch(e.target.value)}/>
-          {!directory?(directoryFailed?<button onClick={()=>setRetryDirectory(n=>n+1)}>Retry loading relatives</button>:<p role="status">Loading relatives…</p>):
-            <div className="private-picker">{(hasComposerSearch?filteredPeople:people.filter(p=>p.personId!==session.personId).slice(0,8)).map(p=>
-              <button key={p.personId} className="secondary-button" onClick={()=>setComposerRecipientIds([p.personId])}>{p.displayName}</button>)}
-            {hasComposerSearch&&!filteredPeople.length&&<p>No matching relatives</p>}</div>}
-          <button className="secondary-button" onClick={()=>{closePrivate();setComposerOpen(true);}}>Choose a group audience</button>
-        </>}
-      </ShareDialog>}
-
-      {currentView === "groups" ? <section className="share-inbox" aria-label="Family groups">
+      {!composerOpen && !managementDialog && !tagDialog && !newTopicOpen && actionFeedback}
+      {currentView === "groups" ? <section className="share-inbox" aria-label="Share">
         <div className="inbox-actions">
-          <button className="primary-button" onClick={()=>setDirectOpen(true)}><Icon name="message" size={18}/>New message</button>
-          <button className="inbox-options" onClick={()=>setComposerOpen(true)}>Add Group</button>
+          <button className="primary-button" onClick={()=>setComposerOpen(true)}><Icon name="plus" size={18}/>New conversation</button>
           <button className="inbox-options" aria-haspopup="dialog" onClick={()=>setMenu("settings")}><Icon name="menu" />Options</button>
         </div>
         {life.panel}
-        <h2>Private messages</h2>
-        {!sortedCircles.some(c=>c.directTopic)&&<p className="inbox-empty">Start a private conversation with New message.</p>}
-        {sortedCircles.filter(c=>c.directTopic).map(c=><div key={c.circleId} className="inbox-group">
-          <button className="inbox-open" onClick={()=>openConversation(c.circleId,c.directTopic!)}>
-            <strong>{c.members.find(m=>m.personId!==session.personId)?.displayName||"Private conversation"}</strong>
-            <span>Private</span><Icon name="next" size={18}/>
-          </button>
-          <div className="inbox-meta">
-            <button className="inbox-members" onClick={()=>openCircle(c.circleId)}>All topics &amp; earlier chats</button>
-            {c.unreadCount>0&&<span className="inbox-unread">{c.unreadCount} unread in all topics</span>}
-          </div>
-        </div>)}
-        <h2>Groups &amp; topics</h2>
-        {!sortedCircles.length && <p className="inbox-empty">No groups yet. Add a group to start sharing.</p>}
-        {sortedCircles.filter(circle=>!circle.directTopic).map(circle => <div key={circle.circleId} className="inbox-group">
-          <button className="inbox-open" onClick={()=>openCircle(circle.circleId)}>
-            <strong>{circle.title}</strong><span className={`inbox-unread${circle.unreadCount?"":" is-read"}`}>
-              <span className={circle.unreadCount?"conversation-unread":undefined}>{circle.unreadCount}</span> unread</span><Icon name="next" size={18} />
-          </button>
-          <div className="inbox-meta">
-            <button className="inbox-members" aria-haspopup="dialog" aria-label={`${circle.members.length} members in ${circle.title}`}
-              onClick={()=>setMemberGroup(circle.circleId)}><Icon name="members" size={17} />{circle.members.length} {circle.members.length===1?"member":"members"}</button>
-            <time dateTime={circle.lastActivityAt}>{localTimeReady ? formatDate(circle.lastActivityAt) : null}</time>
-          </div>
-        </div>)}
+        <ShareInbox groups={sortedCircles} viewer={session.personId} drafts={drafts}
+          date={stamp=>localTimeReady?formatDate(stamp):""} members={setMemberGroup}
+          open={(g,t)=>t?openConversation(g,t):openCircle(g)}
+          refresh={async()=>{setCircles(await loadCircles());}}/>
         <a href="/family?tab=life" className="life-link">My life event suggestions</a>
       </section> : <section className={`fl-chat${selectedConversationId ? "" : " group-view"}`} aria-label={selectedCircle?.title}>
         {heading}
@@ -1251,7 +1167,7 @@ export function ConversationsClient({
           <div><div className="group-tools"><h2>Conversations</h2>
             <button disabled={busy||!selectedCircle} onClick={()=>{
               const original=memberList.map(m=>m.personId).filter(id=>id!==session.personId);
-              setExpanding(original);setComposerRecipientIds(original);setComposerOpen(true);
+              setExpanding(original);setComposerOpen(true);
             }}>Add members</button>
             <button disabled={busy || !selectedCircle} onClick={()=>setNewTopicOpen(true)}><Icon name="plus" size={18} />New topic</button>
           </div>{hint}</div>
@@ -1442,131 +1358,12 @@ export function ConversationsClient({
          </div>
       </ShareDialog>}
 
-      {composerOpen ? (
-        <div className="conversation-modal-backdrop" role="presentation">
-          <div className="conversation-modal conversation-modal-wide" role="dialog" aria-modal="true" aria-label="Add Group">
-            {actionFeedback}
-            <div className="conversation-modal-head">
-              <div>
-                <h2>{expanding.length?"Add members":"Add Group"}</h2>
-                <p className="conversation-meta">{expanding.length?"Choose more relatives for future messages. Earlier messages stay with the original group.":"Choose who will receive messages in this group."}</p>
-              </div>
-              <button type="button" className="account-close" aria-label="Close add group modal" onClick={() => void closeComposer()}>
-                x
-              </button>
-            </div>
-
-            {!directory ? (
-              directoryFailed ? <div role="alert">Couldn’t load relatives. <button type="button" className="secondary-button"
-                onClick={() => setRetryDirectory(n => n + 1)}>Try again</button></div>
-                : <p role="status">Loading relatives…</p>
-            ) : <>
-            <div className="conversation-modal-section">
-              <span className="field-label">Recipients</span>
-              <div className="conversation-chip-list">
-                <span className="conversation-chip conversation-chip-static">You</span>
-                {composerRecipients.map((person) => (
-                  <span key={person.personId} className="conversation-chip">
-                    <span>{person.displayName}</span>
-                    {!expanding.includes(person.personId)&&<button type="button" aria-label={`Remove ${person.displayName}`} onClick={() => removeRecipient(person.personId)}>
-                      x
-                    </button>}
-                  </span>
-                ))}
-              </div>
-              {composerGroupMatch ? <p className="conversation-inline-note">This exact member set already exists as &quot;{composerGroupMatch.title}&quot;. Send will reuse that Group.</p> : null}
-            </div>
-
-            <div className="conversation-modal-section">
-              <div className="conversation-relationship-toolbar">
-                <span className="field-label">Add by relationship</span>
-                <div className="conversation-side-toggle" role="tablist" aria-label="Family side">
-                  {(["both", "maternal", "paternal"] as FamilySideFilter[]).map((side) => (
-                    <button
-                      key={side}
-                      type="button"
-                      className={`conversation-side-button${composerSideFilter === side ? " is-active" : ""}`}
-                      onClick={() => setComposerSideFilter(side)}
-                    >
-                      {side === "both" ? "Both" : side === "maternal" ? "Maternal" : "Paternal"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="conversation-relationship-pills">
-                {relationshipPills.map((option) => (
-                  <button
-                    key={option.key}
-                    type="button"
-                    className="conversation-preset-pill"
-                    disabled={option.applicablePersonIds.length === 0}
-                    onClick={() => applyRelationship(option.applicablePersonIds, option.label)}
-                  >
-                    <span>{option.label}</span>
-                    <strong>{option.applicablePersonIds.length}</strong>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="conversation-modal-section">
-              <label className="field">
-                <span className="field-label">Add people individually</span>
-                <input
-                  className="input"
-                  type="search"
-                  value={composerSearch}
-                  onChange={(event) => setComposerSearch(event.target.value)}
-                  placeholder="Search relatives"
-                />
-              </label>
-              <div className="conversation-people-results">
-                {!hasComposerSearch ? <p className="empty-state">Type a name to search relatives.</p> : null}
-                {hasComposerSearch && filteredPeople.length === 0 ? <p className="empty-state">No relatives match that search.</p> : null}
-                {hasComposerSearch ? filteredPeople.map((person) => {
-                  const selected = composerRecipientIds.includes(person.personId);
-                  return (
-                    <div key={person.personId} className={`conversation-person-row${selected ? " is-selected" : ""}`}>
-                      <span>{person.displayName}</span>
-                      <button disabled={expanding.includes(person.personId)} className="secondary-button" type="button" onClick={() => toggleRecipient(person.personId)}>
-                        {expanding.includes(person.personId)?"Included":selected ? "Remove" : "Add"}
-                      </button>
-                    </div>
-                  );
-                }) : null}
-              </div>
-            </div>
-
-            <div className="conversation-modal-section">
-              <button type="button" className="secondary-button conversation-advanced-toggle" onClick={() => setComposerAdvancedOpen((current) => !current)}>
-                {composerAdvancedOpen ? "Hide options" : "More options"}
-              </button>
-              {composerAdvancedOpen ? (
-                <div className="conversation-advanced-grid">
-                  <label className="field">
-                    <span className="field-label">Group name (optional)</span>
-                    <input className="input" value={composerGroupTitle} onChange={(event) => setComposerGroupTitle(event.target.value)} placeholder={composerAutoGroupTitle || "Family Group"} />
-                  </label>
-                  <label className="field">
-                    <span className="field-label">Description (optional)</span>
-                    <textarea className="input conversation-description-input" value={composerDescription} onChange={(event) => setComposerDescription(event.target.value)} placeholder="Optional Group description" />
-                  </label>
-                </div>
-              ) : null}
-            </div>
-
-            <div className="conversation-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => void closeComposer()}>
-                Cancel
-              </button>
-              <button className="primary-button" type="button" disabled={busy || !canCreateGroup} onClick={() => void createGroupFromComposer()}>
-                {expanding.length?"Open expanded group":"Add Group"}
-              </button>
-            </div>
-            </>}
-          </div>
-        </div>
-      ) : null}
+      {composerOpen&&<ShareDialog title={expanding.length?"Add members":"New conversation"} busy={busy} close={closeComposer}>
+        {!directory?(directoryFailed?<div role="alert">Couldn’t load relatives. <button onClick={()=>setRetryDirectory(n=>n+1)}>Try again</button></div>:
+          <p role="status">Loading relatives…</p>):
+          <ConversationPicker people={people} options={relationshipOptions} groups={sortedCircles} viewer={session.personId}
+            locked={expanding} busy={busy} feedback={actionFeedback} submit={startChat} close={closeComposer}/>}
+      </ShareDialog>}
 
       {tagDialog && <PhotoMemories {...tagDialog} close={()=>setTagDialog(null)} saved={result=>{
         setPosts(current=>current.map(post=>post.postId===tagDialog.postId&&post.media

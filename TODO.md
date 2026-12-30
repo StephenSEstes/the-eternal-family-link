@@ -1,5 +1,10 @@
 # Project TODO
 
+## 2026-12-29 • Share release
+- Reproduce by opening Share. Separate direct and group forms force a choice before selecting recipients and share one side filter across relationships. Replace both with New conversation, a lazy directory, existing groups, searchable contact rows, removable recipients and a searchable multi-select relationship picker with per-category side choice.
+- Combine by person ID, exclude the viewer, preserve expansion locks, compare complete membership including the viewer, reuse matching groups and preserve historical group identity. Use the existing authenticated circle, direct and post APIs, retry IDs and reviewed audiences. No simulated replies, fabricated delivery states or new schema.
+- Check direct and group entry, mixed relationships, exclusions, exact matches, failures, read boundaries, responsive controls and existing Home, Share and Tree navigation. Run lint, tests, types, build, staged production validation and live navigation against the reviewed fixture. Complete after deployed verification and Steve's review.
+
 ## 2026-12-29 • Password-free first enrollment
 - Reproduce by inviting an existing relative. Tree and administration create a 14-day password flow, while first sign-up, authentication and notices assume a single pilot. Replace new member invitations with device-verified passkey links bound to a unique address on file, member, inviter, account version and origin. Never convert old links. Preserve existing sign-in and recovery.
 - Reuse the invitation transaction, single-use 30-minute expiry, current membership and visibility checks, two separate registration notices, live credential checks and revocation. Resolve login by credential ID and verified user handle. Do not alter existing EFL passwords. No schema changes.

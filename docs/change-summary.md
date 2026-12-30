@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-29 · Share inbox and New conversation
+The old split picker required a group decision before choosing recipients. The separate lists also hid unread activity. Share now combines personal and group conversations, offers message search, an unread reader, row actions, and a single recipient picker backed by the family directory. Add relationships with independent side filters, remove individuals and reuse an exact membership match. Branching stays in group topics.
+Verify with one-to-one and group threads, unread order, interruption and retry, mixed relationships and exact matches. Check sender-only edits and deletion, membership checks, and deployed Home, Share and Family Tree navigation. Archive and manual unread reminders are device-local. No schema migration.
+
 ## 2026-12-29 • First invitation by passkey
 - Tree and admin invitations to existing accounts required old passwords. The first-passkey flow and notice dispatch assumed a single member. Resolve each recipient from an authorized invitation, check unique matching contact records and sign in by stored credential ID and device handle.
 - Send a one-use link valid for 30 minutes with the inviter’s personal note. Require fresh sender authentication and device verification for acceptance. Keep existing passwords, authorization, expiry and notices. Prompt the member to message the inviter in Share. No automatic sharing or personalized interview enrollment.
