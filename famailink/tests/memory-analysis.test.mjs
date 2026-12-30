@@ -210,6 +210,21 @@ it("retains camera data without Vision, without comparing any reference photos",
   expect(referencePhotos).not.toHaveBeenCalled();
 });
 
+it("keeps a new measurement without suggesting anyone if reference access fails",async()=>{
+  vi.stubEnv("FAMAILINK_PRIVATE_FACE_KEY",Buffer.alloc(32,2).toString("base64"));
+  vi.stubEnv("OCI_REGION","region");vi.stubEnv("OCI_VISION_COMPARTMENT_OCID","demo");
+  const face={boundingPolygon:{normalizedVertices:[{x:.4,y:.4},{x:.6,y:.6}]}};
+  send.mockResolvedValue({ok:true,json:async()=>({detectedFaces:[face]})});
+  readOciUploadObject.mockResolvedValue(await fixture());
+  faceVectors.mockResolvedValueOnce([Array.from({length:128},(_,i)=>Number(i===0))]);
+  referencePhotos.mockRejectedValueOnce(Error("unavailable"));
+  const result=await analyzeMemory("me",{...row,CONVERSATION_ID:"topic",FILE_ID:"new"},true,false,true);
+  expect(result.faces[0].receipt).toBeTruthy();
+  expect(result.faces[0].suggestion).toBeUndefined();
+  expect(result.notice).toContain("unavailable");
+  expect(photoPeople).not.toHaveBeenCalled();
+});
+
 it("uses 300 protected same-topic faces without reopening any of the old images",async()=>{
   const key=Buffer.alloc(32,1);
   vi.stubEnv("FAMAILINK_PRIVATE_FACE_KEY",key.toString("base64"));

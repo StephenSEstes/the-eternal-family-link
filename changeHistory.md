@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-30 · Share matching and photo review
+- Separate new measurements from reference lookups, reduce concurrent reads and expose stories while editing. [Checks](docs/change-summary.md).
+
 ## 2026-12-29 · Photo sharing, recognition and collections
 - Apply photo preferences, reuse encrypted confirmed faces and link collections to their original sources. [Release details and checks](docs/change-summary.md).
 

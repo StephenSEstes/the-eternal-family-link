@@ -26,7 +26,7 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
   const [query,search]=useState("");
   const [undo,restore]=useState<Review>();
   const [status,say]=useState("");
-  const [page,show]=useState<"photo"|"faces"|"details"|"people"|"send"|"sent">("photo");
+  const [page,show]=useState<"photo"|"faces"|"details"|"notes"|"people"|"send"|"sent">("photo");
   const [review,set]=useState<Review>();
   const [draft,edit]=useState<Review>();
   const [field,focus]=useState<keyof typeof fields>("place");
@@ -129,17 +129,20 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
     story:/ski|snowboard/i.test(draft?.activity||"")?"What made that run memorable?":draft?.place?"What do you remember most about "+draft.place+"?":"What would you like to remember?",caption:"How would you caption this photo?"};
   return <>
     {page!=="faces"&&photo}
-    {(page==="faces"||page==="details")&&draft&&<div className="pp-actions">
+    {(page==="faces"||page==="details"||page==="notes")&&draft&&<div className="pp-actions">
       <button type="button" aria-pressed={page==="faces"} onClick={()=>show("faces")}>People</button>
       <button type="button" aria-pressed={page==="details"} onClick={()=>show("details")}>Context</button>
+      {draft.shared&&<button type="button" aria-pressed={page==="notes"} onClick={()=>show("notes")}>Stories and comments</button>}
     </div>}
+    {page==="notes"&&draft?.shared&&<><PhotoNotes viewer={viewer} photo={{owner:viewer,id}}/>
+      <button type="button" onClick={()=>show("faces")}>Back to people and context</button></>}
     {error&&<p role="alert">{error}</p>}
     {page==="photo"&&<>
       {summary&&<p>{summary}</p>}
       <div className="pp-actions"><button type="button" className="pp-save" onClick={close}>Done</button>
       <button type="button" onClick={share}>Share with someone</button></div>
       {review?<>{status&&<strong role="status">{status}</strong>}
-        <small>{review.shared?"Uses your Photos and videos sharing preferences.":"Earlier upload · Only you can see this photo."} Names and personal notes stay with you.</small>
+        <small>{review.shared?"Uses your Photos and videos sharing preferences.":"Only you can see this photo."} Names and personal notes stay with you.</small>
         <button type="button" onClick={()=>run("Updating sharing…",async()=>{
           const result=await request(viewer,id,review.shared?"hide":"publish",{revision:review.revision});
           set({...review,...result});say("Sharing updated");
@@ -157,7 +160,7 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
           const box=pointAt(e.clientX,e.clientY,e.currentTarget.getBoundingClientRect());
           select(draft.faces.length);edit({...draft,faces:[...draft.faces,box]});
         }}/>
-        {draft.faces.map((f,i)=><button type="button" key={i} aria-pressed={index===i} style={{left:f.x*100+"%",top:f.y*100+"%"}}
+        {draft.faces.map((f,i)=><button type="button" key={i} aria-pressed={index===i} style={{left:"clamp(16%, "+f.x*100+"%, 84%)",top:"clamp(18px, "+Math.min(.94,f.y+f.height/2)*100+"%, calc(100% - 18px))"}}
           onClick={()=>select(i)}>{f.personId?name(f.personId):f.suggestion?name(f.suggestion)+"?":i+1}</button>)}
       </div>
       {notice?<strong role="status">{notice}</strong>:draft.canRemember?<>

@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-30 · Share matching under connection pressure
+- Repeated analysis of the same Share image occasionally detected the face with no confirmation receipt. Oracle also refused connections during deployed checks. The matcher coupled the new measurement to five concurrent database reads. Process the current face first, then look up history and eligibility sequentially, keeping the original access checks. Skip eligibility lookups when there are no references. Retain the new receipt on manual placement review.
+- Make stories and comments available while editing a new library photo and position the name near the bottom of the face. Verify a failed reference lookup yields no name and still permits confirmation. Repeat matching, sharing, revocation and navigation checks on deployed builds. No design decision change.
+
 ## 2026-12-29 · Photo sharing, recognition and collections
 - Adding a photo in Memories or Profile previously saved it only for its owner. The upload and image routes had no audience mode. New uploads use live Photos and videos preferences. Owners can share older uploads explicitly.
 - Share reloaded reference images at each comparison. Reuse encrypted confirmed tags in the same topic and retain the separate owner library. Support saved views, context, stories, comments, bookmarks and typed collections with source access checks.

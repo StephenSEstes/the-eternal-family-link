@@ -234,7 +234,13 @@ function Editor({
     const fresh = result.faces.filter(
       (f) => !keep.some((s) => Math.abs(s.x - f.x) < s.width / 2 && Math.abs(s.y - f.y) < s.height / 2),
     );
-    setSpots([...keep, ...fresh]);
+    const identified=keep.map(s=>{
+      const matches=result.faces.filter(f=>Math.abs(s.x-f.x)<s.width/2&&Math.abs(s.y-f.y)<s.height/2);
+      const match=matches[0];
+      if(matches.length!==1||!match.receipt||keep.some(other=>other!==s&&Math.abs(other.x-match.x)<other.width/2&&Math.abs(other.y-match.y)<other.height/2))return s;
+      return {...match,personId:s.personId,suggestion:undefined};
+    });
+    setSpots([...identified, ...fresh]);
     setSuggestions(result);
     openSpot(null);
     setMessage(

@@ -65,11 +65,12 @@ export async function topicText(viewer:string,thread:string,topic:string){
 }
 
 export async function photoPeople(viewer: string, circleId: string) {
-  const [people, edges, blocked, members] = await Promise.all([
-    listPeopleLite(),
-    listRelationshipsLite(),
-    listBlockedPersonIds(viewer),
-    withConnection(
+  // Reuse a warm connection for the four reads. Concurrent checkouts here
+  // can exhaust the Oracle listener during Share analysis and tag saves.
+  const people=await listPeopleLite();
+  const edges=await listRelationshipsLite();
+  const blocked=await listBlockedPersonIds(viewer);
+  const members=await withConnection(
       async (db) =>
         (
           await db.execute(
@@ -80,8 +81,7 @@ export async function photoPeople(viewer: string, circleId: string) {
             format,
           )
         ).rows as Row[],
-    ),
-  ]);
+    );
   const graph = buildFamilyGraph(people, edges);
   const ids = new Set([
     viewer,

@@ -143,12 +143,17 @@ async function referenceFaces(viewer: string, bytes: Buffer, tags: Region[], req
 }
 
 async function reuseTopic(viewer:string,row:Row,bytes:Buffer,faces:Suggestions["faces"],detections:Detection[],key:Buffer){
-  const [people,refs,detected]=await Promise.all([photoPeople(viewer,row.THREAD_ID),referencePhotos(viewer,row),describe(bytes,detections)]);
-  const allowed=new Set(people.map(p=>p.personId));
+  const detected=await describe(bytes,detections);
   const library=(ref:Row)=>topicLibrary(key,row.THREAD_ID,row.CONVERSATION_ID,ref.FILE_ID,Number(ref.REVISION||0));
   const current=library(row);
   const vectors=faces.map(face=>at(face,detected));
   vectors.forEach((v,i)=>{if(v)faces[i].receipt=current.receipt(faces[i],v);});
+  // Seal the current detection independently of optional history. The route
+  // rechecks membership before returning, and tags are revalidated at save.
+  const refs=await referencePhotos(viewer,row);
+  if(!refs.length)return;
+  const people=await photoPeople(viewer,row.THREAD_ID);
+  const allowed=new Set(people.map(p=>p.personId));
   const history:PrivateHistory=new Map();
   const pending=new Map<string,Row[]>();
   const box=(r:Row)=>({personId:r.PERSON_ID,x:Number(r.CENTER_X),y:Number(r.CENTER_Y),width:Number(r.FACE_WIDTH),height:Number(r.FACE_HEIGHT)});
@@ -429,6 +434,9 @@ export async function analyzeMemory(
         if (!result.faces.some((f) => f.suggestion))
           result.notice = "No clear name matches in the reviewed photos in this conversation.";
       } catch (error) {
+        const code=(error as {code?:string})?.code;
+        if(!(error instanceof VisionLimit))console.warn("Share face matching unavailable",
+          typeof code==="string"&&/^(ORA|NJS|DPI)-\d+$/.test(code)?code:"analysis");
         result.notice =
           error instanceof VisionLimit
             ? error.message
