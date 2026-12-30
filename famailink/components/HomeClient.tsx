@@ -51,12 +51,29 @@ function HomeBoard({ data, show, inboxError, retry,viewer,reviewed,compose }: { 
 
   return <>
     <FamilyToday data={data} viewer={viewer} reviewed={reviewed} show={show} inboxError={inboxError} retry={retry} compose={compose}
-      calendar={open=>{if(board.current){if(open)master(viewer,"Calendar");board.current.open=open;}}}/>
+      calendar={(open,item)=>{
+        const panel=board.current;
+        if(!panel)return;
+        panel.open=open;
+        if(!open)return;
+        master(viewer,"Calendar");
+        const target=item?panel.querySelectorAll<HTMLButtonElement>(".h-entry")[schedule.indexOf(item as EventItem|Milestone)]:undefined;
+        const focus=target??panel.querySelector("summary");
+        focus?.focus({preventScroll:true});
+        focus?.scrollIntoView?.({block:target?"center":"start"});
+      }}/>
     <details ref={board} className="today-board" onToggle={e=>{
-      if(!e.currentTarget.open&&document.querySelector('.home-paths [aria-label="Plan"][aria-pressed=true]'))
-        document.querySelector<HTMLButtonElement>('.home-paths [aria-label="For you"]')?.click();
+      if(!e.currentTarget.open&&e.currentTarget.contains(document.activeElement)){
+        const card=e.currentTarget.parentElement?.querySelector<HTMLElement>(".today-card");
+        card?.focus({preventScroll:true});card?.scrollIntoView?.({block:"center"});
+      }
     }}>
       <summary>Full calendar &amp; announcements</summary>
+      <button className="calendar-return" onClick={()=>{
+        if(board.current)board.current.open=false;
+        const card=board.current?.parentElement?.querySelector<HTMLElement>(".today-card");
+        card?.focus({preventScroll:true});card?.scrollIntoView?.({block:"center"});
+      }}>‹ Back to card</button>
       <p>{counts || "Your next 30 days are clear."}</p>
       <div className="h-quick-actions">
         <button className="h-quick" onClick={() => {

@@ -30,6 +30,28 @@ const source = (references = false) => `FROM share_posts p JOIN media_assets a O
   AND LOWER(TRIM(NVL(p.post_status,'active')))<>'deleted'
   AND LOWER(TRIM(a.media_kind))='image' AND a.original_object_key IS NOT NULL`;
 
+// Play only needs confirmed links, not face measurements or the contents of replies.
+export async function playPhotoRows(viewer:string){
+  const rows=await withConnection(async db=>db.execute(
+    `SELECT p.post_id,a.file_id,p.author_person_id,a.photo_date,v.revision,v.date_source,v.date_precision,
+      COALESCE(a.thumbnail_object_key,a.original_object_key) AS picture,
+      CASE WHEN EXISTS (SELECT 1 FROM share_post_comments r WHERE r.post_id=p.post_id
+        AND r.author_person_id=:viewer AND LOWER(TRIM(NVL(r.comment_status,'active')))<>'deleted') THEN 'Y' END AS replied,
+      (SELECT COUNT(*) FROM media_links l WHERE l.media_id=a.media_id AND LOWER(l.entity_type)='person'
+        AND LOWER(NVL(l.usage_type,'media'))='media') AS tags,
+      (SELECT CASE WHEN COUNT(*)=1 THEN MIN(f.person_id) END FROM famailink_photo_faces f
+        WHERE f.file_id=a.file_id) AS confirmed
+      ${source()}
+      ORDER BY p.created_at DESC,p.post_id FETCH FIRST 80 ROWS ONLY`,{viewer},format));
+  return (rows.rows as Row[]).map(r=>({
+    postId:r.POST_ID,fileId:r.FILE_ID,author:r.AUTHOR_PERSON_ID,person:r.CONFIRMED,
+    replied:r.REPLIED==="Y",tags:Number(r.TAGS),reviewed:r.REVISION!=null,
+    dated:!!r.PHOTO_DATE,year:r.REVISION!=null&&["year","month","exact"].includes(r.DATE_PRECISION)
+      &&/^\d{4}(-\d\d){0,2}$/.test(r.PHOTO_DATE)?Number(r.PHOTO_DATE.slice(0,4)):undefined,
+    url:mediaObjectUrl(r.PICTURE)
+  }));
+}
+
 export async function topicPhotos(viewer:string,thread="",topic="",post=""){
   const data=await withConnection(async db=>db.execute(`SELECT p.thread_id,p.conversation_id,p.post_id,p.caption_text,c.title,
     a.file_id,a.original_object_key,a.label,a.file_name,a.description,a.photo_date,

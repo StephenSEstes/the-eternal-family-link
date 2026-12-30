@@ -114,6 +114,75 @@ it("keeps the Home card short, advances without marking read, and links to the e
   expect(host.querySelector(".month-days .birthday").textContent).toContain("Alice Turns 30");
   expect(host.querySelector("details").open).toBe(true);
 });
+it("keeps Plan in the rotation and returns to the card after calendar drill-down",async()=>{
+  await render();
+  await click(host.querySelector('[aria-label="Connect"]'));
+  await click(button("Next"));await click(button("Next"));
+  const calendar=host.querySelector(".today-board");
+  expect(calendar.open).toBe(false);
+  expect(host.querySelector(".brief-dates").textContent).toContain("Alice turns 30");
+  await click(button("View full calendar"));expect(calendar.open).toBe(true);
+  await click(button("‹ Back to card"));expect(calendar.open).toBe(false);
+  expect(host.querySelector('[aria-label="Plan"]').getAttribute("aria-pressed")).toBe("true");
+  await click(button("Next"));
+  expect(host.querySelector('[aria-label="Play"]').getAttribute("aria-pressed")).toBe("true");
+  await click(button("Previous"));
+  expect(button("View full calendar")).toBeTruthy();
+  expect(calendar.open).toBe(false);
+  await act(()=>host.querySelector(".today-card").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true})));
+  await click(button("Next"));
+  expect(host.querySelector('[aria-label="For you"]').getAttribute("aria-pressed")).toBe("true");
+  expect(writes).toEqual([]);
+});
+it("shows distant birthdays without turning them into unread alerts",async()=>{
+  data.milestones[0].date="2027-01-10";
+  await render();
+  expect(host.querySelector(".agenda-item").textContent).toContain("In 21 days");
+  expect(host.querySelector('nav a[href="/"]').textContent).toBe("Home");
+});
+it("plays a round with Previous and Next, keeps the answer and never posts guesses",async()=>{
+  data.people.push({id:"j",name:"Jo",subscribed:true},{id:"l",name:"Lou",subscribed:true});
+  data.milestones.push({title:"Jo’s birthday",kind:"birthday",people:[{id:"j",name:"Jo"}],date:"2026-12-24",info:"Turns 19",
+    connection:[{name:"June",relationship:"mother"},{name:"Jo",relationship:"son"}]});
+  await render();
+  await click(host.querySelector('[aria-label="Play"]'));
+  expect(host.querySelector(".today-card").textContent).toContain("1 of 3");
+  await click(button("Hint"));
+  expect(host.querySelector(".quiz-hint")).toBeTruthy();
+  await click(host.querySelector(".quiz-choices button"));
+  const feedback=host.querySelector(".home-answer").textContent;
+  await click(button("Next"));
+  expect(host.querySelector(".today-card").textContent).toContain("2 of 3");
+  await click(button("Previous"));
+  expect(host.querySelector(".home-answer").textContent).toBe(feedback);
+  await click(button("Next"));await click(button("Reveal answer"));await click(button("Next"));await click(button("Skip"));
+  expect(button("Play again")).toBeTruthy();
+  expect(host.querySelector(".quiz-bonus")).toBeNull();
+  await click(button("Next"));
+  expect(host.querySelector('[aria-label="For you"]').getAttribute("aria-pressed")).toBe("true");
+  expect(writes).toEqual([]);
+});
+it("keeps a targeted invitation optional, after the round, with no automatic save or repeat that week",async()=>{
+  data.people.push({id:"j",name:"Jo",subscribed:true});
+  localStorage.setItem("fl.play.me",JSON.stringify({round:3,skill:0,recent:[]}));
+  await render();
+  const offer={postId:"p",fileId:"photo",reason:"You shared this photo.",gap:"names",url:"/protected"};
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>({photos:[],mystery:offer})});
+  await click(host.querySelector('[aria-label="Play"]'));
+  expect(host.querySelector(".quiz-bonus")).toBeNull();
+  await click(host.querySelector(".quiz-choices button"));await click(button("Next"));
+  expect(host.querySelector(".quiz-bonus").textContent).toContain("You shared this photo");
+  await click(button("Pass"));
+  expect(host.querySelector(".quiz-bonus")).toBeNull();
+  for(let i=0;i<4;i++){
+    await click(button("Play again"));
+    await click(host.querySelector(".quiz-choices button"));
+    await click(button("Next"));
+    expect(host.querySelector(".quiz-bonus")).toBeNull();
+  }
+  expect(writes).toEqual([]);
+  expect(JSON.stringify(localStorage)).not.toContain(offer.reason);
+});
 it("puts Memories between Share and Tree while keeping privacy in the initials menu",async()=>{
   await render();
   expect([...host.querySelectorAll("nav a")].map(link=>[link.textContent,link.getAttribute("href")])).toEqual([

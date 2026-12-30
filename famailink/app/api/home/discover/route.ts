@@ -59,7 +59,7 @@ export async function POST(request:NextRequest){
     if(state.memories.length)available.push("saved-story");
     if(dates.length)available.push("quiz");
     available.push("explore","reflect");
-    const plan=await chooseHome(state.interview,available,body.recent,body.less);
+    const plan=await chooseHome(state.interview,available,body.recent,body.less,body.calendar);
     return reply({...plan,photos});
   }catch{return reply({},503);}
 }

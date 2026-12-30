@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import type {HomeData,Milestone} from "@/lib/home/calendar";
+import {signals,upcoming} from "@/lib/home/briefing";
 import {validDay} from "@/lib/home/calendar";
 import {direction,homeNotice,type Visit} from "@/lib/home/welcome";
 import {activity,activityKey,recentActions,type Activity,type Discovery} from "@/lib/home/discover";
@@ -21,6 +22,7 @@ function fewer(viewer:string):Activity[]{
 
 export function useHomeIdeas(viewer:string,data:HomeData,excluded:Set<string>){
   const [visit,ready]=useState<Visit>();
+  const calendar=signals(upcoming(data,Date.now())).join(",");
   const enabled=visit?.interview?.homeAI===homeNotice;
   const [result,put]=useState<Discovery>();
   const [resetId,restart]=useState(0);
@@ -42,14 +44,14 @@ export function useHomeIdeas(viewer:string,data:HomeData,excluded:Set<string>){
     hide(reduced);
     fetch("/api/home/discover",{
       method:"POST",signal:controller.signal,cache:"no-store",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({viewer,zone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC",recent:recentActions(viewer),less:reduced})
+      body:JSON.stringify({viewer,zone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC",recent:recentActions(viewer),less:reduced,calendar:calendar.split(",")})
     }).then(async r=>{
       if(!r.ok)throw Error();
       const next:Discovery=await r.json();
       if(!controller.signal.aborted)put(next);
     }).catch(()=>{if(!controller.signal.aborted)put({ai:false,order:[],photos:[]});});
     return ()=>controller.abort();
-  },[viewer,enabled,visit?.revision,data.today,resetId]);
+  },[viewer,enabled,visit?.revision,data.today,resetId,calendar]);
 
   const plan=enabled?result:undefined;
   const all:Idea[]=[];
@@ -105,5 +107,5 @@ export function useHomeIdeas(viewer:string,data:HomeData,excluded:Set<string>){
   const chosen=order.flatMap(key=>all.filter(c=>c.kind===key));
   const cards=[...new Set([...chosen,...all])].filter(c=>!(enabled&&skip.includes(c.kind)));
   const status=!enabled?"":!plan?"Personalizing Home…":plan.ai?"Personalized with OpenAI":"Using local suggestions · AI unavailable";
-  return {cards,all,enabled,status,ready,reset,less,visit,question:plan?.question};
+  return {cards,all,briefing:plan?.briefing,enabled,status,ready,reset,less,visit,question:plan?.question};
 }

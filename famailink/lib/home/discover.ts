@@ -2,7 +2,7 @@ import type {LibraryPhoto} from "@/lib/media/photo-access.server";
 
 export const activities=["birthday-photo","photo","birthdays","shared-birthday","connection","saved-story","reflect","quiz","explore"] as const;
 export type Activity=typeof activities[number];
-export type Selection={order:Activity[];question?:string;ai:boolean};
+export type Selection={briefing?:import("./briefing").Briefing;order:Activity[];question?:string;ai:boolean};
 export type Discovery=Selection & {
   photos:{title:string;name:string;date:string;url:string;full:string;birthday?:string;library?:LibraryPhoto}[];
 };

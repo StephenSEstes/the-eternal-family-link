@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-30 · Home calendar and Play
+- Keep calendar highlights in rotation, add an optional full view, and offer short family quizzes with targeted photo invitations. See `docs/change-summary.md`.
+
 ## 2026-12-30 · Personalized Home
 - Added opt-in, category-only OpenAI recommendations and moved the standing writing prompt into Reflect. See `docs/change-summary.md` and `designchoices.md`.
 

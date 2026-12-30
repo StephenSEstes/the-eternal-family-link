@@ -1,5 +1,9 @@
 # Design Choices
 
+## 2026-12-30 · Home rotation and Play
+Keep the calendar summary in rotation so Plan never breaks Next, Previous or swipe navigation. Let a member open the full calendar and return to the same card. Use broad calendar categories under the existing Home AI choice, keeping all facts local. Extend banner display to upcoming dates without changing review counts or announcement expiry.
+Play is for fun first. Use verified facts, optional hints and short rounds. An occasional request to help needs an authorized photo, a specific missing detail and evidence that the member may know the answer. Never convert guesses into facts. Use the existing editor and its confirmation step.
+
 ## 2026-12-30 · Ongoing Home recommendations
 Steve approved ongoing OpenAI selection for his own Home after disclosure of retention. Offer other welcome members a separate off-by-default choice with the same notice and a way to turn it off. Save this versioned choice in the existing interview JSON. Only send fixed broad activity and interest categories. Keep family names, identifiers, dates, photos, records, messages and free text in Famailink. Use the existing server key and disabled completion storage. Validate choices locally and keep family facts, permissions, unread priority, and fallback independent of the model. Writing belongs under Reflect. This extends the previous one-off guidance decision because Home had no daily personalization.
 

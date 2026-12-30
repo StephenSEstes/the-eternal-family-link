@@ -39,8 +39,28 @@
 .family-home .deck-track{position:absolute;inset:12px 16px auto;height:4px;border-radius:8px;background:#ffffff61;overflow:hidden}
 .family-home .deck-track span{display:block;background:white;height:100%}
 .family-home .today-card .preview-toggle{position:absolute;right:14px;top:24px;border:1px solid #ffffff80;background:#0a292bc9;color:white;border-radius:20px;padding:8px 13px;font-size:13px}
-.family-home .plan-switch{display:flex;align-items:center;justify-content:space-between;touch-action:pinch-zoom}
-.family-home .plan-switch button{min-height:44px;border:none;background:transparent;color:var(--accent-strong)}
+.family-home .today-body:has(.brief-dates,.quiz-choices){width:100%}
+.family-home .brief-dates,.family-home .quiz-choices{display:grid;gap:7px;margin:15px 0 6px;grid-template-columns:minmax(0,1fr)}
+.family-home .today .brief-dates button,.family-home .today .quiz-choices button{
+  display:flex;align-items:center;gap:12px;border:1px solid #ffffff55;border-radius:13px;
+  min-height:46px;text-align:left;background:#082d327a;color:white;padding:10px 14px;line-height:1.35;overflow-wrap:anywhere}
+.family-home .today .brief-dates button:hover,.family-home .today .quiz-choices button:hover{background:#104346;border-color:#fff}
+.family-home .brief-dates time{font-weight:700;flex:0 0 54px;color:#ffe2af}
+.family-home .brief-dates span{flex:1;min-width:0}
+.family-home .brief-dates svg{flex:none}
+.family-home .today .quiz-choices button{background:#fff;color:#154240;font-weight:600;justify-content:center;text-align:center}
+.family-home .today .quiz-choices button:hover{color:#fff}
+.family-home .quiz-choices:has(img){display:flex;flex-wrap:wrap}
+.family-home .quiz-choices:has(img) button{flex:1;padding:4px;min-width:78px}
+.family-home .quiz-image,.family-home .quiz-tools{display:flex;gap:8px;flex-wrap:wrap}
+.family-home .quiz-image img,.family-home .quiz-bonus img,.family-home .quiz-choices img{display:block;min-width:0;object-fit:contain;max-height:21dvh;max-width:100%;margin:6px auto}
+.family-home .quiz-image img{flex:1;width:40%}
+.family-home .quiz-choices img{max-height:12dvh}
+.family-home .today .quiz-tools button{background:none;color:#fff;border:0;min-height:44px;text-decoration:underline;text-underline-offset:4px;padding:6px}
+.family-home .quiz-hint{color:#ffe2af}
+.family-home .calendar-return{margin-block:8px}
+.family-home .h-entry:focus-visible{outline:3px solid var(--accent-strong)}
+@media(max-width:520px){.family-home .today .today-body:has(.brief-dates,.quiz-choices){padding:24px 16px 16px}}
 .family-home .today .today-body h2.deck-excerpt{font-size:clamp(23px,4.8vw,39px)}
 .family-home .today-card:has(.preview-toggle) .today-body{padding-top:76px}
 @media(max-width:480px){

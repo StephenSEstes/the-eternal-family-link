@@ -1,5 +1,11 @@
 # Change Summary
 
+## 2026-12-30 · Home calendar, briefing and family quiz
+- Reproduce by advancing from Connect through Plan. The calendar replaced the card, closing it reset the section and an empty short-term queue hid upcoming dates. Keep Plan in the regular rotation with an opt-in AI priority and locally assembled facts. Open the full calendar only on request and return to the same card. Extend the banner without inflating unread counts.
+- Play now offers short rounds with hints, verified answers and local question history. After participation, restrict optional contributions to relevant authorized Share photos with a real gap and evidence of involvement. Use the existing photo review workflow.
+- Staged checks found that a partial AI response could omit the briefing for an hour. Require a valid calendar category in the response format and skip caching incomplete briefings.
+- Check rotation, calendar return, fallback, question correctness, audience checks, invitation frequency, and deployed navigation.
+
 ## 2026-12-30 · Personalized Home
 - A completed welcome left a permanent writing suggestion above Home. For You appended a generic memory prompt because only the interview and individual reflections called OpenAI.
 - Move writing to Reflect. Keep messages and timely dates first. Use authorized calendar entries, connections, photos, memory availability and broad interests to offer varied activities. Add a separate versioned Home opt-in and withdrawal. OpenAI selects from broad categories and suggests a reflection question. Family facts stay local.
