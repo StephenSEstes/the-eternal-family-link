@@ -6,8 +6,8 @@ import {sendCalendarMessage} from "@/lib/conversations/compose";
 import {sendDirectUpload,type DirectUploadJob} from "@/lib/media/direct-upload.client";
 
 type Person={id:string;name:string};
-type Tag=Region & {personId?:string;suggestion?:string};
-type Review={people:Person[];faces:Tag[];revision:number;caption:string;place:string;activity:string;story:string};
+type Tag=Region & {personId?:string;suggestion?:string;receipt?:string};
+type Review={people:Person[];faces:Tag[];revision:number;caption:string;place:string;activity:string;story:string;canRemember?:boolean};
 type Props={viewer:string;id:string;src:string;preview?:string;close:()=>void;back?:()=>void;wait:(message:string)=>void};
 type Delivery={requestId:string;job:DirectUploadJob|null;sent?:boolean;url?:string};
 const fields={place:"Place",activity:"Activity",story:"Story",caption:"Caption"};
@@ -16,6 +16,7 @@ async function request(viewer:string,id:string,op:string,extra:object={}){
   const response=await fetch("/api/welcome/photos/review",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({viewer,id,op,...extra})});
   if(response.status===409)throw Error("This photo changed. Reopen it to see the latest details.");
+  if(response.status===422)throw Error("Face matching expired. Try again or save just the names.");
   if(!response.ok)throw Error("Couldn’t load or save details. Please try again.");
   return response.json();
 }
@@ -50,10 +51,18 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
   }
   function analyze(r:Review){
     void run("Looking for faces…",async()=>{
-      const result=await request(viewer,id,"analyze",{consent:true});
+      const result=await request(viewer,id,"analyze",{consent:true,remember:!!r.canRemember,revision:r.revision});
       const known=r.faces.filter(f=>f.personId);
-      const fresh:Tag[]=result.faces.filter((f:Tag)=>!known.some(k=>Math.abs(k.x-f.x)<k.width/2&&Math.abs(k.y-f.y)<k.height/2));
-      edit({...r,faces:[...known,...fresh.map(f=>known.some(k=>k.personId===f.suggestion)?{...f,suggestion:undefined}:f)]});
+      const inside=(k:Tag,f:Tag)=>Math.abs(k.x-f.x)<k.width/2&&Math.abs(k.y-f.y)<k.height/2;
+      const detected:Tag[]=result.faces;
+      const reviewed=known.map(k=>{
+        const matches=detected.filter(f=>inside(k,f));
+        const match=matches[0];
+        if(matches.length!==1||!match.receipt||known.filter(other=>inside(other,match)).length!==1)return k;
+        return {...match,personId:k.personId,suggestion:undefined};
+      });
+      const fresh=detected.filter(f=>!known.some(k=>inside(k,f)));
+      edit({...r,faces:[...reviewed,...fresh.map(f=>known.some(k=>k.personId===f.suggestion)?{...f,suggestion:undefined}:f)]});
       select(-1);hint(result.notice);
     });
   }
@@ -61,11 +70,13 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
     edit({...r,faces:r.faces.map((f,j)=>j===i?{...f,personId,suggestion:undefined}:f)});
     select(-1);
   }
-  function save(r:Review){
+  function save(r:Review,namesOnly=false){
     void run("Saving details…",async()=>{
       const {revision,place,activity,story,caption}=r;
-      const faces=r.faces.filter(f=>f.personId);
-      const result=await request(viewer,id,"save",{revision,place,activity,story,caption,faces});
+      const tagged=r.faces.filter(f=>f.personId);
+      const faces=tagged.map(({personId,x,y,width,height})=>({personId,x,y,width,height}));
+      const remember=!namesOnly&&tagged.some(f=>f.receipt);
+      const result=await request(viewer,id,"save",{revision,place,activity,story,caption,remember,faces:remember?tagged:faces});
       set({...r,faces,revision:result.revision});cancel();
     });
   }
@@ -136,7 +147,10 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
         {draft.faces.map((f,i)=><button type="button" key={i} aria-pressed={index===i} style={{left:f.x*100+"%",top:f.y*100+"%"}}
           onClick={()=>select(i)}>{i+1}</button>)}
       </div>
-      {notice?<strong role="status">{notice}</strong>:<>
+      {notice?<strong role="status">{notice}</strong>:draft.canRemember?<>
+        <small>Oracle Vision finds faces in this photo and up to three older photos you’ve named. Famailink saves an encrypted record of what each confirmed face looks like to suggest names in your private photos. Remove a name and save to delete its record. You can also tap a face to name it manually.</small>
+        <button type="button" onClick={()=>analyze(draft)}>Find faces and remember confirmed names</button>
+      </>:<>
         <small>Oracle Vision locates faces in this photo and up to three of your privately tagged photos. Famailink compares them and suggests names. You confirm each name. Or tap a face to choose someone yourself.</small>
         <button type="button" onClick={()=>analyze(draft)}>Find faces with Oracle Vision</button></>}
       {active&&<><strong>Who is number {index+1}?</strong><div className="pp-actions pp-scroll">
@@ -154,6 +168,7 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
       <label>{questions[field]}<textarea rows={3} maxLength={400} value={draft[field]} onChange={e=>edit({...draft,[field]:e.target.value})}/></label>
     </>}
     {(page==="faces"||page==="details")&&draft&&<div className="pp-actions">
+      {error&&draft.faces.some(f=>f.receipt)&&<button type="button" onClick={()=>save(draft,true)}>Save names only</button>}
       <button type="button" className="pp-save" onClick={()=>save(draft)}>Save details</button><button type="button" onClick={cancel}>Cancel</button></div>}
     {page==="people"&&<>
       <strong>{contacts.length?"Who would enjoy this?":"No Share contacts available."}</strong>

@@ -1,5 +1,11 @@
 # Design Choices
 
+## 2026-12-29 · Reusable private photo matches
+
+Steve requested storing confirmed measurements once so later photos do not require repeated analysis of the same references. This supersedes the request-only rule and three-reference limit below for opted-in private matching only. Keep the existing on-demand path when the option is off. No shared conversation or profile photos enter the private library.
+
+Use a separate server key and authenticated encryption bound to the private owner, photo, tag, region and model version. Store only confirmed tags in the existing private photo record. Removing a tag removes its measurement. Recheck visibility on use and require confirmation for every new name. Only the opt-in action can enroll older confirmed tags, up to three previously unprocessed photos at a time under existing Vision limits. Never run a background scan. Keep conversation matching request-local.
+
 ## 2026-12-29 · Share navigation and recipient selection
 Steve approved one Share release using the reviewed prototype. Use one conversation picker for private and group messages. Combine all available Family Tree relationships with independent side choices, exclude the viewer from selection and reuse exact audiences. Keep existing group-only branching and existing sharing restrictions. No forwarding to new audiences. Use authorized message previews and membership checks, device-local archive, reminder and partial-read IDs without message content, and the existing server read position once older unread cards are covered. Show only supported Sent and Read states.
 

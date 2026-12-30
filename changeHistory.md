@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 · Private photo recognition
+- Reuse encrypted face data from confirmed private tags and resolve competing names independently of photo order. [Design and checks](docs/change-summary.md).
+
 ## 2026-12-29 · First-load performance
 - Limit stalled Oracle connections and retry before application work starts. [Reproduction and verification](docs/change-summary.md).
 

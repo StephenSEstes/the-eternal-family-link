@@ -1,5 +1,12 @@
 # Project TODO
 
+## 2026-12-29 · Reuse confirmed private face measurements
+- Reproduce with four tagged photos, two examples of one person in opposite orders and two detections competing for one identity. The private query takes only the newest three pictures and the matcher keeps the first vector and first qualifying detection. Repeated comparisons also spend Vision operations on the same references.
+- Keep the work in private photo review. Preserve separate conversation analysis, texting, navigation, authentication, permissions and manual tagging. No deployment, live data edits or automatic processing on upload. Record the private-only exception to request-local storage.
+- Store versioned, authenticated ciphertext alongside each confirmed tag in existing details_json. Bind to owner, photo, person and region. Require a dedicated server key and explicit opt-in. Carry only short-lived sealed evidence between analysis and confirmation. Preserve unchanged tags on edit, omit removed or corrected measurements, reject stale saves and never return stored measurements.
+- On opt-in, compare against all eligible saved examples with current visibility and owner checks. Gradually process up to three previously tagged unmeasured photos per opted-in check under existing budgets. Skip previously processed photos. Resolve duplicate candidates and competing detections without dependence on order. Keep existing score thresholds.
+- Add focused tests for consent, encryption, isolation, correction, deletion, replay, legacy enrollment, reuse without repeated image reads, multiple examples and ambiguity. Check lint, types, standard suite including navigation, build and diff. On authorized release verify with disposable photos, an isolated test key and deployed navigation against the reviewed baseline. No acceptance of recognition accuracy from simulated tests alone.
+
 ## 2026-12-29 · Intermittent first-load delays
 - Reproduce on an unpromoted deployment with the app's OCI connection path, two batches of three concurrent SELECT 1 requests per cold pool and separate socket/checkout/query timestamps. TCP connection attempts timed out at 15.3 s and the wallet added 3 s per retry. The driver serializes connection growth. Warm queries took ~20 ms.
 - Apply a short transport timeout and one bounded checkout retry policy in the shared Famailink client. Keep the wallet, authentication and access checks intact. Do not replay application work or retry unrelated errors. No UI or schema change.

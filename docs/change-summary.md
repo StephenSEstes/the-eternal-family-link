@@ -1,5 +1,10 @@
 # Change Summary
 
+## 2026-12-29 · Reuse confirmed faces in private photos
+- With four tagged photos the oldest disappeared from consideration. Reversing two examples of one person changed a match to a miss. Private review selected three photos and kept only the first example and first qualifying detection.
+- With a dedicated key and explicit consent, retain encrypted SFace measurements alongside confirmed private tags. Compare all eligible examples per person. Require a clear winner across identities and competing faces. Convert at most three older tagged photos per analysis. Tag removal clears its stored reference. No schema migration, shared matching change or automated scan.
+- See the [private matching design](../designchoices.md) and [configuration and verification](../famailink/README.md#remembering-faces-in-private-photos). Test both reference orders, a nonmatch, multiple owners, revoked access, removal, stale edits, consent and Vision operation counts. Run deployed navigation and recognition checks before release.
+
 ## 2026-12-29 · Database connection delays
 - On a fresh Vercel pool, a dropped TCP connection stalled for 15.3 seconds, then the wallet waited another 3 seconds before retrying. Connection creation was serialized, delaying unrelated readers even though the query took about 20 ms.
 - Apply a one-second transport timeout, suppress the wallet's internal retry loop for the app's single-line TNS service, and bound timeout retries to checkout before work begins. Grow on demand instead of redialing in the background. TLS, authorization, wallet contents and SQL execution are unchanged.

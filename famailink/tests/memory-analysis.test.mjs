@@ -1,7 +1,7 @@
 import { it, expect, vi, afterEach } from "vitest";
 import sharp from "sharp";
 import { faceVectors } from "@/lib/media/face-comparison.server";
-import { analyzeMemory, analyzePrivatePhoto } from "@/lib/media/memory-analysis.server";
+import { analyzeMemory, analyzePrivatePhoto, privateSuggestions } from "@/lib/media/memory-analysis.server";
 import { readOciUploadObject } from "@/lib/oci/object-storage";
 import { landmarkReplies, photoPeople, referencePhotos, memorySource } from "@/lib/media/memories.server";
 import { withConnection } from "@/lib/oci/client";
@@ -26,6 +26,37 @@ const row={ FILE_NAME:"scan-2024-07-06.jpg", FILE_SIZE_BYTES:"800", ORIGINAL_OBJ
 const fixture=()=>sharp({create:{width:30,height:30,channels:3,background:"green"}})
   .withExif({IFD2:{DateTimeOriginal:"1987:07:04 10:05:03"}}).jpeg().toBuffer();
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();vi.resetAllMocks();});
+
+it("uses multiple examples per person and reserves a name for the clearest detection regardless of order",()=>{
+  const scored=n=>[n,Math.sqrt(1-n*n)];
+  for(const examples of [[[0,-1],[1,0]],[[1,0],[0,-1]]]){
+    const history=new Map([["known",examples]]);
+    expect(privateSuggestions([scored(.73),scored(.95)],history)).toEqual([undefined,"known"]);
+    expect(privateSuggestions([scored(.95),scored(.73)],history)).toEqual(["known",undefined]);
+    expect(privateSuggestions([scored(.95),scored(.95)],history)).toEqual([undefined,undefined]);
+    expect(privateSuggestions([scored(.68)],history)).toEqual([undefined]);
+    history.set("sibling",[[1,0]]);
+    expect(privateSuggestions([scored(.95)],history)).toEqual([undefined]);
+  }
+});
+
+it("runs only one Vision call and seals the new face even with no prior example",async()=>{
+  vi.stubEnv("OCI_REGION","region");vi.stubEnv("OCI_VISION_COMPARTMENT_OCID","compartment");
+  const bytes=await fixture();
+  const detection={boundingPolygon:{normalizedVertices:[{x:.1,y:.1},{x:.3,y:.3}]}};
+  send.mockResolvedValue({ok:true,json:async()=>({detectedFaces:[detection]})});
+  const candidates=new Map();
+  const reuse={history:async()=>candidates,receipt:vi.fn(()=>"opaque")};
+  const first=await analyzePrivatePhoto("owner",bytes,[],reuse);
+  expect(first.faces[0].receipt).toBe("opaque");
+  expect(first.faces[0].suggestion).toBeUndefined();
+  candidates.set("known",[[0,1,0],[1,0,0]]);
+  const next=await analyzePrivatePhoto("owner",bytes,[],reuse);
+  expect(next.faces[0]).toMatchObject({receipt:"opaque",suggestion:"known"});
+  expect(JSON.stringify(next)).not.toMatch(/embeddings|\[1,0,0\]/);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(reserveVision.mock.calls).toEqual([["owner",1,true],["owner",1,true]]);
+});
 
 it("retains private detections when matching fails and only suggests reviewed references",async()=>{
   vi.stubEnv("OCI_REGION","region");vi.stubEnv("OCI_VISION_COMPARTMENT_OCID","compartment");

@@ -1,5 +1,6 @@
 import "server-only";
 import { faceVectors, type Landmark } from "./face-comparison.server";
+import { addExample, type PrivateHistory } from "./private-face-library.server";
 import sharp from "sharp";
 import exifr from "exifr";
 import { composeRequest, DefaultRequestSigner, FetchHttpClient } from "oci-common";
@@ -133,10 +134,10 @@ async function describe(bytes: Buffer, detections: Detection[], tags?: Region[])
   return selected.map((face,i)=>({...face,embeddings:vectors[i]}));
 }
 
-async function referenceFaces(viewer: string, bytes: Buffer, tags: Region[]) {
+async function referenceFaces(viewer: string, bytes: Buffer, tags: Region[], requireResult = false) {
   const image = await prepare(bytes);
   const scene = await vision(viewer, image, true);
-  if (scene.errors?.length) throw Error("reference_detection_failed");
+  if (scene.errors?.length || (requireResult && !("detectedFaces" in scene))) throw Error("reference_detection_failed");
   return describe(image, scene.detectedFaces ?? [], tags);
 }
 
@@ -189,9 +190,46 @@ function suggest(faces: Suggestions["faces"], found: Detection[], candidates: Ma
 }
 
 type PrivateReference = { bytes: Buffer; faces: import("./memories").Face[] };
+type PrivateMatch = {
+  history: () => Promise<PrivateHistory>;
+  receipt: (box: Region, vector: number[]) => string;
+};
 
-export async function analyzePrivatePhoto(viewer: string, bytes: Buffer, refs: PrivateReference[]) {
-  const faces: Suggestions["faces"] = [];
+export async function measureConfirmed(viewer: string, ref: PrivateReference) {
+  const detected = await referenceFaces(viewer, ref.bytes, ref.faces, true);
+  const vectors = ref.faces.map(tag => at(tag, detected));
+  // Two overlapping manual tags must not enroll one detection as two people.
+  return vectors.map(vector => vector && vectors.indexOf(vector) === vectors.lastIndexOf(vector)
+    ? vector : undefined);
+}
+
+// Rank people, not examples. A second view of the same person is never a
+// competing identity. Resolve competition between detections before naming any.
+export function privateSuggestions(vectors: (number[] | undefined)[], history: PrivateHistory) {
+  const winners = new Map<string, { index: number; best: number; second: number }>();
+  const result: (string | undefined)[] = vectors.map(() => undefined);
+  vectors.forEach((vector, index) => {
+    if (!vector) return;
+    let first = "", best = 0, second = 0;
+    for (const [id, examples] of history) {
+      let score = 0;
+      for (const example of examples) score = Math.max(score, similarity(example, vector));
+      if (score > best) { second = best; best = score; first = id; }
+      else second = Math.max(second, score);
+    }
+    if (best < 0.72 || best - second <= 0.08) return;
+    const existing = winners.get(first);
+    if (!existing || best > existing.best)
+      winners.set(first, { index, best, second: existing?.best ?? 0 });
+    else existing.second = Math.max(existing.second, best);
+  });
+  for (const [id, winner] of winners)
+    if (winner.best - winner.second > 0.08) result[winner.index] = id;
+  return result;
+}
+
+export async function analyzePrivatePhoto(viewer: string, bytes: Buffer, refs: PrivateReference[], reuse?: PrivateMatch) {
+  const faces: (Region & { suggestion?: string; receipt?: string })[] = [];
   try {
     const prepared = await prepare(bytes);
     const scene = await vision(viewer, prepared, false, true);
@@ -201,19 +239,25 @@ export async function analyzePrivatePhoto(viewer: string, bytes: Buffer, refs: P
       if (box) faces.push(box);
     }
     if (!faces.length) return { faces, notice: "No faces found. Tap a face to add someone." };
-    if (!refs.some(ref => ref.faces.length)) return { faces, notice: "Choose a name for each face you know. Only confirmed names help with future photos." };
+    if (!reuse && !refs.some(ref => ref.faces.length)) return { faces, notice: "Choose a name for each face you know. Only confirmed names help with future photos." };
     const found = await describe(prepared, scene.detectedFaces ?? []);
     if (!found.some(f => f.embeddings?.length)) throw Error();
-    const candidates = new Map<string, number[]>();
+    const vectors = faces.map(face => at(face, found));
+    if (reuse) faces.forEach((face, i) => {
+      const vector = vectors[i];
+      if (vector) face.receipt = reuse.receipt(face, vector);
+    });
+    const candidates: PrivateHistory = reuse ? await reuse.history() : new Map();
     for (const ref of refs) {
       if (!ref.faces.length) continue;
-      const sample = await referenceFaces(viewer, ref.bytes, ref.faces);
-      for (const tag of ref.faces) {
-        const vector = at(tag, sample);
-        if (vector && !candidates.has(tag.personId)) candidates.set(tag.personId, vector);
-      }
+      const sample = await measureConfirmed(viewer, ref);
+      sample.forEach((vector, i) => {
+        if (vector) addExample(candidates, ref.faces[i].personId, vector);
+      });
     }
-    suggest(faces, found, candidates);
+    privateSuggestions(vectors, candidates).forEach((id, i) => {
+      if (id) faces[i].suggestion = id;
+    });
     return { faces, notice: faces.some(f => f.suggestion)
       ? "Check each suggestion before saving."
       : "No confident matches yet. Choose names to help with future photos." };
