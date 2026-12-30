@@ -1,4 +1,5 @@
 {
+  "build": { "env": { "ONNXRUNTIME_NODE_INSTALL": "skip" } },
   "regions": ["sfo1"],
   "crons": [
     { "path": "/api/push/retry", "schedule": "15 13 * * *" },

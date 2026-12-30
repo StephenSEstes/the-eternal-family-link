@@ -1,5 +1,8 @@
 # Design Choices
 
+## 2026-12-29 • Famailink face comparison
+Steve approved server-side face comparison because Oracle rejects the embedding request. Oracle Vision locates faces and landmarks on request. Famailink runs SFace on the server, caching only the model. Discard vectors after comparison. Keep the owner’s confirmed private references separate from confirmed conversation references and require confirmation for every suggestion. No new external recognition service.
+
 ## 2026-12-29 • Share message alerts
 
 Steve requested text-style alerts that respect silent mode. Request high Web Push urgency for Share activity and device tests. Keep one alert per conversation where the browser can alert again on replacement. Otherwise use each message’s notification ID so later replies can alert separately. Leave sound, vibration, Focus and lock-screen presentation to the device. Urgency is a delivery request and does not guarantee arrival time.

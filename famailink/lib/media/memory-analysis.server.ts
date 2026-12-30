@@ -1,4 +1,5 @@
 import "server-only";
+import { faceVectors, type Landmark } from "./face-comparison.server";
 import sharp from "sharp";
 import exifr from "exifr";
 import { composeRequest, DefaultRequestSigner, FetchHttpClient } from "oci-common";
@@ -15,6 +16,7 @@ import { reserveVision } from "./vision-budget.server";
 type Row = Record<string, string>;
 type Detection = {
   boundingPolygon?: { normalizedVertices?: { x: number; y: number }[] };
+  landmarks?: Landmark[];
   embeddings?: number[];
 };
 type Label = { name: string; confidence: number };
@@ -38,7 +40,7 @@ function noFaces(scene: Insight) {
   );
 }
 class VisionLimit extends Error {}
-async function vision(viewer: string, bytes: Buffer, match = false, facesOnly = false): Promise<Insight> {
+async function vision(viewer: string, bytes: Buffer, reference = false, facesOnly = false): Promise<Insight> {
   const region = process.env.OCI_REGION?.trim();
   const compartmentId =
     process.env.OCI_VISION_COMPARTMENT_OCID?.trim() || process.env.OCI_TENANCY_OCID?.trim();
@@ -49,11 +51,10 @@ async function vision(viewer: string, bytes: Buffer, match = false, facesOnly = 
   });
   const service = new AIServiceVisionClient({ httpClient });
   service.regionId = region;
-  const features = match
-    ? [{ featureType: "FACE_EMBEDDING", maxResults: 20, shouldReturnLandmarks: true }]
-    : facesOnly ? [{ featureType: "FACE_DETECTION", maxResults: 20 }]
+  const detect = { featureType: "FACE_DETECTION", maxResults: 20, shouldReturnLandmarks: true };
+  const features = reference || facesOnly ? [detect]
     : [
-        { featureType: "FACE_DETECTION", maxResults: 20 },
+        detect,
         { featureType: "IMAGE_CLASSIFICATION", maxResults: 8 },
         { featureType: "OBJECT_DETECTION", maxResults: 8 },
       ];
@@ -69,7 +70,7 @@ async function vision(viewer: string, bytes: Buffer, match = false, facesOnly = 
       features,
     }),
   });
-  const permission = await reserveVision(viewer, features.length, !match);
+  const permission = await reserveVision(viewer, features.length, !reference);
   if (permission !== "ok") {
     throw new VisionLimit(
       permission === "daily"
@@ -123,7 +124,23 @@ function at(box: Region, faces: Detection[]) {
   });
   return inside.length === 1 ? inside[0].embeddings : undefined;
 }
-async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Suggestions["faces"]) {
+async function describe(bytes: Buffer, detections: Detection[], tags?: Region[]) {
+  const selected = detections.filter(face => {
+    const r = region(face);
+    return r && (!tags || tags.some(t => Math.abs(t.x-r.x)<t.width/2 && Math.abs(t.y-r.y)<t.height/2));
+  });
+  const vectors = await faceVectors(bytes, selected.map(face=>face.landmarks ?? []));
+  return selected.map((face,i)=>({...face,embeddings:vectors[i]}));
+}
+
+async function referenceFaces(viewer: string, bytes: Buffer, tags: Region[]) {
+  const image = await prepare(bytes);
+  const scene = await vision(viewer, image, true);
+  if (scene.errors?.length) throw Error("reference_detection_failed");
+  return describe(image, scene.detectedFaces ?? [], tags);
+}
+
+async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Suggestions["faces"], detections: Detection[]) {
   const [people, refs] = await Promise.all([
     photoPeople(viewer, row.THREAD_ID),
     referencePhotos(viewer, row),
@@ -136,22 +153,21 @@ async function matchNames(viewer: string, row: Row, bytes: Buffer, faces: Sugges
     if (files.size >= 3) break;
     if (files.has(ref.FILE_ID) || !allowed.has(ref.PERSON_ID)) continue;
     files.add(ref.FILE_ID);
-    const detected = (await vision(viewer, await prepare(await original(ref)), true)).detectedFaces ?? [];
-    for (const sample of refs.filter((r) => r.FILE_ID === ref.FILE_ID && allowed.has(r.PERSON_ID))) {
-      const vector = at(
-        {
+    const samples = refs.filter(r => r.FILE_ID === ref.FILE_ID && allowed.has(r.PERSON_ID));
+    const boxes = samples.map(sample => ({
           x: Number(sample.CENTER_X),
           y: Number(sample.CENTER_Y),
           width: Number(sample.FACE_WIDTH),
           height: Number(sample.FACE_HEIGHT),
-        },
-        detected,
-      );
+    }));
+    const detected = await referenceFaces(viewer, await original(ref), boxes);
+    for (const [i,sample] of samples.entries()) {
+      const vector = at(boxes[i], detected);
       if (vector) candidates.set(sample.PERSON_ID, vector);
     }
   }
   if (!candidates.size) return;
-  const found = (await vision(viewer, bytes, true)).detectedFaces ?? [];
+  const found = await describe(bytes, detections);
   suggest(faces, found, candidates);
 }
 
@@ -186,14 +202,14 @@ export async function analyzePrivatePhoto(viewer: string, bytes: Buffer, refs: P
     }
     if (!faces.length) return { faces, notice: "No faces found. Tap a face to add someone." };
     if (!refs.some(ref => ref.faces.length)) return { faces, notice: "Choose a name for each face you know. Only confirmed names help with future photos." };
-    const found = (await vision(viewer, prepared, true)).detectedFaces ?? [];
+    const found = await describe(prepared, scene.detectedFaces ?? []);
     if (!found.some(f => f.embeddings?.length)) throw Error();
     const candidates = new Map<string, number[]>();
     for (const ref of refs) {
       if (!ref.faces.length) continue;
-      const sample = await vision(viewer, await prepare(ref.bytes), true);
+      const sample = await referenceFaces(viewer, ref.bytes, ref.faces);
       for (const tag of ref.faces) {
-        const vector = at(tag, sample.detectedFaces ?? []);
+        const vector = at(tag, sample);
         if (vector && !candidates.has(tag.personId)) candidates.set(tag.personId, vector);
       }
     }
@@ -318,7 +334,7 @@ export async function analyzeMemory(
     }
     if (match && count) {
       try {
-        await matchNames(viewer, row, bytes, result.faces);
+        await matchNames(viewer, row, bytes, result.faces, scene.detectedFaces ?? []);
         if (!result.faces.some((f) => f.suggestion))
           result.notice = "No clear name matches in the reviewed photos in this conversation.";
       } catch (error) {

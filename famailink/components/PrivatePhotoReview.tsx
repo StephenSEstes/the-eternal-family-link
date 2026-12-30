@@ -137,7 +137,7 @@ export function PrivatePhotoReview({viewer,id,src,preview,close,back,wait}:Props
           onClick={()=>select(i)}>{i+1}</button>)}
       </div>
       {notice?<strong role="status">{notice}</strong>:<>
-        <small>Oracle Vision can compare this photo with up to three of your privately tagged photos. You confirm each name. Or tap a face to choose someone yourself.</small>
+        <small>Oracle Vision locates faces in this photo and up to three of your privately tagged photos. Famailink compares them and suggests names. You confirm each name. Or tap a face to choose someone yourself.</small>
         <button type="button" onClick={()=>analyze(draft)}>Find faces with Oracle Vision</button></>}
       {active&&<><strong>Who is number {index+1}?</strong><div className="pp-actions pp-scroll">
         {draft.people.filter(p=>!draft.faces.some((f,i)=>i!==index&&f.personId===p.id)).map(p=>

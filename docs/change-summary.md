@@ -1,5 +1,10 @@
 # Change Summary
 
+## 2026-12-29 • Built-in face comparison
+- Reproduce with a confirmed private tag and another photo, or with a reviewed photo in the same Share conversation. Oracle recognized three face locations on the sample but rejected the separate FACE_EMBEDDING call with HTTP 400. Both paths therefore lost name suggestions.
+- Use Oracle face detection with five landmarks, align each eligible face and compare locally on the Famailink server with bundled OpenCV SFace. Keep existing limits, reference permissions, ambiguity checks, explicit confirmation and manual fallback. No saved vectors or new database fields.
+- Verify three faces, one confirmed reference, a recompressed copy from another entry point, no automatic save, no cross-conversation lookup, no suggestions for ties or unrelated vectors, and full deployed navigation checks.
+
 ## 2026-12-29 • Share message alerts
 - Reproduce by sending a message and a reply while the first alert stays visible. The worker reused one conversation tag without requesting another alert. The sender used normal urgency. Phone latency is still unmeasured.
 - Request high urgency for Share and device tests. Ask for another alert when replacing a notification, or use each message’s notification ID where that option is unavailable. Keep device sound and vibration preferences, preview privacy, access and retry checks. [Design rationale](../designchoices.md#2026-12-29--share-message-alerts).

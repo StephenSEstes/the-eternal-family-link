@@ -1,5 +1,10 @@
 # Project TODO
 
+## 2026-12-29 • Famailink face comparison
+- Reproduce using a sample and one confirmed reference. Oracle detects faces and five landmarks but rejects FACE_EMBEDDING with HTTP 400. Keep opt-in detection under current limits and replace embedding calls in both review APIs with server-side inference.
+- Bundle a pinned SFace model and CPU runtime. Align by landmarks, compare only authorized reviewed regions from at most three references per request, keep the existing score and ambiguity checks, discard vectors, and never auto-save guesses. Retain manual selection on failure. No database or API contract changes. Clarify the consent text.
+- Validate with model inference, negative and ambiguous matches, isolation and error tests, lint, types, build, staged then production recognition and navigation via disposable accounts. Verify that a confirmed private tag produces a reviewable suggestion across Memories and Tree without sending a message.
+
 ## 2026-12-29 • Text-style Share alerts
 - Send two messages or a reply to the same conversation while the first alert is still visible. The sender uses normal Web Push urgency and the worker reuses the conversation tag without asking for another alert. Actual phone latency remains unmeasured.
 - First capture the sender options and worker output with synthetic messages. Request high urgency for Share and device tests. Request a fresh alert on replacement where supported and use the stable notification ID per message elsewhere. Leave sound, vibration, banners, lock screen and Focus to the phone.

@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 • Built-in face comparison
+Oracle detects faces and Famailink compares them against reviewed photos. [Release notes and checks](docs/change-summary.md).
+
 ## 2026-12-29 • Share message alerts
 Request prompt delivery and a fresh alert for each message while respecting phone settings. [Change and verification](docs/change-summary.md#2026-12-29--share-message-alerts).
 

@@ -21,6 +21,7 @@
     "next": "^15.5.12",
     "oci-common": "^2.126.2",
     "oci-sdk": "^2.126.2",
+    "onnxruntime-node": "1.22.0",
     "oracledb": "^6.10.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
