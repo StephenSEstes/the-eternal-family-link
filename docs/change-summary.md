@@ -1,5 +1,11 @@
 # Change Summary
 
+## 2026-12-29 · Database connection delays
+- On a fresh Vercel pool, a dropped TCP connection stalled for 15.3 seconds, then the wallet waited another 3 seconds before retrying. Connection creation was serialized, delaying unrelated readers even though the query took about 20 ms.
+- Apply a one-second transport timeout, suppress the wallet's internal retry loop for the app's single-line TNS service, and bound timeout retries to checkout before work begins. Grow on demand instead of redialing in the background. TLS, authorization, wallet contents and SQL execution are unchanged.
+- Verify cold/warm checkouts, failed connection recovery and no replay, then first visits and repeat navigation on candidate and production with disposable members. No design decision change.
+- A timeout-only trial allowed three concurrent callers to exhaust separate retry budgets. Share pending connection setup, allow brief reads 65 ms to release a lease before expansion, and preserve separate connections for parallel work.
+
 ## 2026-12-29 · Who can read a conversation
 - Bring the approved Share preview to inbox rows, headers, the member list and the composer. Previously the group icon and initials obscured the audience, and topics used the whole circle for display. Use active conversation readers, protected portraits and on-demand family relationships. Keep server validation in place.
 - Verify DM and group headers, restricted topics, audience reminders, initials and the member dialog. Run the deployed Share and navigation benchmarks. No design decision change.

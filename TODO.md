@@ -1,5 +1,11 @@
 # Project TODO
 
+## 2026-12-29 · Intermittent first-load delays
+- Reproduce on an unpromoted deployment with the app's OCI connection path, two batches of three concurrent SELECT 1 requests per cold pool and separate socket/checkout/query timestamps. TCP connection attempts timed out at 15.3 s and the wallet added 3 s per retry. The driver serializes connection growth. Warm queries took ~20 ms.
+- Apply a short transport timeout and one bounded checkout retry policy in the shared Famailink client. Keep the wallet, authentication and access checks intact. Do not replay application work or retry unrelated errors. No UI or schema change.
+- Verify timeout, retry limits, cold and warm connection measurements under the same conditions. Check test suite, lint, types, build, first visits and 20 repeats of Home, Share, Tree and existing conversations on staged and live builds. Report residual risks, remove isolated diagnostic builds, preserve baseline.
+- Under simultaneous cold misses, share one setup retry budget while reserving a separate lease per caller. Allow an occupied connection 65 ms to return before expanding. Verify both burst reuse and independent nested leases.
+
 ## 2026-12-29 · Share audience visibility
 - Reproduce in Share by comparing a group with its topics. The generic group icon, initials-only header and absent composer audience give little context. The UI also takes readers from the whole circle even though sending checks active topic membership.
 - Implement approved sample preview in Share. Display protected designated portraits with initials fallback, names and member counts including the viewer. Show topic-specific recipients in a tappable header and group composer. Add relationships on demand in the member sheet. Keep DM and group actions, read permissions and send validation intact.

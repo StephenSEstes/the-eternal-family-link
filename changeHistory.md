@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 · First-load performance
+- Limit stalled Oracle connections and retry before application work starts. [Reproduction and verification](docs/change-summary.md).
+
 ## 2026-12-29 · Share recipients
 - Show who can read each conversation in Share. [Changes and verification](docs/change-summary.md).
 

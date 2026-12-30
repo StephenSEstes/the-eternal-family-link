@@ -87,6 +87,24 @@ function resolveWalletDirectory() {
   return ensureWalletDirFromEnv() ?? process.env.TNS_ADMIN ?? "";
 }
 
+// The regional wallet uses single-line TNS entries. Its batch retry policy
+// (20 retries, three seconds apart) overrides pool options. Change only that
+// setting in memory, leaving the wallet, address and TCPS checks untouched.
+function interactiveConnectString(value: string, walletDir: string) {
+  let descriptor = value;
+  if (!value.startsWith("(") && walletDir) {
+    const file = path.join(walletDir, "tnsnames.ora");
+    if (!fs.existsSync(file)) return value;
+    const entry = fs.readFileSync(file, "utf8").split(/\r?\n/).find(line =>
+      line.split("=", 1)[0].trim().toLowerCase() === value.toLowerCase());
+    if (!entry) return value;
+    descriptor = entry.slice(entry.indexOf("=") + 1).trim();
+  }
+  if (!/^\(\s*description\s*=/i.test(descriptor) || !descriptor.endsWith(")") ||
+      descriptor.split("(").length !== descriptor.split(")").length) return value;
+  return descriptor.replace(/\(\s*retry_count\s*=\s*\d+\s*\)/gi, "(retry_count=0)");
+}
+
 async function getPool() {
   if (poolPromise) return poolPromise;
 
@@ -103,8 +121,13 @@ async function getPool() {
   poolPromise = oracledb.createPool({
     user,
     password,
-    connectString,
-    poolMin: 1,
+    connectString: interactiveConnectString(connectString, walletDir),
+    // Seconds, limited to establishing a socket. Never time out SQL here.
+    transportConnectTimeout: 1,
+    // A nonzero minimum makes the thin driver redial in the background
+    // even after a failed checkout. Grow on demand and retain warm sockets.
+    poolMin: 0,
+    poolTimeout: 120,
     poolMax: 4,
     poolIncrement: 1,
     stmtCacheSize: 30,
@@ -121,8 +144,45 @@ async function getPool() {
   return poolPromise;
 }
 
+// The thin driver opens sockets serially. Avoid enqueuing a new dial per
+// concurrent reader while the first one is still connecting. Only the owner
+// of a checkout receives its connection. Waiters always get their own lease.
+let opening: Promise<unknown> | undefined;
+const waiting = new Set<() => void>();
+
+function waitForReturn(ms: number) {
+  return new Promise<void>(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      waiting.delete(finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    waiting.add(finish);
+  });
+}
+
 async function checkout() {
   const pool = await getPool();
+  // Give short reads a chance to return their connection before growing the
+  // pool. Longer operations, including nested lookups, still allow expansion.
+  while (opening) await opening;
+  if (pool.connectionsOpen > 0 && pool.connectionsOpen === pool.connectionsInUse &&
+      pool.connectionsOpen < pool.poolMax) {
+    await waitForReturn(65);
+    while (opening) await opening;
+  }
+  if (pool.connectionsOpen === pool.poolMax) return acquire(pool);
+  const lease = acquire(pool);
+  opening = lease;
+  try {
+    return await lease;
+  } finally {
+    opening = undefined;
+  }
+}
+
+async function acquire(pool: Awaited<ReturnType<typeof getPool>>) {
   // A new connection can drop during the Oracle handshake. Retry only checkout,
   // before the caller can run SQL or commit a message.
   for (let attempt=0; ; attempt++) {
@@ -130,9 +190,11 @@ async function checkout() {
       return await pool.getConnection();
     } catch (error) {
       const failure = error as { code?: string; isRecoverable?: boolean } | null;
-      if (attempt>=2 || !failure?.isRecoverable || (failure.code !== "NJS-500" && failure.code !== "NJS-521")) throw error;
+      const timedOut = failure?.code === "NJS-510";
+      const disconnected = failure?.isRecoverable && (failure.code === "NJS-500" || failure.code === "NJS-521");
+      if (attempt >= 2 || (!timedOut && !disconnected)) throw error;
       // Stagger requests that lost their handshake together. Never retry a queue timeout.
-      const delay = (attempt===0 ? 200 : 600) + Math.floor(Math.random()*100);
+      const delay = (timedOut ? 50 : 200) * (attempt === 0 ? 1 : 3) + Math.floor(Math.random()*100);
       await new Promise(resolve => setTimeout(resolve, delay));
     }
   }
@@ -158,5 +220,6 @@ export async function withConnection<T>(work: (connection: any) => Promise<T>) {
   } finally {
     if (totals) totals.workMs += performance.now() - acquired;
     await connection.close();
+    waiting.values().next().value?.();
   }
 }
