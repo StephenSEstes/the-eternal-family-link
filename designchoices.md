@@ -1,5 +1,8 @@
 # Design Choices
 
+## 2026-12-30 · Home briefing and AI controls
+Steve requested a factual briefing instead of generic suggestions. OpenAI prioritizes broad categories only. Famailink assembles the wording and dates locally, and the same verified facts work offline from AI. Keep activity prompts grounded in the member’s interests, visible family connections or activity. Show the full calendar only on request. Settings owns ongoing Home AI consent, interest editing and activity reset so the Home feed has no configuration rows.
+
 ## 2026-12-30 · Home rotation and Play
 Keep the calendar summary in rotation so Plan never breaks Next, Previous or swipe navigation. Let a member open the full calendar and return to the same card. Use broad calendar categories under the existing Home AI choice, keeping all facts local. Extend banner display to upcoming dates without changing review counts or announcement expiry.
 Play is for fun first. Use verified facts, optional hints and short rounds. An occasional request to help needs an authorized photo, a specific missing detail and evidence that the member may know the answer. Never convert guesses into facts. Use the existing editor and its confirmation step.

@@ -84,7 +84,9 @@
 .family-home .today-body h2{color:inherit;font:normal clamp(30px,4.5vw,49px)/1.08 Georgia,serif;margin:10px 0;max-width:23ch}
 .family-home .today-body .today-links{margin-top:20px}
 .family-home .today-controls{justify-content:flex-end;margin-top:12px}
-.family-home .today-board summary{cursor:pointer;padding:13px 0;color:var(--accent-strong);font-weight:650;border-top:1px solid var(--line)}
+.family-home .today-board[hidden]{display:none}
+.family-home .today-card:has(.brief-dates):before{background:linear-gradient(35deg,#08282cec,#103c3cc4 60%,#103c3c40)}
+.family-home .today-body .plan-summary{max-width:62ch;line-height:1.45}
 @media(max-width:600px){
   .family-home .today-card>svg{right:-62%}
   .family-home .today-top .today-links{gap:5px}

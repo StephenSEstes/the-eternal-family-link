@@ -37,7 +37,7 @@ const groupName = (data: HomeData, id: string) => data.groups.find(g => g.id ===
 
 function HomeBoard({ data, show, inboxError, retry,viewer,reviewed,compose }: { compose:(text:string)=>void;data: HomeData; show: (panel: Panel) => void; inboxError:boolean; retry:()=>void;viewer:string;reviewed:Set<string> }) {
   const { today, milestones, items, groups } = data;
-  const board=useRef<HTMLDetailsElement>(null);
+  const board=useRef<HTMLElement>(null);
   const events = items.filter((e): e is EventItem => e.kind === "event");
   const notices = items.filter(n => n.kind === "announcement");
   const schedule = [...milestones, ...events].sort((a,b) => a.date.localeCompare(b.date)
@@ -54,23 +54,17 @@ function HomeBoard({ data, show, inboxError, retry,viewer,reviewed,compose }: { 
       calendar={(open,item)=>{
         const panel=board.current;
         if(!panel)return;
-        panel.open=open;
+        panel.hidden=!open;
         if(!open)return;
         master(viewer,"Calendar");
         const target=item?panel.querySelectorAll<HTMLButtonElement>(".h-entry")[schedule.indexOf(item as EventItem|Milestone)]:undefined;
-        const focus=target??panel.querySelector("summary");
+        const focus=target??panel;
         focus?.focus({preventScroll:true});
         focus?.scrollIntoView?.({block:target?"center":"start"});
       }}/>
-    <details ref={board} className="today-board" onToggle={e=>{
-      if(!e.currentTarget.open&&e.currentTarget.contains(document.activeElement)){
-        const card=e.currentTarget.parentElement?.querySelector<HTMLElement>(".today-card");
-        card?.focus({preventScroll:true});card?.scrollIntoView?.({block:"center"});
-      }
-    }}>
-      <summary>Full calendar &amp; announcements</summary>
+    <section ref={board} className="today-board" aria-label="Calendar and announcements" hidden tabIndex={-1}>
       <button className="calendar-return" onClick={()=>{
-        if(board.current)board.current.open=false;
+        if(board.current)board.current.hidden=true;
         const card=board.current?.parentElement?.querySelector<HTMLElement>(".today-card");
         card?.focus({preventScroll:true});card?.scrollIntoView?.({block:"center"});
       }}>‹ Back to card</button>
@@ -132,7 +126,7 @@ function HomeBoard({ data, show, inboxError, retry,viewer,reviewed,compose }: { 
         {!notices.length && <p className="h-blank">No announcements yet. Post a note to your subscribers.</p>}
       </section>
     </div>
-    </details>
+    </section>
   </>;
 }
 
@@ -461,8 +455,8 @@ export function HomeClient({ username, personId, notices, initialData }: {
         if(from&&t&&t.clientX-from.x>Math.max(75,2*Math.abs(t.clientY-from.y))){
           if(panel&&typeof panel==="object")e.currentTarget.querySelector<HTMLButtonElement>('dialog [aria-label="Close"]')?.click();
           else if(!panel){
-            const board=e.currentTarget.querySelector<HTMLDetailsElement>(".today-board");
-            if(board?.open){board.open=false;e.currentTarget.querySelector(".today")?.scrollIntoView?.();}
+            const board=e.currentTarget.querySelector<HTMLElement>(".today-board");
+            if(board&&!board.hidden){board.hidden=true;e.currentTarget.querySelector(".today")?.scrollIntoView?.();}
           }
         }
       }}>

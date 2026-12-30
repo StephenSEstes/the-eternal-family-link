@@ -25,12 +25,7 @@ export function useHomeIdeas(viewer:string,data:HomeData,excluded:Set<string>){
   const calendar=signals(upcoming(data,Date.now())).join(",");
   const enabled=visit?.interview?.homeAI===homeNotice;
   const [result,put]=useState<Discovery>();
-  const [resetId,restart]=useState(0);
   const [skip,hide]=useState<Activity[]>([]);
-  function reset(){
-    try{localStorage.removeItem(activityKey(viewer));localStorage.removeItem(activityKey(viewer)+".less");}catch{}
-    hide([]);restart(n=>n+1);
-  }
   function less(kind:Activity){
     const values=[...new Set([...skip,kind])];
     hide(values);
@@ -51,14 +46,15 @@ export function useHomeIdeas(viewer:string,data:HomeData,excluded:Set<string>){
       if(!controller.signal.aborted)put(next);
     }).catch(()=>{if(!controller.signal.aborted)put({ai:false,order:[],photos:[]});});
     return ()=>controller.abort();
-  },[viewer,enabled,visit?.revision,data.today,resetId,calendar]);
+  },[viewer,enabled,visit?.revision,data.today,calendar]);
 
   const plan=enabled?result:undefined;
   const all:Idea[]=[];
   const birthdays=data.milestones.filter(m=>m.kind==="birthday");
   const dates=birthdays.filter(m=>!excluded.has(m.people[0].id));
-  const next=dates[0];
-  const pair=dates.find((d,i)=>i>0&&dates[i-1].date===d.date);
+  const shared=(d:Milestone)=>birthdays.filter(other=>other.date===d.date).length>1;
+  const next=dates.find(d=>!shared(d));
+  const pair=dates.find(shared);
   for(const p of plan?.photos||[]){
     const name=p.name;
     const kind=p.birthday?"birthday-photo":"photo";
@@ -71,23 +67,23 @@ export function useHomeIdeas(viewer:string,data:HomeData,excluded:Set<string>){
   if(next){
     const name=next.people[0].name;
     const age=next.info.match(/Turns (\d+)/)?.[1];
-    all.push({key:"birthdays",kind:"birthdays",label:"Next birthday · "+day(next.date),
+    all.push({key:"birthdays",kind:"birthdays",label:"Coming up · "+day(next.date),
       heading:age?name+" turns "+age:name+"’s birthday",detail:birthdays.length===1?"One birthday in the next 30 days":birthdays.length+" birthdays in the next 30 days",action:"View birthday",item:next});
   }
-  if(pair&&pair.date!==next?.date){
-    const names=dates.filter(d=>d.date===pair.date).map(d=>d.people[0].name);
+  if(pair){
+    const names=birthdays.filter(d=>d.date===pair.date).map(d=>d.people[0].name);
     all.push({key:"shared-birthday",kind:"shared-birthday",label:day(pair.date),heading:names.length+" birthdays on the same day",
-      detail:names.join(" · "),action:"View calendar"});
+      detail:names.join(" · "),action:"View calendar",item:pair});
   }
   const connected=dates.find(d=>(d.connection?.length??0)>1);
   if(connected?.connection){
     const path=connected.connection;
     all.push({key:"connection",kind:"connection",label:"Your family tree",heading:"How are you related to "+connected.people[0].name+"?",
-      detail:"Follow "+path.length+" links in your family tree.",answer:["You",...path.map(s=>s.name+" ("+s.relationship+")")].join(" → "),action:"Show the connection"});
+      detail:"Birthday on "+day(connected.date)+" · "+path.length+" links in your family tree",answer:["You",...path.map(s=>s.name+" ("+s.relationship+")")].join(" → "),action:"Show the connection"});
   }
   if(visit?.memories.length)all.push({key:"saved-story",kind:"saved-story",label:"Only you",heading:"Revisit your saved memories",
     detail:"You have "+visit.memories.length+" saved "+(visit.memories.length===1?"memory":"memories")+".",action:"Read memories"});
-  const relative=dates.find(d=>d!==next&&d.date!==pair?.date)??next;
+  const relative=dates.find(d=>d!==next&&d!==connected&&!shared(d));
   if(relative){
     const name=relative.people[0].name;
     const options=[...new Set([name,...data.people.filter(p=>p.subscribed).map(p=>p.name)])].slice(0,3).sort();
@@ -97,15 +93,15 @@ export function useHomeIdeas(viewer:string,data:HomeData,excluded:Set<string>){
   if(visit?.interview){
     const {prompt,category}=direction(visit.interview);
     all.push({key:"reflect",kind:"reflect",label:"Reflect",heading:plan?.question||prompt,
-      detail:category==="family"?"A question for you":"Inspired by your interest in "+category,action:"Write a memory"});
+      detail:category==="family"?"Save a moment in your private memories":"Inspired by your interest in "+category,action:"Write a memory"});
   }
-  const people=data.people.filter(p=>p.subscribed);
-  const link=people[Math.floor(Date.parse(data.today)/86400000)%people.length];
-  if(link)all.push({key:"explore",kind:"explore",label:"Explore your tree",heading:link.name,detail:link.relation,
+  const occasion=dates.find(d=>d!==connected&&d!==next&&d!==relative&&!shared(d));
+  const link=occasion&&data.people.find(p=>p.subscribed&&p.id===occasion.people[0].id);
+  if(link&&occasion)all.push({key:"explore",kind:"explore",label:"Birthday on "+day(occasion.date),heading:link.name,
+    detail:[link.relation,"See where you connect in the family tree"].filter(Boolean).join(" · "),
     action:"Explore family tree",href:"/tree?personId="+encodeURIComponent(link.id)});
   const order=plan?.order||[];
   const chosen=order.flatMap(key=>all.filter(c=>c.kind===key));
   const cards=[...new Set([...chosen,...all])].filter(c=>!(enabled&&skip.includes(c.kind)));
-  const status=!enabled?"":!plan?"Personalizing Home…":plan.ai?"Personalized with OpenAI":"Using local suggestions · AI unavailable";
-  return {cards,all,briefing:plan?.briefing,enabled,status,ready,reset,less,visit,question:plan?.question};
+  return {cards,all,briefing:plan?.briefing,enabled,ready,less,visit,question:plan?.question};
 }

@@ -11,12 +11,13 @@ import { listConversationCirclesForPerson } from "@/lib/conversations/store";
 import { PrivacyAccessControls } from "@/components/PrivacyAccessControls";
 import { PushNotificationsControl } from "@/components/PushNotificationsControl";
 import { VisionUsage } from "@/components/VisionUsage";
+import { PersonalWelcome } from "@/components/PersonalWelcome";
 import { FeatureProgress } from "@/components/FeatureProgress";
 import { Blocked, MutedGroups } from "@/components/SettingsControls";
 import { Sharing } from "@/components/Sharing";
 import { relation } from "@/lib/access/relation";
 
-const titles={settings:"Settings",access:"Access & Sharing",family:"Family Sharing Preferences",review:"Review my sharing",
+const titles={settings:"Settings",home:"Home personalization",access:"Access & Sharing",family:"Family Sharing Preferences",review:"Review my sharing",
   blocked:"Blocked people",muted:"Muted groups",notifications:"Notifications",security:"Sign-in & Security",tutorials:"Tutorials",admin:"Administration"};
 type Section=keyof typeof titles;
 
@@ -40,6 +41,7 @@ export default async function AdministrationPage({searchParams}:{searchParams:Pr
         <div className="fl-banner">{username}</div>
         {row("access","Manage sharing rules, personal exceptions, blocks and muted groups.")}
         {row("notifications","Choose which alerts and previews appear on this device.")}
+        {row("home","Manage AI recommendations, interests and recent activity on Home.")}
         {row("security",pilot?"Manage your passkey and sign-in options.":"View your sign-in details and password help.")}
         {row("tutorials","Manage tutorial mode for each feature on this device.")}
         {admin && row("admin","Manage accounts, usage, imports and invitations.")}
@@ -54,6 +56,7 @@ export default async function AdministrationPage({searchParams}:{searchParams:Pr
           <Link className="fl-option" href="/preferences"><strong>Full Preferences</strong><small>Review the table, exceptions and diagnostics.</small></Link>
         </details>
       </>;
+      case "home":return <PersonalWelcome viewer={personId} settings/>;
       case "notifications":return <PushNotificationsControl/>;
       case "security":return <>
         <p>Signed in as <strong>{username}</strong></p>

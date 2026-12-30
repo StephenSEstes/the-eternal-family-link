@@ -1,7 +1,6 @@
 .today .pw{margin:8px 0}
-.home-personalize{font-size:14px}
-.home-personalize summary{cursor:pointer;color:var(--accent-strong);padding:8px 0;font-weight:600}
-.home-personalize .pw-options{margin-top:10px}
+.today .pw:empty{display:none}
+.fl-settings .pw{margin:0;min-width:0}
 .today .today-links .home-fewer{background:transparent;border:1px solid #ffffff85;color:white;font-size:14px}
 .today .today-links .home-fewer:hover{background:#092f35}
 .today .home-answer{border-top:1px solid #ffffff55;padding-top:12px}

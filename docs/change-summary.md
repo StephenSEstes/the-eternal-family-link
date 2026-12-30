@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-30 · Factual Home briefings and Settings
+- Plan displayed a generic instruction because the model was asked for one. Limit its calendar output to an eligible priority and assemble highlights from permitted dates. Check shared birthdays, age visibility, conflicts, fallback and the actual calendar.
+- Remove the duplicate Home disclosures. Keep the calendar drill-down, put ongoing AI choices under Settings, and give Home activities a relevant reason and action. Verify opt-in, opt-out, reset, return navigation and mobile layout.
+
 ## 2026-12-30 · Home calendar, briefing and family quiz
 - Reproduce by advancing from Connect through Plan. The calendar replaced the card, closing it reset the section and an empty short-term queue hid upcoming dates. Keep Plan in the regular rotation with an opt-in AI priority and locally assembled facts. Open the full calendar only on request and return to the same card. Extend the banner without inflating unread counts.
 - Play now offers short rounds with hints, verified answers and local question history. After participation, restrict optional contributions to relevant authorized Share photos with a real gap and evidence of involvement. Use the existing photo review workflow.

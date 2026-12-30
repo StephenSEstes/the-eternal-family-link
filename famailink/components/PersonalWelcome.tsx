@@ -2,6 +2,7 @@
 
 
 import {useEffect,useRef,useState,useImperativeHandle,type Ref} from "react";
+import {activityKey} from "@/lib/home/discover";
 import {aiNoticeVersion,homeNotice,actions,direction,goals,interests,type Action,type Answers,type Visit,type Photo} from "@/lib/home/welcome";
 import "./personal-welcome.css";
 
@@ -24,12 +25,20 @@ function Picture({photo}:{photo:Photo}){
 }
 
 export type WelcomeActions={open:(to:"ideas"|"write"|"saved"|"photos")=>void};
-export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQuestion,status,reset}:{
-  viewer:string;name:string;compose:(text:string)=>void;ref:Ref<WelcomeActions>;
-  ready:(value:Visit)=>void;question?:string;status:string;reset:()=>void;
+export function PersonalWelcome({viewer,name="",compose,ref,ready,question:homeQuestion,settings=false}:{
+  viewer:string;name?:string;compose?:(text:string)=>void;ref?:Ref<WelcomeActions>;
+  ready?:(value:Visit)=>void;question?:string;settings?:boolean;
 }){
   const [visit,setVisit]=useState<Visit>();
   const [answers,setAnswers]=useState(empty);
+  const [feedback,notify]=useState("");
+  function reset(){
+    const key=activityKey(viewer);
+    try{
+      localStorage.removeItem(key);localStorage.removeItem(key+".less");
+      notify("Activity preferences reset on this device.");
+    }catch{notify("Couldn’t reset activity on this device.");}
+  }
   const [step,show]=useState<Step>();
   const [ai,setAI]=useState(false);
   const [choice,setChoice]=useState<{action:Action;ai:boolean}|null>(null);
@@ -49,10 +58,11 @@ export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQues
     const controller=new AbortController();
     request(viewer,"load",{},controller.signal).then((v:Visit)=>{
       if(controller.signal.aborted)return;
-      setVisit(v); setAnswers(v.interview??empty);show(v.interview?undefined:"hello");
-    }).catch(()=>{if(!controller.signal.aborted)setError("Your welcome couldn’t load.");});
+      setVisit(v); setAnswers(v.interview??empty);show(v.interview||settings?undefined:"hello");
+    }).catch(e=>{if(!controller.signal.aborted)setError(settings?
+      (e.message==="404"?"Home personalization isn’t available for this account.":"Your preferences couldn’t load."):"Your welcome couldn’t load.");});
     return ()=>controller.abort();
-  },[viewer,attempt]);
+  },[viewer,attempt,settings]);
   useEffect(()=>{
     setIncludePhoto(false);setIncludeName(false);setIncludeText(false);
     const el=dialog.current;
@@ -62,7 +72,7 @@ export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQues
     el.querySelector("h2")?.focus();
   },[step]);
 
-  useEffect(()=>{if(visit)ready(visit);},[visit,ready]);
+  useEffect(()=>{if(visit)ready?.(visit);},[visit,ready]);
   useImperativeHandle(ref,()=>({open(to){
     if(!visit)return;
     setError("");ask("");
@@ -71,7 +81,7 @@ export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQues
     else if(to==="photos")void find("");
     else show(to);
   }}));
-  if(!visit)return error?<button onClick={()=>{setError("");retry(attempt+1);}}>{error} Try again</button>:null;
+  if(!visit)return settings&&!error?<p role="status">Loading preferences…</p>:error?<button onClick={()=>{setError("");retry(attempt+1);}}>{error} Try again</button>:null;
   const {action,category,prompt}=direction(answers);
   const first=choice?.action??action;
   const title={
@@ -84,12 +94,13 @@ export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQues
   const call=async(op:string,body:object,done:(result:Visit&{suggestion:typeof choice})=>void)=>{
     setBusy(true);setError("");
     try{done(await request(viewer,op,{revision:visit.revision,...body}));}
-    catch(e){setError(e instanceof Error&&e.message==="409"?"This visit changed. Copy any writing you want to keep, then reload Home.":"Couldn’t save. Check your connection or remove unavailable photos and try again.");}
+    catch(e){setError(e instanceof Error&&e.message==="409"?settings?"Your preferences changed elsewhere. Reload Settings and try again.":"This visit changed. Copy any writing you want to keep, then reload Home.":"Couldn’t save. Check your connection or remove unavailable photos and try again.");}
     finally{setBusy(false);}
   };
   function finish(value:Answers){
     void call("finish",{answers:value,ai:ai&&step==="now",notice:aiNoticeVersion},result=>{
-      setVisit(result);setAnswers(value);setChoice(result.suggestion);show("ideas");
+      setVisit(result);setAnswers(value);setChoice(result.suggestion);show(settings?undefined:"ideas");
+      if(settings)notify("Interests and goals saved.");
     });
   }
   async function find(query:string,ids:string[]=[]){
@@ -115,12 +126,10 @@ export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQues
   function start(a:Action){
     ask("");
     if(a==="tree"){window.location.assign("/tree");return;}
-    if(a==="message"){show(undefined);compose("");return;}
+    if(a==="message"){show(undefined);compose?.("");return;}
     if(a==="calendar"){
       show(undefined);
       document.querySelector<HTMLButtonElement>('.home-paths [aria-label="Plan"]')?.click();
-      const board=document.querySelector<HTMLDetailsElement>(".today-board");
-      if(board){board.open=true;board.scrollIntoView();}
       return;
     }
     if(a==="photos")void find(category==="winter sports"?"ski":"");
@@ -138,25 +147,27 @@ export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQues
   const back:Partial<Record<Step,Step>>={interests:"hello",work:"interests",goals:"work",now:"goals",photos:"ideas",write:selected.length?"photos":"ideas",review:"write",saved:"ideas"};
   const gallery=<div className="pw-photos">{selected.map(photo=><Picture key={photo.id} photo={photo}/>)}</div>;
   return <section className="pw">
-    {!visit.interview?<button onClick={()=>show("hello")}>Get to know Famailink</button>:
-      <details className="home-personalize">
-        <summary>{status||"Personalize Home"}</summary>
-        <p>OpenAI can choose activities for Home and suggest a question using broad interests, activity types and your recent choices. Names, dates, messages, photos and family records stay in Famailink.</p>
+    {!settings&&!visit.interview&&<button onClick={()=>show("hello")}>Get to know Famailink</button>}
+    {settings&&<div className="fl-card">
+      <h2>AI for Home</h2>
+      {visit.interview?<><strong role="status">{visit.interview.homeAI===homeNotice?"On":"Off"}</strong>
+        <p>OpenAI can prioritize calendar highlights and activities and suggest a reflection question using broad categories, your interests and recent choices. Names, dates, messages, photos and family records stay in Famailink.</p>
         <small>{retention}</small>
         <div className="pw-options">
-          <button disabled={busy} onClick={()=>void call("homeAI",{enabled:visit.interview?.homeAI!==homeNotice,notice:homeNotice},next=>{
+          <button className="pw-primary" disabled={busy} onClick={()=>{notify("");void call("homeAI",{enabled:visit.interview?.homeAI!==homeNotice,notice:homeNotice},next=>{
             setVisit(next);setAnswers(next.interview??empty);reset();
-          })}>{visit.interview.homeAI===homeNotice?"Turn off AI for Home":"Turn on AI for Home"}</button>
-          <button onClick={()=>{setAI(false);show("interests");}}>My interests and goals</button>
+          });}}>{visit.interview.homeAI===homeNotice?"Turn off AI for Home":"Turn on AI for Home"}</button>
           {visit.interview.homeAI===homeNotice&&<button disabled={busy} onClick={reset}>Reset activity preferences</button>}
-        </div>
-        {!step&&error&&<small role="alert">{error}</small>}
-      </details>}
+        </div></>:<p>Set up your interests or skip the questions before choosing whether to enable AI.</p>}
+      <button disabled={busy} onClick={()=>{setAnswers(visit.interview??empty);notify("");setError("");setAI(false);show("interests");}}>My interests and goals</button>
+      {!step&&feedback&&<small role="status">{feedback}</small>}
+      {!step&&error&&<small role="alert">{error}</small>}
+    </div>}
 
     {step&&<dialog ref={dialog} aria-labelledby="pw-title" onCancel={e=>{e.preventDefault();if(!busy)show(undefined);}}>
       <fieldset disabled={busy}>
-        <header>{back[step]?<button onClick={()=>{setError("");show(back[step]);}}>‹ Back</button>:<small>FAMAILINK</small>}
-          <button onClick={()=>show(undefined)}>Go to Home</button></header>
+        <header>{back[step]&&!(settings&&step==="interests")?<button onClick={()=>{setError("");show(back[step]);}}>‹ Back</button>:<small>FAMAILINK</small>}
+          <button onClick={()=>show(undefined)}>{settings?"Cancel":"Go to Home"}</button></header>
         <h2 id="pw-title" tabIndex={-1}>{title[step]}</h2>
 
         {step==="hello"&&<>
@@ -175,9 +186,9 @@ export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQues
         {step==="now"&&<>
           <p>Something you want to get done, or something you’ve been enjoying lately?</p>
           <textarea aria-label="On my mind" maxLength={300} value={answers.now} onChange={e=>setAnswers({...answers,now:e.target.value})}/>
-          <label><input type="checkbox" checked={ai} onChange={e=>setAI(e.target.checked)}/> Ask OpenAI to suggest a next step using only broad interest and activity categories.</label>
+          {!settings&&<label><input type="checkbox" checked={ai} onChange={e=>setAI(e.target.checked)}/> Ask OpenAI to suggest a next step using only broad interest and activity categories.</label>}
           {ai&&<small>{retention}</small>}
-          <button className="pw-primary" onClick={()=>finish(answers)}>{answers.now?"Find my next step":"Use my other answers"}</button>
+          <button className="pw-primary" onClick={()=>finish(answers)}>{settings?"Save preferences":answers.now?"Find my next step":"Use my other answers"}</button>
         </>}
         {step==="ideas"&&<>
           {answers.now&&<p>“{answers.now}”</p>}
@@ -235,7 +246,7 @@ export function PersonalWelcome({viewer,name,compose,ref,ready,question:homeQues
           {visit.memories.map((memory,i)=><article key={i}>
             {memory.text&&<p className="pw-story">{memory.text}</p>}
             {!!memory.ids.length&&<button onClick={()=>{ask("");setText(memory.text);void find("",memory.ids);}}>View photos &amp; make a copy</button>}
-            {memory.text&&<button onClick={()=>{show(undefined);compose(memory.text);}}>Share text · Choose recipients</button>}
+            {memory.text&&compose&&<button onClick={()=>{show(undefined);compose(memory.text);}}>Share text · Choose recipients</button>}
           </article>)}
           <button onClick={()=>{pick([]);setText("");show("ideas");}}>Explore more</button>
         </>}

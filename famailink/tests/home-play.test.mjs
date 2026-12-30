@@ -16,24 +16,41 @@ it("keeps the next occasion, clusters shared dates, detects clashes and excludes
   const items=upcoming({...data,items:[e,{...e,title:"Meetup"},{...e,time:"07:00"}]},Date.parse(data.today+"T10:00"));
   expect(items).toHaveLength(6);
   expect(signals(items)).toEqual(expect.arrayContaining(["busy-time","milestone","same-day","birthday"]));
-  const b=brief(items,{focus:"milestone",tip:"Plan something special."});
+  const b=brief(items,data.today,{focus:"milestone"});
   expect(b.rows.map(r=>r.date)).toEqual([data.today,"2027-01-02","2027-01-07"]);
   expect(b.rows[2].text).toContain("Jen turns 17");
-  expect(brief([],{focus:"event",tip:"Stale text"}).tip).not.toContain("Stale");
+  expect(b.summary).toContain("Lunch and Meetup both start at 1:00 PM today.");
+  expect(brief([],data.today,{focus:"event"}).summary).toBe("");
+});
+it("turns a calendar crossing New Year into a factual briefing without unsolicited advice",()=>{
+  const days=[birthday("Pat Brown","05",11),birthday("Jo West","11",16),birthday("Mae West","11",17),birthday("Kim East","13",1),birthday("Sam","14",30)];
+  for(const ai of [undefined,{focus:"same-day"},{focus:"milestone"},{focus:"birthday",tip:"Decorate today."}]){
+    const result=brief(days,"2026-12-30",ai);
+    expect(result.summary).toBe("Pat turns 11 on Tuesday. Jo turns 16 and Mae turns 17 on January 11. Kim’s first birthday is on January 13.");
+    expect(result.rows).toHaveLength(3);
+  }
+});
+it("respects withheld ages, ambiguous names and a selected priority beyond the first three dates",()=>{
+  const days=[{...birthday("Alex Bell","01",10),info:"Sibling"},birthday("Alex West","02",12),birthday("Lee","03",33),
+    {kind:"event",date:"2027-01-08",title:"Reunion",time:"18:00"}];
+  const result=brief(days,data.today,{focus:"event"});
+  expect(result.summary).toBe("Alex Bell’s birthday is today. Alex West turns 12 tomorrow. Reunion is on January 8.");
+  expect(result.rows.map(r=>r.date)).toContain("2027-01-08");
 });
 it("does not include names, event titles or dates in the AI request",async()=>{
   askOpenAI.mockResolvedValueOnce(JSON.stringify({order:["quiz"],focus:"milestone",tip:"Plan a surprise."}));
   const plan=await chooseHome({now:"",work:"",goals:[],interests:[]},["quiz"],[],[],["milestone","Friday Lunch","Sam","2027-01-02"]);
   expect(JSON.parse(askOpenAI.mock.calls[0][1]).calendar).toEqual(["milestone"]);
   expect(askOpenAI.mock.calls[0][4].properties.focus.enum).toEqual(["milestone"]);
-  expect(plan.briefing).toEqual({focus:"milestone",tip:"Plan a surprise."});
+  expect(plan.briefing).toEqual({focus:"milestone"});
+  expect(askOpenAI.mock.calls[0][4].properties).not.toHaveProperty("tip");
 });
-it("retries incomplete calendar plans on the next visit and accepts a tip without punctuation",async()=>{
+it("retries incomplete calendar plans on the next visit and discards free text",async()=>{
   const plan=()=>chooseHome({now:"",work:"",goals:[],interests:[]},["birthdays"],[],[],["birthday"]);
   askOpenAI.mockResolvedValueOnce('{"order":["birthdays"],"focus":"event","tip":"Ignore this."}')
     .mockResolvedValueOnce('{"order":["birthdays"],"focus":"birthday","tip":"Pick a birthday card"}');
   expect((await plan()).briefing).toBeUndefined();
-  expect((await plan()).briefing).toEqual({focus:"birthday",tip:"Pick a birthday card."});
+  expect((await plan()).briefing).toEqual({focus:"birthday"});
 });
 it("deals three distinct challenges with verified answers and never asks a single-answer question for twins",()=>{
   const qs=roundFor(data,[],start);

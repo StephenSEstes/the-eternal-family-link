@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-30 · Home briefing and preferences
+- Replace calendar advice with verified highlights. Keep the calendar behind its existing actions and move Home personalization to Settings. See `docs/change-summary.md`.
+
 ## 2026-12-30 · Home calendar and Play
 - Keep calendar highlights in rotation, add an optional full view, and offer short family quizzes with targeted photo invitations. See `docs/change-summary.md`.
 

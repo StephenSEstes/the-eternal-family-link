@@ -86,8 +86,9 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
     return ()=>abort.abort();
   },[saved,viewer,data,inboxError]);
   const memories:Card={key:"memories",label:"Memories",heading:"Explore your family memories",
-    detail:"",href:"/memories",action:"Explore memories"};
-  const message:Card={key:"compose",label:"Share",heading:"Who’s on your mind?",detail:"",action:"New message"};
+    detail:"Find a shared photo or story by person or topic.",href:"/memories",action:"Explore memories"};
+  const message:Card={key:"compose",label:"Share",heading:"Who’s on your mind?",
+    detail:"Start a conversation with a relative or family group.",action:"New message"};
   const plan:Card={key:"calendar",label:"Family calendar",heading:dates.length?"Your next 30 days":"Your calendar is clear",
     detail:"",action:"View calendar"};
   const forYou:Card[]=chats.map(chatCard);
@@ -99,16 +100,17 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
     action:item.kind==="event"?"View event":"View details",dismiss:true}));
   const eligibleDates=new Set(banner.map(noticeKey));
   forYou.push(...dateCards.filter(c=>c.item!==highlight&&eligibleDates.has(c.key)&&!seen.includes(c.key)&&!reviewed.has(c.key)));
-  const excluded=new Set(data.milestones.filter(d=>eligibleDates.has(noticeKey(d))||reviewed.has(noticeKey(d))).map(d=>d.people[0].id));
+  const excluded=new Set(data.milestones.filter(d=>d===highlight||eligibleDates.has(noticeKey(d))||reviewed.has(noticeKey(d))).map(d=>d.people[0].id));
   const ideas=useHomeIdeas(viewer,data,excluded);
   const reflect:Card[]=ideas.all.filter(c=>c.kind==="reflect"||c.kind==="saved-story");
-  const summary=brief(forward,ideas.briefing);
+  const summary=brief(forward,data.today,ideas.briefing);
   const play:Card={key:"round",label:"Play",heading:"Family quiz",detail:"",action:""};
   // Keep conversations and timely highlights ahead of optional discoveries.
-  const discoveries=ideas.cards.filter(c=>!c.href||c.kind!=="explore"||ideas.enabled);
+  const discoveries=ideas.cards.filter(c=>c.kind!=="reflect"&&c.kind!=="saved-story"&&
+    (c.kind!=="explore"||ideas.enabled));
   if(discoveries.length)forYou.push(...discoveries.slice(0,5));
   else forYou.push(memories);
-  const decks:Card[][]=[forYou,[...reflect,memories],[message,{key:"share",label:"Share",heading:"Family conversations",detail:"",href:"/conversations",action:"Open Share"}],
+  const decks:Card[][]=[forYou,[...reflect,memories],[message,{key:"share",label:"Share",heading:"Family conversations",detail:chats.length?chats.length+(chats.length===1?" conversation has":" conversations have")+" unread messages.":"Pick up a conversation where you left off.",href:"/conversations",action:"Open Share"}],
     [plan],[play]];
   const cards=decks[section],index=Math.max(0,cards.findIndex(c=>c.key===cursor)),base=cards[index];
   const chat=chats.find(c=>"chat:"+c.topic===base.key);
@@ -166,7 +168,7 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
       return;
     }
     if(card.kind==="reflect"||card.kind==="saved-story"){welcome.current?.open(card.kind==="reflect"?"write":"saved");return;}
-    if(card.kind==="shared-birthday"){calendar(true);return;}
+    if(card.kind==="shared-birthday"){calendar(true,card.item);return;}
     if(section===3)master(viewer,"Plan");
     if(card.item)show(card.item);
     else if(card.key==="compose")compose("");
@@ -211,7 +213,7 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
         {section===4?<FamilyQuiz navigation={quiz} key={viewer+data.today} viewer={viewer} data={data} previews={previews}
           onPlay={()=>{master(viewer,"Play");if(ideas.enabled)recentActions(viewer,"quiz");}}/>:
         section===3?<><p>Plan · Next 30 days</p><h2 className="deck-excerpt">{summary.headline}</h2>
-          {summary.tip&&<p>{summary.tip}</p>}
+          {summary.summary&&<p className="plan-summary">{summary.summary}</p>}
           <div className="brief-dates">{summary.rows.map(row=><button key={row.date} onClick={()=>{
             if(row.group.length===1)show(row.group[0]);else calendar(true,row.group[0]);
           }}>
@@ -233,7 +235,7 @@ export function FamilyToday({data,show,calendar,inboxError,retry,compose,viewer,
     <div className="today-controls"><button onClick={()=>move(-1)}>Previous</button>
       <small>{section===4?"Play":section===3?"Plan":<>{index+1} / {cards.length}</>}</small><button className="primary-button" onClick={()=>move(1)}>Next</button></div>
     {data.welcome&&<PersonalWelcome ref={welcome} viewer={viewer} name={data.viewerName} compose={compose} ready={ideas.ready}
-      status={ideas.status} question={ideas.question} reset={ideas.reset}/>}
+      question={ideas.question}/>}
     {selectedPhoto&&!selectedPhoto.library&&<ShareDialog title={selectedPhoto.title} close={()=>pickPhoto(undefined)}>
       <img className="home-original" alt={selectedPhoto.title} src={selectedPhoto.full}/>
       <p>{selectedPhoto.name} · {selectedPhoto.date||"Family photo"}</p>
