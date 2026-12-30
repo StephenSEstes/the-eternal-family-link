@@ -1,5 +1,8 @@
 # Design Choices
 
+## 2026-12-29 • Password-free first invitations
+Steve approved extending the single-use first passkey flow beyond Ruth so new members do not need old passwords. New invitations use a verified address on file and device verification within 30 minutes. Never accept substitute destinations, replace a key, grant administration, or change existing EFL credentials in this flow. Keep the original pilot contact binding for Ruth. Retain existing recovery, revocation, access checks and prior invitation semantics. A forwarded unused link is a risk. Use separate confirmation notices for inviter and recipient. Personal guidance can accompany the standard welcome without opting into interviews or photo processing.
+
 ## 2026-12-29 • Famailink face comparison
 Steve approved server-side face comparison because Oracle rejects the embedding request. Oracle Vision locates faces and landmarks on request. Famailink runs SFace on the server, caching only the model. Discard vectors after comparison. Keep the owner’s confirmed private references separate from confirmed conversation references and require confirmation for every suggestion. No new external recognition service.
 

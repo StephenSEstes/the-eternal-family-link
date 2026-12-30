@@ -41,7 +41,8 @@ it("clears the fragment, waits for a deliberate tap and permits cancellation bef
   await act(async()=>button("Try again").click());
   expect(runPasskeyAction).toHaveBeenLastCalledWith("first",secret);
   expect(host.textContent).toContain("You and Alex");
-  expect(host.querySelector("a").getAttribute("href")).toBe("/");
+  expect(host.querySelector("a").getAttribute("href")).toBe("/?tour=welcome");
+  expect(host.textContent).toContain("find Alex");
   expect(host.querySelector('a[href="/administration?section=tutorials"]')).toBeTruthy();
 });
 it.each(["used","expired","unavailable"])("does not offer enrollment on a %s invitation",async reason=>{

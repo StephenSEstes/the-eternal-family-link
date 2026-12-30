@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isGmailSendingConfigured, sendPlainTextEmail } from "@/lib/auth/email";
+import { invitationConfig } from "@/lib/auth/passkey-config";
 import { requireRouteSession } from "@/lib/auth/guards";
 import { canAdministerInvites, createInvite } from "@/lib/invite/store";
 import type { AppRole, InviteEmailDeliveryResult } from "@/lib/invite/types";
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "forbidden", message: "Only admins can create invites." }, { status: 403 });
   }
 
+  if(invitationConfig()) return NextResponse.json({message:"Use the passkey invitation form to invite a new member."},{status:409});
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;

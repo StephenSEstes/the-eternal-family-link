@@ -11,6 +11,7 @@ export type FamailinkSession = {
   credentialVersion: string;
   passwordVerifiedAt?: number;
   passkeyId?: string;
+  passkeyVerifiedAt?: number;
 };
 
 const COOKIE_NAME = "famailink_session";

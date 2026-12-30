@@ -25,6 +25,17 @@ export async function readPasskey(personId: string): Promise<StoredKey | null> {
   });
 }
 
+export async function credentialOwner(id:unknown) {
+  if(typeof id!=="string" || !id || id.length>1400) throw Error("unknown_credential");
+  return withConnection(async db=>{
+    const result=await db.execute("SELECT person_id FROM famailink_passkeys WHERE credential_id=:keyId",
+      {keyId:id},{outFormat:oracledb.OUT_FORMAT_OBJECT});
+    const owner=result.rows?.[0]?.PERSON_ID;
+    if(!owner || !inPasskeyPilot(owner)) throw Error("unknown_credential");
+    return String(owner);
+  });
+}
+
 export async function activePasskey(session: FamailinkSession) {
   if (!inPasskeyPilot(session.personId)) return false;
   const key = await readPasskey(session.personId);

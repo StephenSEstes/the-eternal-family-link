@@ -1,5 +1,10 @@
 # Change Summary
 
+## 2026-12-29 • First invitation by passkey
+- Tree and admin invitations to existing accounts required old passwords. The first-passkey flow and notice dispatch assumed a single member. Resolve each recipient from an authorized invitation, check unique matching contact records and sign in by stored credential ID and device handle.
+- Send a one-use link valid for 30 minutes with the inviter’s personal note. Require fresh sender authentication and device verification for acceptance. Keep existing passwords, authorization, expiry and notices. Prompt the member to message the inviter in Share. No automatic sharing or personalized interview enrollment.
+- Verify virtual device registration and return sign-in for multiple accounts, cancellation, replay, address change, new accounts, separate notices and navigation. Test fixtures never send email. The prototype remains deferred at Steve’s request.
+
 ## 2026-12-29 • Built-in face comparison
 - Reproduce with a confirmed private tag and another photo, or with a reviewed photo in the same Share conversation. Oracle recognized three face locations on the sample but rejected the separate FACE_EMBEDDING call with HTTP 400. Both paths therefore lost name suggestions.
 - Use Oracle face detection with five landmarks, align each eligible face and compare locally on the Famailink server with bundled OpenCV SFace. Keep existing limits, reference permissions, ambiguity checks, explicit confirmation and manual fallback. No saved vectors or new database fields.

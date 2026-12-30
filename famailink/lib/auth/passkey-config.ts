@@ -14,7 +14,7 @@ export function pilotConfig() {
 }
 
 export function inPasskeyPilot(personId: string) {
-  return pilotConfig()?.personId === personId;
+  return !!personId && (pilotConfig()?.personId === personId || !!invitationConfig());
 }
 
 export function invitationConfig() {

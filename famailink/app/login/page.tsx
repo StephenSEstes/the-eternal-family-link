@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { BrandMark } from "@/components/FamailinkChrome";
 import { InstallFamailink } from "@/components/InstallFamailink";
 import { loginDestination } from "@/lib/auth/landing";
-import { hasPasskeyHint, runPasskeyAction } from "@/lib/auth/passkey-client";
+import { runPasskeyAction } from "@/lib/auth/passkey-client";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -21,8 +21,7 @@ export default function LoginPage() {
     const params = new URLSearchParams(location.search);
     const management = params.get("managePasskey")==="1";
     setManage(management);
-    setDevice(!management && !!window.PublicKeyCredential && !!navigator.credentials
-      && (hasPasskeyHint() || params.get("passkey")==="1"));
+    setDevice(!management && !!window.PublicKeyCredential && !!navigator.credentials);
   }, []);
 
   async function signInWithPasskey() {

@@ -1,5 +1,10 @@
 # Project TODO
 
+## 2026-12-29 • Password-free first enrollment
+- Reproduce by inviting an existing relative. Tree and administration create a 14-day password flow, while first sign-up, authentication and notices assume a single pilot. Replace new member invitations with device-verified passkey links bound to a unique address on file, member, inviter, account version and origin. Never convert old links. Preserve existing sign-in and recovery.
+- Reuse the invitation transaction, single-use 30-minute expiry, current membership and visibility checks, two separate registration notices, live credential checks and revocation. Resolve login by credential ID and verified user handle. Do not alter existing EFL passwords. No schema changes.
+- Make invitation review and email person-specific. Guide Brent to Share → New message → Stephen Estes, standard welcome only. Never send a message for him or enroll him in the private-photo pilot. Verify multiple accounts, misuse, expiry, cancellation, delivery failures, sign-in and navigation. Deploy before one authorized invitation. Confirm the pending invite and delivery status, never expose its link.
+
 ## 2026-12-29 • Famailink face comparison
 - Reproduce using a sample and one confirmed reference. Oracle detects faces and five landmarks but rejects FACE_EMBEDDING with HTTP 400. Keep opt-in detection under current limits and replace embedding calls in both review APIs with server-side inference.
 - Bundle a pinned SFace model and CPU runtime. Align by landmarks, compare only authorized reviewed regions from at most three references per request, keep the existing score and ambiguity checks, discard vectors, and never auto-save guesses. Retain manual selection on failure. No database or API contract changes. Clarify the consent text.

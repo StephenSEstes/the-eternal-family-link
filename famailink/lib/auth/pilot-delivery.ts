@@ -2,14 +2,13 @@ import "server-only";
 import { withConnection } from "@/lib/oci/client";
 import { query, type Connection } from "@/lib/family/network.server";
 import { invitationConfig } from "./passkey-config";
-import { pinnedContacts } from "./pilot-invitation";
+import { noticeTarget } from "./pilot-invitation";
 import { registrationMessage } from "./pilot-mail";
 import { sendPlainTextEmail } from "./email";
 
 export async function deliveryStatus(){
   if(!invitationConfig()) return [];
-  return withConnection(async (db:Connection)=>query(db,`SELECT recipient,delivery_state,attempted_at
-    FROM famailink_passkey_notices ORDER BY registered_at DESC`));
+  return withConnection(async (db:Connection)=>query(db,`SELECT n.invite_id,n.recipient,n.delivery_state,n.attempted_at,p.display_name FROM famailink_passkey_notices n JOIN invites i ON i.invite_id=n.invite_id JOIN people p ON p.person_id=i.person_id WHERE i.created_by_person_id=:sender ORDER BY n.registered_at DESC`,{sender:invitationConfig()!.coordinator}));
 }
 
 export async function dispatchRegistrationNotices(){
@@ -30,8 +29,8 @@ export async function dispatchRegistrationNotices(){
     if(!claimed) continue;
     let outcome="sent";
     try{
-      const contacts=await withConnection(pinnedContacts);
-      await sendPlainTextEmail({to:contacts[recipient],...registrationMessage(recipient,job.REGISTERED_AT)});
+      const {contacts,names}=await withConnection(db=>noticeTarget(db,job.INVITE_ID));
+      await sendPlainTextEmail({to:contacts[recipient],...registrationMessage(recipient,job.REGISTERED_AT,names)});
     }catch{
       outcome=Number(job.ATTEMPTS)>=2?"review":"pending";
     }

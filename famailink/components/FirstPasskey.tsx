@@ -58,7 +58,9 @@ export function FirstPasskey(){
         <button className="primary-button" onClick={register}>{step==="ready"?"Set up my passkey":"Try again"}</button>
         <small>Your biometric information stays on your device. We’ll email you and {names.coordinator} when setup is complete.</small>
       </>}
-      {step==="saved" && <><Link className="primary-button" href="/">Go to Home</Link>
+      {step==="saved" && <><p>To message {names.coordinator}, open Share, tap New message, find {names.coordinator} and tap Send when you’re ready.</p>
+        <Link className="primary-button" href="/?tour=welcome">Go to Home</Link>
+        <Link className="secondary-button" href="/conversations">Open Share</Link>
         <a className="secondary-button" href="/administration?section=tutorials">Tutorial mode</a></>}
       {(step==="used" || step==="retry" || step==="unsupported") &&
         <a className="secondary-button" href="/login?passkey=1">Go to sign-in</a>}

@@ -184,8 +184,52 @@ it("retries only the failed private notice and never includes the link",async()=
   for(const msg of sent)expect(msg.text).not.toMatch(/@|https:|welcome#/);
 });
 
+it("issues a separate member link without changing any existing password",async()=>{
+  prepareInvite();
+  fixture.db.exec(`INSERT INTO people(person_id,first_name,email) VALUES('next','Next','next@example.test');
+    INSERT INTO user_access VALUES('next','Another Member','next@example.test','unchanged','TRUE','TRUE');
+    INSERT INTO relationships VALUES ('host','next','parent');`);
+  await sendFirstInvitation(actor(),"next","Test note <b>hello</b>");
+  const message=sendPlainTextEmail.mock.calls[0][0];
+  expect(message.to).toBe("next@example.test");
+  expect(message.html).toContain("&lt;b&gt;");
+  expect(message.text).toContain("New message");
+  const token=message.html.match(/welcome#([^"]+)/)[1];
+  expect(await (await POST(request("first-check","",null,site,token))).json()).toMatchObject({firstName:"Next",coordinator:"Host"});
+  await expect(sendFirstInvitation(actor(),"next")).rejects.toThrow("pending");
+  expect((await complete(token)).personId).toBe("next");
+  expect(one("SELECT password_hash FROM user_access WHERE person_id='next'").password_hash).toBe("unchanged");
+  await dispatchRegistrationNotices();
+  expect(sendPlainTextEmail.mock.calls.slice(1).map(([msg])=>msg.to).sort()).toEqual(["host@example.test","next@example.test"]);
+});
+it("creates a new account only when device setup completes and rejects an email change",async()=>{
+  prepareInvite();
+  fixture.db.exec(`INSERT INTO people(person_id,first_name,email) VALUES ('new','New','new@example.test');
+    INSERT INTO relationships VALUES ('host','new','parent');
+    ALTER TABLE user_access ADD role TEXT;
+    ALTER TABLE user_access ADD google_access TEXT;
+    ALTER TABLE user_access ADD failed_attempts TEXT;
+    ALTER TABLE user_access ADD locked_until TEXT;
+    ALTER TABLE user_access ADD must_change_password TEXT;
+    ALTER TABLE user_access ADD last_login_at TEXT;`);
+  await sendFirstInvitation(actor(),"new");
+  const token=sendPlainTextEmail.mock.calls[0][0].html.match(/welcome#([^"]+)/)[1];
+  fixture.db.exec("UPDATE people SET email='swapped@example.test' WHERE person_id='new'");
+  await expect(complete(token)).rejects.toThrow();
+  expect(one("SELECT count(*) n FROM user_access WHERE person_id='new'").n).toBe(0);
+  fixture.db.exec("UPDATE people SET email='new@example.test' WHERE person_id='new'");
+  expect((await complete(token)).personId).toBe("new");
+  expect(one("SELECT role FROM user_access WHERE person_id='new'").role).toBe("USER");
+});
+it("rejects a shared address and refuses a changed recipient",async()=>{
+  prepareInvite();
+  fixture.db.exec("INSERT INTO people(person_id,email) VALUES('other','member@example.test')");
+  await expect(sendFirstInvitation(actor())).rejects.toThrow();
+  expect(sendPlainTextEmail).not.toHaveBeenCalled();
+});
+
 // Optional real WebAuthn ceremony. A browser with a virtual device never touches a live site.
-it.skipIf(!process.env.FAMAILINK_TEST_PLAYWRIGHT).each([false,true])("virtual device enrollment, sign-in and removal, single-use link %s", async first => {
+it.skipIf(!process.env.FAMAILINK_TEST_PLAYWRIGHT).each([false,true,"additional"])("virtual device enrollment, sign-in and removal, single-use link %s", async first => {
   const {chromium}=createRequire(import.meta.url)(process.env.FAMAILINK_TEST_PLAYWRIGHT);
   const browser=await chromium.launch({headless:true,executablePath:process.env.FAMAILINK_TEST_CHROMIUM || undefined});
   try {
@@ -200,6 +244,7 @@ it.skipIf(!process.env.FAMAILINK_TEST_PLAYWRIGHT).each([false,true])("virtual de
     }});
     await page.addScriptTag({path:"node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js"});
     const token=first?await issue():undefined;
+    if(first==="additional")vi.stubEnv("FAMAILINK_PASSKEY_PERSON_ID","different");
     let passwordCookie=first?"":await signIn();
     const start=await POST(request(first?"first-options":"enroll-options",passwordCookie,null,site,token));
     const enrollment=await page.evaluate(optionsJSON=>window.SimpleWebAuthnBrowser.startRegistration({optionsJSON}),(await start.json()).options);

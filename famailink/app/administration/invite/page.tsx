@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FamailinkChrome } from "@/components/FamailinkChrome";
+import { PasskeyInvite } from "@/components/PasskeyInvite";
 import { InviteAdminClient } from "@/components/InviteAdminClient";
 import { isGmailSendingConfigured } from "@/lib/auth/email";
 import { getSessionFromCookieStore } from "@/lib/auth/session";
@@ -25,12 +26,12 @@ export default async function InviteAdministrationPage() {
           <p className="eyebrow">Administration</p>
           <h1 className="title">Invite User</h1>
           <p className="lead">
-            Create a local Famailink invite for a related person and optionally send the invite email directly.
+            Send a private email invitation to a relative.
           </p>
         </div>
         <div className="masthead-actions">
           {inviteAdmin && invitationConfig()?.coordinator===session.personId &&
-            <Link className="secondary-button" href="/administration/invite/passkey">Review passkey invitation</Link>}
+            <Link className="secondary-button" href="/administration/invite/passkey">Registration notices</Link>}
           <Link className="secondary-button" href="/administration">
             Back
           </Link>
@@ -38,7 +39,7 @@ export default async function InviteAdministrationPage() {
       </section>
 
       {inviteAdmin ? (
-        <InviteAdminClient people={invitePeople} canSendEmail={isGmailSendingConfigured()} />
+        invitationConfig() ? <PasskeyInvite people={invitePeople} /> : <InviteAdminClient people={invitePeople} canSendEmail={isGmailSendingConfigured()} />
       ) : (
         <section className="panel">
           <h2>Admin Access Required</h2>

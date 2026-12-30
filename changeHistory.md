@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-29 • Password-free first invitations
+Invite relatives using short-lived email links, verified passkeys and a guide to private messaging. [Details](docs/change-summary.md).
+
 ## 2026-12-29 • Built-in face comparison
 Oracle detects faces and Famailink compares them against reviewed photos. [Release notes and checks](docs/change-summary.md).
 

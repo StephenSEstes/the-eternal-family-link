@@ -274,7 +274,7 @@ export function useTreeActions({ viewer, focus, graph, network, membership: pend
       body: JSON.stringify(
         withdraw
           ? { action: "withdraw", inviteId: status(recipient)?.withdrawId }
-          : { action: "invite", personId: recipient, email, message },
+          : { action: "passkey", personId: recipient, message },
       ),
     });
     const result = await response.json();
@@ -369,7 +369,7 @@ export function useTreeActions({ viewer, focus, graph, network, membership: pend
       );
     return (
       <>
-        <p>{name(recipient)} will receive regular member access. The private link expires in 14 days.</p>
+        <p>{name(recipient)} will receive regular member access. The one-use link expires in 30 minutes. They’ll set up a passkey without an old password.</p>
         <div className="tree-choices">
           {["Email", "Text", "Share"].map((c) => (
             <button
@@ -387,17 +387,7 @@ export function useTreeActions({ viewer, focus, graph, network, membership: pend
         {member?.emailOnFile ? (
           <p>We’ll use the email on file.</p>
         ) : (
-          <label>
-            Recipient email
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setConfirm(false);
-              }}
-            />
-          </label>
+          <p>Confirm an email on their profile before inviting them.</p>
         )}
         {channel !== "Email" && (
           <small>
@@ -419,7 +409,7 @@ export function useTreeActions({ viewer, focus, graph, network, membership: pend
         {confirm && <p>Confirm that this invitation is for {name(recipient)}. Only they should open it.</p>}
         <button
           className="primary-button"
-          disabled={!message.trim() || (!member?.emailOnFile && !email.trim())}
+          disabled={!message.trim() || !member?.emailOnFile}
           onClick={() => (confirm ? void run(() => invite()) : setConfirm(true))}
         >
           {confirm ? "Send invitation" : "Review invitation"}
