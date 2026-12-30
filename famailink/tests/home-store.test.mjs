@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
+import { refreshInbox } from "@/lib/home/inbox.server";
 import { publishHomeItem, readHome, updateHomeSubscriptions } from "@/lib/home/store";
 import { homeProfiles } from "@/lib/access/preview";
 import { saveSubscriptionChanges } from "@/lib/access/store";
@@ -37,6 +38,8 @@ beforeEach(()=>{
     CREATE TABLE share_conversations(thread_id,conversation_id,title,conversation_kind,conversation_status);
     CREATE TABLE share_branch_replies(comment_id,conversation_id);
     CREATE TABLE share_conversation_members(thread_id,conversation_id,person_id,is_active,last_read_at);
+    CREATE TABLE media_assets(media_id TEXT,file_id TEXT,media_kind TEXT,thumbnail_object_key TEXT,
+      original_object_key TEXT,photo_date TEXT,created_at TEXT);
     CREATE TABLE share_posts(thread_id,conversation_id,post_id,author_person_id,author_display_name,created_at,post_status,file_id,family_group_key);
     CREATE TABLE share_post_comments(thread_id,post_id,author_person_id,author_display_name,created_at,comment_status,comment_id);`);
   db.function("nvl",(x,y)=>x??y);
@@ -75,6 +78,32 @@ it("returns one exact destination per unread topic and honors live restrictions 
   db.exec("UPDATE share_thread_members SET is_active='FALSE' WHERE person_id='member'");
   expect((await read()).inbox).toEqual({unread:0,chats:[]});
 });
+it("matches only eligible unread attachments on first load and refresh, with no inflated counts",async()=>{
+  db.exec(`INSERT INTO share_conversations VALUES ('g','group','Family','topic','active'),('g','dm','Private','direct','active');
+    INSERT INTO share_conversation_members VALUES ('g','group','member','TRUE','2026'),('g','dm','member','TRUE',NULL);
+    INSERT INTO media_assets VALUES ('a','one','image','thumb one','full',NULL,NULL),
+      ('b','two','image',NULL,'full two',NULL,NULL),('c','vid','video','video','video',NULL,NULL);
+    INSERT INTO share_posts VALUES
+      ('g','group','old','author','A','2025','active','one','famailink-person'),
+      ('g','group','p','author','A','2027','active','two','famailink-person'),
+      ('g','group','other','blocked','B','2028','active','one','famailink-person'),
+      ('g','group','new','author','A','2029','active',NULL,'famailink-person'),
+      ('g','dm','direct','author','A','2027','active','one','famailink-person'),
+      ('g','dm','deleted','author','A','2028','deleted','two','famailink-person'),
+      ('g','dm','self','member','Me','2029','active','two','famailink-person'),
+      ('g','dm','video','author','A','2030','active','vid','famailink-person');
+    INSERT INTO famailink_person_blocks VALUES ('blocked','member');`);
+  const fresh=await refreshInbox("member");
+  expect(fresh).toEqual((await read()).inbox);
+  expect(fresh).toMatchObject({unread:5,chats:[
+    {direct:true,count:2,photo:"/api/media/object?key=thumb%20one"},
+    {direct:false,count:3,photo:"/api/media/object?key=full%20two"}
+  ]});
+  db.exec("UPDATE share_conversation_members SET last_read_at='2027'");
+  expect((await read()).inbox.chats.map(c=>c.photo)).toEqual([undefined,undefined]);
+  db.exec("UPDATE share_conversation_members SET last_read_at=NULL,is_active='FALSE'");
+  expect((await refreshInbox("member")).chats).toEqual([]);
+});
 it("batches calendar facts while enforcing Vitals grants and omitting private details", async () => {
   const profiles = ["a","b"].map(id => ({ id, name: id, canVitals: true, subscribed: true }));
   homeProfiles.mockResolvedValue(profiles);
@@ -93,8 +122,6 @@ it("prefers the canonical headshot, excludes conversation images and respects se
   homeProfiles.mockResolvedValue([relative]);
   db.exec(`ALTER TABLE people ADD COLUMN photo_file_id TEXT;
     INSERT INTO people(person_id,photo_file_id) VALUES ('alice','portrait');
-    CREATE TABLE media_assets(media_id TEXT,file_id TEXT,media_kind TEXT,thumbnail_object_key TEXT,
-      original_object_key TEXT,photo_date TEXT,created_at TEXT);
     CREATE TABLE media_links(media_id TEXT,entity_id TEXT,entity_type TEXT,usage_type TEXT);
     INSERT INTO media_assets VALUES
       ('1','portrait','image','head shot','full','2019',NULL),

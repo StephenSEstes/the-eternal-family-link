@@ -18,7 +18,7 @@ vi.mock("@/lib/home/store", () => ({ readHome: vi.fn() }));
 vi.mock("@/components/FamilyNotices",()=>({ FamilyNotices: () => null }));
 vi.mock("@/lib/auth/session",()=>({ getSessionFromCookieStore: vi.fn() }));
 vi.mock("next/navigation",()=>({ redirect: url => { throw Error(url); } }));
-vi.mock("next/link",()=>({ default: ({children,href,className,"aria-current":current})=><a href={href} className={className} aria-current={current}>{children}</a>,useLinkStatus:()=>({pending:false}) }));
+vi.mock("next/link",()=>({ default: ({children,href,className,onClick,"aria-current":current})=><a onClick={onClick} href={href} className={className} aria-current={current}>{children}</a>,useLinkStatus:()=>({pending:false}) }));
 vi.mock("next/image",()=>({ default:({src,alt,onError,onLoad})=><img src={src} alt={alt} onError={onError} onLoad={onLoad}/> }));
 let host, root, data, writes;
 const click = async el=>{ await act(async()=>{el.click();}); };
@@ -124,6 +124,41 @@ it("keeps the Home card short, advances without marking read, and links to the e
   expect(host.querySelector(".h-entry").textContent).toContain("Alice");
   expect(host.querySelector(".h-entry").textContent).toContain("Turns 30");
   expect(host.querySelector(".today-board").hidden).toBe(false);
+});
+it("shows direct and group message photos with the existing preview preference and exact links",async()=>{
+  data.inbox={unread:2,chats:[
+    {direct:true,topic:"dm",group:"pair",label:"Sender",photo:"/direct",count:1},
+    {direct:false,topic:"group",group:"family",label:"Group",photo:"/group",count:1}
+  ]};
+  await render();
+  const photo=()=>host.querySelector(".today-card img")?.getAttribute("src");
+  expect(photo()).toBe("/direct");
+  await click(button("Hide preview"));expect(photo()).toBeUndefined();
+  await click(button("Next"));expect(photo()).toBeUndefined();
+  await click(button("Show preview"));expect(photo()).toBe("/group");
+  expect(host.querySelector(".today-card a").getAttribute("href")).toContain("conversationId=group");
+  expect(writes).toEqual([]);
+});
+it("continues with the next remaining unread and never restores a read card",async()=>{
+  const chats=["first","second","third"].map(topic=>({direct:false,group:"family",topic,label:topic,count:1}));
+  data.inbox={unread:3,chats};
+  await render();await click(button("Next"));
+  const visit=async remaining=>{
+    const link=host.querySelector(".today-card a");
+    link.addEventListener("click",e=>e.preventDefault());
+    await click(link);
+    await act(()=>root.render(null));
+    data={...data,inbox:{unread:remaining.length,chats:remaining}};
+    await render();
+  };
+  await visit([chats[0],chats[2]]);
+  expect(host.querySelector(".today-card a").getAttribute("href")).toContain("conversationId=third");
+  await visit([chats[0]]);
+  expect(host.querySelector(".today-card a").getAttribute("href")).toContain("conversationId=first");
+  await visit([]);
+  expect(host.querySelector(".today-card").textContent).toContain("Memories");
+  expect(fetch.mock.calls.some(([url])=>url.includes("/circles/"))).toBe(false);
+  expect(writes).toEqual([]);
 });
 it("keeps consent and activity reset in Settings and reflects saved changes only",async()=>{
   const state={revision:3,interview:{homeAI:homeNotice,work:"",now:"",interests:["Travel"],goals:[]},memories:[]};

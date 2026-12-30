@@ -114,7 +114,7 @@ async function readGroups(viewer: string, today: string,lastDay:string,history:b
       )
       SELECT g.thread_id AS group_id, g.group_name, g.member_count, i.item_id, i.item_kind,
         g.muted_until,u.conversation_id,u.title AS topic_title,u.conversation_kind,u.sender,
-        u.created_at AS activity_at,u.unread_count,u.blocked,
+        u.created_at AS activity_at,u.unread_count,u.blocked,u.photo_key,
         i.title, i.body_text, i.event_day, i.event_time, i.location_label, i.created_at, i.author_person_id,
         COALESCE(TRIM(p.display_name),TRIM(p.first_name || ' ' || p.last_name),'Group member') AS author_name
       FROM member_groups g

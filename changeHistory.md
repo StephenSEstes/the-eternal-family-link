@@ -1,5 +1,8 @@
 # Change History (Alias)
 
+## 2026-12-30 · Home unread messages
+- Show permitted message photos on Home and continue to the next unread conversation after returning. See `docs/change-summary.md`.
+
 ## 2026-12-30 · Full calendar view
 - Open Calendar in place of the Home card and return to that card. See `docs/change-summary.md`.
 

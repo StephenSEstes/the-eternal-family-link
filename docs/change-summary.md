@@ -1,5 +1,9 @@
 # Change Summary
 
+## 2026-12-30 · Home unread photo cards and return
+- The Home card used Memories search, excluding direct conversations and allowing unrelated older photos. It also inserted read topics again on return. Initial Home and live refresh now select a protected unread attachment per eligible topic and return to the next unread card.
+- Verify direct and group images, hide/show, read and reply, last unread, changes to membership, blocks, mute and deleted posts. Check that Home never issues a read receipt. No Share UI or schema changes.
+
 ## 2026-12-30 · Full calendar view
 - Plan → View full calendar rendered Home and Calendar together and scrolled the document between them. Keep the Home card mounted but hidden during calendar use, restore its focus on return and keep long content within the calendar. Selecting a day replaces the month grid with that day's details.
 - No design decision change. Verify card return, dates, event and announcement details and forms on phone and desktop. Keep the 30-day Agenda, gestures, portraits and permissions unchanged.

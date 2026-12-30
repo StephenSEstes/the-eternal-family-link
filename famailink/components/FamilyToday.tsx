@@ -21,8 +21,8 @@ type DateOrNote = Milestone | GroupItem;
 type Card = { key:string; label:string; heading:string; detail:string; href?:string; action:string; item?:DateOrNote; dismiss?:boolean;kind?:Activity;photo?:Discovery["photos"][number];answer?:string };
 const sections=["For you","Reflect","Connect","Plan","Play"] as const;
 const icons=["M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z","M3 5q4-2 9 1 5-3 9-1v14q-4-2-9 1-5-3-9-1zM12 6v14","M3 4h18v13H9l-6 4zM7 9h10M7 13h6","M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2","M7 6h10q4 0 5 12-1 4-6-2H8q-5 6-6 2Q3 6 7 6M6 11h4M8 9v4m7-1h1m1-2h1"];
-// The return bookmark contains no chat text or images. A read thread must be authorized again.
-let bookmark:{viewer:string;section:number;key:string;opened:{group:string;topic:string;index:number}[]}|undefined;
+// Remember only a destination. Rebuild the unread queue from the current viewer’s inbox.
+let bookmark:{viewer:string;section:number;key:string}|undefined;
 const format = (day:string) => new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
 function chatCard(chat:HomeChat):Card {
   const query=new URLSearchParams({circleId:chat.group,conversationId:chat.topic});
@@ -39,7 +39,6 @@ export function FamilyToday({data,show,calendar,create,inboxError,retry,compose,
   const [selectedPhoto,pickPhoto]=useState<Discovery["photos"][number]>();
   const [answer,reveal]=useState("");
   const [saved]=useState(()=>bookmark?.viewer===viewer?bookmark:undefined);
-  const [restored,setRestored]=useState<{index:number;card:Card}[]>([]);
   const [section,setSection]=useState(saved?.section??0);
   const [cursor,setCursor]=useState(saved?.key||"");
   const [seen,setSeen]=useState<string[]>([]);
@@ -55,7 +54,7 @@ export function FamilyToday({data,show,calendar,create,inboxError,retry,compose,
   }
   const touch=useRef<{x:number;y:number}|null>(null);
   const action=useRef<HTMLAnchorElement>(null);
-  const [teaser,setTeaser]=useState<MemoryRef & {by:string;photo:string;excerpt:string;key:string}>();
+  const [teaser,setTeaser]=useState<MemoryRef & {by:string;photo:string;excerpt:string}>();
   const chats=data.inbox?.chats??[];
   const {dates,banner}=agenda(data,reviewed,now);
   const forward=upcoming(data,now);
@@ -66,26 +65,6 @@ export function FamilyToday({data,show,calendar,create,inboxError,retry,compose,
     const timer=setInterval(()=>setNow(Date.now()),60000);
     return ()=>clearInterval(timer);
   },[]);
-  useEffect(()=>{
-    setRestored([]);
-    if(!saved?.opened.length||inboxError)return;
-    const abort=new AbortController();
-    const visits=saved.opened.filter(o=>!data.inbox?.chats.some(c=>c.topic===o.topic)&&data.groups.some(g=>g.id===o.group));
-    for(const group of new Set(visits.map(v=>v.group))){
-      void fetch("/api/conversations/circles/"+encodeURIComponent(group)+"/conversations",{cache:"no-store",signal:abort.signal})
-        .then(res=>res.ok?res.json():null).then(result=>{
-          if(abort.signal.aborted||!Array.isArray(result?.conversations))return;
-          for(const entry of visits.filter(v=>v.group===group)){
-            const match=result.conversations.find((c:{conversationId:string})=>c.conversationId===entry.topic);
-            if(!match||match.unreadCount)continue;
-            const card={key:"chat:"+entry.topic,label:"Read",heading:match.kind==="direct"?"Private conversation":match.title,
-              detail:"",action:"Open conversation",href:"/conversations?"+new URLSearchParams({circleId:group,conversationId:entry.topic})};
-            setRestored(prev=>[...prev.filter(p=>p.card.key!==card.key),{index:entry.index,card}]);
-          }
-        }).catch(()=>{});
-    }
-    return ()=>abort.abort();
-  },[saved,viewer,data,inboxError]);
   const memories:Card={key:"memories",label:"Memories",heading:"Explore your family memories",
     detail:"Find a shared photo or story by person or topic.",href:"/memories",action:"Explore memories"};
   const message:Card={key:"compose",label:"Share",heading:"Who’s on your mind?",
@@ -93,9 +72,6 @@ export function FamilyToday({data,show,calendar,create,inboxError,retry,compose,
   const plan:Card={key:"calendar",label:"Family calendar",heading:dates.length?"Your next 30 days":"Your calendar is clear",
     detail:"",action:"View calendar"};
   const forYou:Card[]=chats.map(chatCard);
-  if(!inboxError)for(const restoredCard of [...restored].sort((a,b)=>a.index-b.index)){
-    if(!forYou.some(c=>c.key===restoredCard.card.key))forYou.splice(restoredCard.index,0,restoredCard.card);
-  }
   const dateCards=dates.map((item):Card=>({key:noticeKey(item),item,label:(item.date===data.today?"Today":format(item.date))+" · "+item.kind,
     heading:item.title,detail:"time" in item?[item.time,item.location].filter(Boolean).join(" · "):item.info,
     action:item.kind==="event"?"View event":"View details",dismiss:true}));
@@ -115,9 +91,10 @@ export function FamilyToday({data,show,calendar,create,inboxError,retry,compose,
     [plan],[play]];
   const cards=decks[section],index=Math.max(0,cards.findIndex(c=>c.key===cursor)),base=cards[index];
   const chat=chats.find(c=>"chat:"+c.topic===base.key);
-  const canPreview=!!base.photo||(base.key==="memories"||!!chat&&!chat.direct)&&!inboxError&&data.groups.some(g=>g.size>=3);
-  const eligible=!base.photo&&canPreview&&previews;
-  const previewKey=base.key+":"+chat?.time;
+  const attachment=!inboxError&&chat?.photo;
+  const memoryPreview=base.key==="memories"&&!inboxError&&data.groups.some(g=>g.size>=3);
+  const canPreview=!!base.photo||!!attachment||memoryPreview;
+  const eligible=memoryPreview&&previews;
   useEffect(()=>{
     setTeaser(undefined);
     if(!eligible)return;
@@ -125,25 +102,25 @@ export function FamilyToday({data,show,calendar,create,inboxError,retry,compose,
     const timer=window.setTimeout(async()=>{
       try{
         const response=await fetch("/api/memories/search",{method:"POST",cache:"no-store",signal:controller.signal,
-          headers:{"Content-Type":"application/json"},body:JSON.stringify({viewer,latest:true,topic:chat?.topic,activity:chat?.time})});
+          headers:{"Content-Type":"application/json"},body:JSON.stringify({viewer,latest:true})});
         const next=response.ok?await response.json():null;
-        if(next?.post&&(next.reply||chat)&&!controller.signal.aborted)setTeaser({...next,key:previewKey});
+        if(next?.post&&next.reply&&!controller.signal.aborted)setTeaser(next);
       }catch{/* Keep the ordinary shortcut. */}
-    },chat?350:800);
+    },800);
     return ()=>{clearTimeout(timer);controller.abort();};
-  },[eligible,viewer,previewKey,chat,data.inbox]);
-  const photo=eligible&&teaser?.key===previewKey?teaser:undefined;
-  const card:Card=photo?{...base,label:(chat?chat.label+" · "+chat.count+" unread":"Memories"),
+  },[eligible,viewer,data.inbox]);
+  const photo=eligible?teaser:undefined;
+  const card:Card=photo?{...base,label:"Memories",
     heading:photo.excerpt?"“"+photo.excerpt+"”":"Shared a photo",
-    detail:[photo.by,chat?.title].filter(Boolean).join(" · "),action:chat?"Read & reply":"View memory",href:chat?base.href:sourcePath(photo.post,photo.reply)}:base;
+    detail:photo.by,action:"View memory",href:sourcePath(photo.post,photo.reply)}:base;
   const hiddenPreview=card.photo&&!previews;
-  const picture=(previews&&card.photo?.url)||photo?.photo||(card.item?.kind==="birthday"?card.item.photo?.url:undefined);
+  const picture=(previews&&(attachment||card.photo?.url))||photo?.photo||(card.item?.kind==="birthday"?card.item.photo?.url:undefined);
   function select(next:number,i=0){
     if(next===3)master(viewer,"Plan");
     calendar(false);
     reveal("");setSection(next);setCursor(decks[next][i].key);
   }
-  function refresh(){bookmark=undefined;setRestored([]);setCursor("");setSection(0);calendar(false);retry();}
+  function refresh(){bookmark=undefined;setCursor("");setSection(0);calendar(false);retry();}
   function move(n:number){
     if(section===4&&quiz.current?.move(n))return;
     if(index+n>=0&&index+n<cards.length)select(section,index+n);
@@ -155,9 +132,10 @@ export function FamilyToday({data,show,calendar,create,inboxError,retry,compose,
   function track(){if(ideas.enabled&&card.kind)recentActions(viewer,card.kind);}
   function remember(){
     track();
-    const opened=saved?.opened.filter(o=>o.topic!==chat?.topic)??[];
-    if(chat)opened.push({topic:chat.topic,group:chat.group,index});
-    bookmark={viewer,section,key:base.key,opened};
+    // Follow the next topic in the current order. If it has since been read or
+    // removed, the normal first-card fallback selects the first remaining unread.
+    const next=chat&&chats[(index+1)%chats.length];
+    bookmark={viewer,section,key:chat?(next&&next!==chat?"chat:"+next.topic:""):base.key};
     if(section)master(viewer,sections[section] as "Reflect"|"Connect"|"Plan"|"Play");
   }
   function open(){

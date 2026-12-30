@@ -1,5 +1,8 @@
 # Design Choices
 
+## 2026-12-30 · Home unread conversations
+Steve requested direct and group message photo previews and automatic advance on return. Use the newest eligible photo attached to an unread post in that exact conversation. Keep the existing Hide preview control and protected Share media access. Keep private message text out of Home. Opening a card leads to Share, which owns read receipts. Return to the next remaining unread conversation and resume ordinary cards when caught up. Keep Memories discovery and sharing rules unchanged.
+
 ## 2026-12-30 · Calendar, events and news
 Steve approved planning beyond the Home summary, reviewed sharing preferences, optional RSVPs, in-app reminders and discussions. Thirty days describes the Home briefing only. It must never cap how far ahead an event can be planned. Month and Agenda share a date context. Show active news and preserve past events and news in History. An event announced to its audience remains one editable item. Standalone announcements have an explicit last display date. Legacy announcements retain their original audience and fall back to the recorded week of visibility when no end date exists.
 Use a single Add menu from Home, the calendar and Share topics. Default family publishing to eligible Home subscribers under sharing preferences. Review names before publishing. Recheck blocks, accounts, subscriptions, media and group or topic access as applicable. Keep replies and opt-in reminders within the app. Never copy Share messages, send push alerts or expand earlier audiences. Move installation to Settings and keep photo help in Play.

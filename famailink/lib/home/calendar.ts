@@ -21,7 +21,7 @@ export type Milestone = {
   connection?: ConnectionStep[];
   photo?: { url: string; headshot: boolean };
 };
-export type HomeChat = { group:string; topic:string; direct:boolean; count:number; label:string; title:string; time:string };
+export type HomeChat = { group:string; topic:string; direct:boolean; count:number; label:string; title:string; time:string; photo?:string };
 export type HomeInbox = { unread:number; chats:HomeChat[] };
 export type HomeData = {
   welcome?: boolean;
